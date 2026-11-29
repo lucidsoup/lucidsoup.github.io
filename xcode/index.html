@@ -336,7 +336,12 @@
         FIELDS.forEach(function (f) { inputs[f] = $(f).value.trim(); });
         if (!inputs.path) inputs.path = '.';
         if (!inputs.xcode) inputs.xcode = 'latest-stable';
-        if (inputs.repo && !/^[\w.-]+\/[\w.-]+$/.test(inputs.repo)) { say(m, 'err', 'Source repo must be owner/name.'); return; }
+        if (inputs.repo && !/^[\w.-]+\/[\w.-]+$/.test(inputs.repo)) {
+            say(m, 'err', 'Source repo is "' + inputs.repo + '". It must be owner/name, for example lucidsoup/SoupMashine. ' +
+                'To build a project in ' + wrepo() + ', leave Source repo empty and put the folder in Project folder.');
+            $('repo').focus();
+            return;
+        }
         if (inputs.action === 'testflight' && inputs.platform === 'ios-simulator') {
             say(m, 'err', 'TestFlight needs iOS device or macOS, not the simulator.'); return;
         }
