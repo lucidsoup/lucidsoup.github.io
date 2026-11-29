@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       repo:
-        description: "Source repository (owner/name). Empty = this repository."
+        description: "Source repository, as owner/name. Leave EMPTY to build this repository. Not a branch name."
         type: string
         default: ""
       ref:
@@ -85,7 +85,7 @@ jobs:
         run: |
           mkdir -p "$OUT"
           if ! [[ "$SRC_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-            echo "::error::'$SRC_REPO' is not an owner/name repository."
+            echo "::error::Source repo '$SRC_REPO' is not owner/name (for example lucidsoup/SoupMashine). Leave it empty to build this repository. A branch name goes in Branch / tag (ref)."
             exit 1
           fi
           if ! private=$(gh api "repos/$SRC_REPO" --jq .private 2>/dev/null); then
@@ -115,7 +115,7 @@ jobs:
           echo "Source: $SRC_REPO (private: $private)"
 
       - name: Check out the source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ env.SRC_REPO }}
           ref: ${{ inputs.ref }}
@@ -136,6 +136,16 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
+          if [ ! -d "$SRC_PATH" ]; then
+            {
+              echo "### No folder \`$SRC_PATH\` in \`$SRC_REPO\`"
+              echo ""
+              echo "Top-level folders in the repository:"
+              find . -mindepth 1 -maxdepth 1 -type d -not -name '.*' | sed 's|^\./|- |' | sort
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::No folder '$SRC_PATH' in $SRC_REPO. Check the Project folder field. The run summary lists the folders."
+            exit 1
+          fi
           cd "$SRC_PATH"
           xcodebuild -version | tee -a "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
@@ -143,6 +153,14 @@ jobs:
           if [ -f Podfile ]; then
             echo "Podfile found. Running pod install."
             pod install
+          fi
+
+          # A project described in project.yml (XcodeGen) is generated here,
+          # so a project can be written without Xcode on the desk.
+          if [ -f project.yml ] && [ -z "$(find . -maxdepth 1 -name '*.xcodeproj')" ]; then
+            echo "project.yml found. Generating the Xcode project with XcodeGen."
+            command -v xcodegen >/dev/null || brew install xcodegen
+            xcodegen generate
           fi
 
           ws=$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*.xcodeproj/*' | sort | head -1)
@@ -405,7 +423,7 @@ jobs:
 
       - name: Upload outputs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: xcode-${{ inputs.action }}-${{ github.run_number }}
           path: out/
