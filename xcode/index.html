@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
+    <link rel="apple-touch-icon" href="/icons/soup-180.png">
+    <link rel="stylesheet" href="/lucid.css">
+    <link rel="stylesheet" href="/stack.css">
+    <meta charset="UTF-8">
+    <!-- Same policy as the other tools. connect-src https: is what lets this
+         page talk to api.github.com; nothing else leaves the browser. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'none'">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xcode Cloud Bench — LucidSoup</title>
+    <meta name="description" content="Run Xcode from a browser. Builds, tests, archives and TestFlight uploads run on a GitHub-hosted Mac.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Arial', sans-serif; line-height: 1.55; color: var(--lucid-ink, #fff);
+            background: var(--lucid-bg, #06060b); min-height: 100vh; overflow-x: hidden;
+        }
+        a { color: var(--lucid-accent, #9b7bff); }
+        .wrap { max-width: 1060px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
+
+        header { text-align: center; margin-bottom: 2.2rem; }
+        @media (max-width: 640px) { header { padding-top: var(--lucid-chrome-clear, 41px); } }
+        h1 {
+            font-family: var(--lucid-display, 'Orbitron', monospace); font-weight: 900;
+            font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .06em; text-transform: uppercase;
+            background: linear-gradient(90deg, var(--lucid-accent-3), var(--lucid-accent), var(--lucid-accent-2), var(--lucid-focal), var(--lucid-accent-3));
+            background-size: 300% 100%;
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+            animation: hue-run 14s linear infinite;
+        }
+        @keyframes hue-run { to { background-position: 300% 0; } }
+        .tagline { color: var(--lucid-ink-dim); font-size: .95rem; margin-top: .7rem; }
+        .tagline strong { color: var(--lucid-ink-label); font-weight: normal; }
+
+        .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1.5rem; align-items: start; }
+        @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+        .panel {
+            position: relative;
+            background: var(--lucid-pane); border: 1px solid var(--lucid-pane-edge);
+            border-radius: var(--lucid-pane-radius, 18px); box-shadow: var(--lucid-pane-glow);
+            -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+            padding: 1.4rem; margin-bottom: 1.5rem;
+        }
+        .panel h2 {
+            font-size: .72rem; text-transform: uppercase; letter-spacing: var(--lucid-track, .18em);
+            color: var(--lucid-ink-label); font-weight: bold; margin-bottom: 1rem;
+            display: flex; align-items: center; gap: .6rem;
+        }
+        .panel h2 .grow { flex: 1; }
+        .panel p { font-size: .9rem; color: var(--lucid-ink-dim); }
+        .panel p + p { margin-top: .6rem; }
+        code { font-family: var(--lucid-mono); font-size: .88em; color: var(--lucid-accent-2); }
+
+        label { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .12em; color: var(--lucid-ink-faint); margin: .85rem 0 .3rem; }
+        label:first-of-type { margin-top: 0; }
+        input, select {
+            width: 100%; font: inherit; font-size: .92rem; color: var(--lucid-ink);
+            background: rgba(0, 0, 0, .42); border: 1px solid var(--lucid-pane-edge);
+            border-radius: 9px; padding: .55rem .7rem; outline: none;
+        }
+        input:focus, select:focus { border-color: var(--lucid-pane-lit); box-shadow: 0 0 0 3px rgba(155, 123, 255, .15); }
+        select option { background: #0b0b14; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+        .row > div label { margin-top: .85rem; }
+        .check { display: flex; align-items: center; gap: .5rem; margin-top: .7rem; font-size: .82rem; color: var(--lucid-ink-dim); text-transform: none; letter-spacing: 0; }
+        .check input { width: auto; }
+
+        button {
+            font: inherit; font-size: .86rem; font-weight: bold; cursor: pointer; color: #fff;
+            border: 1px solid rgba(155, 123, 255, .6); border-radius: 10px; padding: .6rem 1.1rem;
+            background: linear-gradient(135deg, rgba(155, 123, 255, .24), rgba(212, 79, 176, .16));
+            transition: border-color .2s, transform .1s;
+        }
+        button:hover { border-color: var(--lucid-accent-2); }
+        button:active { transform: translateY(1px); }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        button.ghost { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.16); font-weight: normal; padding: .35rem .7rem; font-size: .76rem; }
+        button.go {
+            width: 100%; margin-top: 1.2rem; padding: .85rem; font-size: 1rem; letter-spacing: .08em; text-transform: uppercase;
+            background: linear-gradient(120deg, rgba(155,123,255,.35), rgba(212,79,176,.3), rgba(138,224,75,.22), rgba(111,227,232,.25), rgba(155,123,255,.35));
+            background-size: 400% 100%; animation: hue-run 10s linear infinite;
+        }
+        .actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+
+        .who { font-family: var(--lucid-mono); font-size: .78rem; color: var(--lucid-ink-faint); }
+        .who b { color: var(--lucid-accent-2); font-weight: normal; }
+
+        .msg { margin-top: .9rem; font-size: .84rem; padding: .6rem .8rem; border-radius: 9px; display: none; }
+        .msg.show { display: block; }
+        .msg.err  { background: rgba(212, 79, 176, .12); border: 1px solid rgba(212, 79, 176, .45); color: #ffd1ef; }
+        .msg.ok   { background: rgba(138, 224, 75, .1);  border: 1px solid rgba(138, 224, 75, .4);  color: #dcffc4; }
+        .msg.warn { background: rgba(255, 211, 77, .08); border: 1px solid rgba(255, 211, 77, .4); color: #ffeeb5; }
+
+        /* ---- runs ---- */
+        .runs { list-style: none; }
+        .run { border-top: 1px solid rgba(255,255,255,.07); }
+        .run:first-child { border-top: 0; }
+        .run > button.head {
+            all: unset; box-sizing: border-box; width: 100%; cursor: pointer;
+            display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: .75rem; align-items: center;
+            padding: .75rem .2rem;
+        }
+        .run > button.head:focus-visible { outline: 2px solid var(--lucid-pane-lit); outline-offset: 2px; border-radius: 8px; }
+        .title { font-size: .9rem; color: var(--lucid-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .meta { font-family: var(--lucid-mono); font-size: .72rem; color: var(--lucid-ink-faint); text-align: right; white-space: nowrap; }
+
+        /* the status orb: a small eye of colour. It spins while the Mac works. */
+        .orb { width: 18px; height: 18px; border-radius: 50%; position: relative; }
+        .orb.queued      { background: radial-gradient(circle, rgba(255,211,77,.9) 0 30%, rgba(255,211,77,.15) 32%); }
+        .orb.in_progress { background: conic-gradient(var(--lucid-accent-3), var(--lucid-accent), var(--lucid-focal), var(--lucid-accent-2), var(--lucid-accent-3)); animation: spin 1.4s linear infinite; }
+        .orb.in_progress::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #07060f; }
+        .orb.success   { background: radial-gradient(circle, var(--lucid-accent-2) 0 38%, rgba(138,224,75,.18) 40%); box-shadow: 0 0 12px rgba(138,224,75,.45); }
+        .orb.failure, .orb.timed_out { background: radial-gradient(circle, var(--lucid-accent-3) 0 38%, rgba(212,79,176,.18) 40%); box-shadow: 0 0 12px rgba(212,79,176,.5); }
+        .orb.cancelled, .orb.skipped, .orb.neutral, .orb.stale { background: radial-gradient(circle, rgba(255,255,255,.4) 0 30%, rgba(255,255,255,.08) 32%); }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .orb.in_progress, h1, button.go { animation: none; } }
+
+        .detail { padding: .2rem 0 1rem 2.2rem; display: none; }
+        .run.open .detail { display: block; }
+        .steps { list-style: none; margin: .4rem 0 .8rem; }
+        .steps li { display: grid; grid-template-columns: 14px minmax(0,1fr) auto; gap: .55rem; align-items: center; font-size: .82rem; color: var(--lucid-ink-dim); padding: .18rem 0; }
+        .steps .orb { width: 10px; height: 10px; }
+        .steps .orb.in_progress::after { inset: 2px; }
+        .arts { list-style: none; margin: .2rem 0 .8rem; }
+        .arts li { font-size: .84rem; padding: .2rem 0; }
+        .arts .size { color: var(--lucid-ink-faint); font-family: var(--lucid-mono); font-size: .74rem; margin-left: .4rem; }
+        .sub { font-size: .66rem; text-transform: uppercase; letter-spacing: .14em; color: var(--lucid-ink-faint); margin-top: .5rem; }
+        .empty { font-size: .88rem; color: var(--lucid-ink-faint); padding: .6rem 0; }
+
+        details.help { margin-top: .4rem; }
+        details.help summary { cursor: pointer; font-size: .84rem; color: var(--lucid-ink-label); }
+        details.help ol { margin: .6rem 0 0 1.2rem; }
+        details.help li { font-size: .85rem; color: var(--lucid-ink-dim); margin-top: .35rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header>
+        <h1>Xcode Cloud Bench</h1>
+        <p class="tagline">Run <strong>Xcode 26</strong> from this browser. The work happens on a <strong>GitHub-hosted Mac</strong>; this page starts it and watches it.</p>
+    </header>
+
+    <main class="grid" id="main">
+        <div>
+            <section class="panel" aria-labelledby="h-connect">
+                <h2 id="h-connect"><span class="grow">Connect</span><span class="who" id="who"></span></h2>
+                <label for="token">GitHub token</label>
+                <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+                <label class="check"><input id="remember" type="checkbox"> Keep the token on this device</label>
+                <div class="row">
+                    <div><label for="wrepo">Workflow repo</label><input id="wrepo" spellcheck="false" value="lucidsoup/lucidsoup.github.io"></div>
+                    <div><label for="wref">Workflow branch</label><input id="wref" spellcheck="false" value="main"></div>
+                </div>
+                <div class="actions"><button id="connect">Connect</button><button id="forget" class="ghost">Forget token</button></div>
+                <div class="msg" id="connect-msg" role="status"></div>
+                <details class="help">
+                    <summary>Which token?</summary>
+                    <ol>
+                        <li>Go to GitHub → Settings → Developer settings → <b>Fine-grained tokens</b> → Generate new token.</li>
+                        <li>Repository access: select <b>only</b> the workflow repo (and the source repos, if you want them listed below).</li>
+                        <li>Permissions: <b>Actions: Read and write</b>, <b>Metadata: Read</b>.</li>
+                        <li>Set an expiry. Paste the token above.</li>
+                    </ol>
+                    <p style="margin-top:.6rem">The token goes only to <code>api.github.com</code>. Unless you tick the box, it is gone when you close the tab.</p>
+                </details>
+            </section>
+
+            <section class="panel" aria-labelledby="h-build">
+                <h2 id="h-build">Build</h2>
+                <label for="repo">Source repo</label>
+                <input id="repo" list="repos" spellcheck="false" placeholder="owner/name (empty = workflow repo)">
+                <datalist id="repos"></datalist>
+                <div class="row">
+                    <div><label for="ref">Branch / tag</label><input id="ref" spellcheck="false" placeholder="default branch"></div>
+                    <div><label for="path">Project folder</label><input id="path" spellcheck="false" value="."></div>
+                </div>
+                <label for="scheme">Scheme</label>
+                <input id="scheme" spellcheck="false" placeholder="empty = first scheme">
+                <div class="row">
+                    <div>
+                        <label for="platform">Platform</label>
+                        <select id="platform">
+                            <option value="ios-simulator">iOS Simulator</option>
+                            <option value="ios-device">iOS device</option>
+                            <option value="macos">macOS</option>
+                            <option value="swift-package">Swift package</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="action">Action</label>
+                        <select id="action">
+                            <option value="build">Build</option>
+                            <option value="test">Test</option>
+                            <option value="archive">Archive (unsigned)</option>
+                            <option value="testflight">Upload to TestFlight</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row">
+                    <div>
+                        <label for="configuration">Configuration</label>
+                        <select id="configuration"><option>Debug</option><option>Release</option></select>
+                    </div>
+                    <div><label for="xcode">Xcode</label><input id="xcode" spellcheck="false" value="latest-stable"></div>
+                </div>
+                <button class="go" id="run">Run on the Mac</button>
+                <div class="msg" id="run-msg" role="status"></div>
+            </section>
+        </div>
+
+        <section class="panel" aria-labelledby="h-runs">
+            <h2 id="h-runs"><span class="grow">Runs</span><button class="ghost" id="refresh">Refresh</button></h2>
+            <ul class="runs" id="runs"><li class="empty">Connect to see runs.</li></ul>
+        </section>
+    </main>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var API = 'https://api.github.com';
+    var WF = 'xcode.yml';
+    var $ = function (id) { return document.getElementById(id); };
+    var FIELDS = ['repo', 'ref', 'path', 'scheme', 'platform', 'action', 'configuration', 'xcode'];
+    var open = {};          // run id -> true when its detail is showing
+    var timer = null;
+
+    /* ---- storage. Wrapped: storage can throw, or come back empty. ---- */
+    function get(store, k) { try { return window[store].getItem(k); } catch (e) { return null; } }
+    function set(store, k, v) { try { v == null ? window[store].removeItem(k) : window[store].setItem(k, v); } catch (e) {} }
+
+    function token() { return $('token').value.trim(); }
+    function wrepo() { return $('wrepo').value.trim(); }
+
+    function say(el, kind, text) {
+        el.className = 'msg show ' + kind;
+        el.textContent = text;
+    }
+    function hush(el) { el.className = 'msg'; el.textContent = ''; }
+
+    function gh(path, opts) {
+        opts = opts || {};
+        var headers = {
+            'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'Authorization': 'Bearer ' + token()
+        };
+        if (opts.body) headers['Content-Type'] = 'application/json';
+        return fetch(API + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+            .then(function (r) {
+                if (r.status === 204) return null;
+                return r.json().catch(function () { return null; }).then(function (j) {
+                    if (!r.ok) {
+                        var e = new Error((j && j.message) || ('HTTP ' + r.status));
+                        e.status = r.status;
+                        throw e;
+                    }
+                    return j;
+                });
+            });
+    }
+
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    }
+    function state(x) { return x.status === 'completed' ? (x.conclusion || 'neutral') : x.status; }
+    function ago(iso) {
+        var s = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (s < 60) return Math.round(s) + 's ago';
+        if (s < 3600) return Math.round(s / 60) + 'm ago';
+        if (s < 86400) return Math.round(s / 3600) + 'h ago';
+        return Math.round(s / 86400) + 'd ago';
+    }
+    function dur(a, b) {
+        if (!a) return '';
+        var s = Math.max(0, ((b ? new Date(b) : new Date()) - new Date(a)) / 1000);
+        return Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's';
+    }
+    function mb(n) { return (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB'; }
+
+    /* ---- connect ---- */
+    function connect() {
+        var m = $('connect-msg');
+        hush(m);
+        if (!token()) { say(m, 'err', 'Paste a token first.'); return; }
+        if (!/^[\w.-]+\/[\w.-]+$/.test(wrepo())) { say(m, 'err', 'Workflow repo must be owner/name.'); return; }
+        set('localStorage', 'xcb.wrepo', wrepo());
+        set('localStorage', 'xcb.wref', $('wref').value.trim());
+        if ($('remember').checked) { set('localStorage', 'xcb.token', token()); set('sessionStorage', 'xcb.token', null); }
+        else { set('sessionStorage', 'xcb.token', token()); set('localStorage', 'xcb.token', null); }
+
+        gh('/user').then(function (u) {
+            $('who').innerHTML = '';
+            $('who').append('as ', el('b', null, u.login));
+            return gh('/repos/' + wrepo() + '/actions/workflows/' + WF);
+        }).then(function () {
+            say(m, 'ok', 'Connected. The Xcode workflow is in ' + wrepo() + '.');
+            loadRepos();
+            refresh();
+        }).catch(function (e) {
+            if (e.status === 401) say(m, 'err', 'GitHub refused the token. It is wrong or expired.');
+            else if (e.status === 404) say(m, 'err', 'No ' + WF + ' in ' + wrepo() + ', or the token cannot see that repo. Copy .github/workflows/' + WF + ' into it, or give the token access.');
+            else say(m, 'err', e.message);
+        });
+    }
+
+    function loadRepos() {
+        gh('/user/repos?per_page=100&sort=pushed').then(function (list) {
+            var dl = $('repos');
+            dl.innerHTML = '';
+            (list || []).forEach(function (r) {
+                var o = document.createElement('option');
+                o.value = r.full_name;
+                o.label = r.private ? 'private' : 'public';
+                dl.appendChild(o);
+            });
+        }).catch(function () { /* the list is a convenience; typing still works */ });
+    }
+
+    /* ---- run ---- */
+    function run() {
+        var m = $('run-msg');
+        hush(m);
+        if (!token()) { say(m, 'err', 'Connect first.'); return; }
+        var inputs = {};
+        FIELDS.forEach(function (f) { inputs[f] = $(f).value.trim(); });
+        if (!inputs.path) inputs.path = '.';
+        if (!inputs.xcode) inputs.xcode = 'latest-stable';
+        if (inputs.repo && !/^[\w.-]+\/[\w.-]+$/.test(inputs.repo)) { say(m, 'err', 'Source repo must be owner/name.'); return; }
+        if (inputs.action === 'testflight' && inputs.platform === 'ios-simulator') {
+            say(m, 'err', 'TestFlight needs iOS device or macOS, not the simulator.'); return;
+        }
+        set('localStorage', 'xcb.form', JSON.stringify(inputs));
+
+        $('run').disabled = true;
+        gh('/repos/' + wrepo() + '/actions/workflows/' + WF + '/dispatches', {
+            method: 'POST',
+            body: { ref: $('wref').value.trim() || 'main', inputs: inputs }
+        }).then(function () {
+            say(m, 'ok', 'Sent. A Mac picks it up in about 10 to 60 seconds.');
+            setTimeout(refresh, 3000);
+        }).catch(function (e) {
+            say(m, 'err', e.status === 403
+                ? 'The token cannot start workflows. Give it Actions: Read and write on ' + wrepo() + '.'
+                : e.message);
+        }).then(function () { $('run').disabled = false; });
+    }
+
+    /* ---- runs list ---- */
+    function refresh() {
+        if (!token()) return;
+        gh('/repos/' + wrepo() + '/actions/workflows/' + WF + '/runs?per_page=15').then(function (j) {
+            var ul = $('runs');
+            ul.innerHTML = '';
+            var runs = (j && j.workflow_runs) || [];
+            if (!runs.length) ul.appendChild(el('li', 'empty', 'No runs yet. Start one on the left.'));
+            var busy = false;
+            runs.forEach(function (r) {
+                if (r.status !== 'completed') busy = true;
+                ul.appendChild(row(r));
+                if (open[r.id]) detail(r);
+            });
+            schedule(busy ? 6000 : 30000);
+        }).catch(function (e) {
+            $('runs').innerHTML = '';
+            $('runs').appendChild(el('li', 'empty', 'Could not load runs: ' + e.message));
+            schedule(30000);
+        });
+    }
+    function schedule(ms) {
+        clearTimeout(timer);
+        timer = setTimeout(function () { if (!document.hidden) refresh(); else schedule(ms); }, ms);
+    }
+
+    function row(r) {
+        var li = el('li', 'run' + (open[r.id] ? ' open' : ''));
+        li.id = 'run-' + r.id;
+        var head = el('button', 'head');
+        head.setAttribute('aria-expanded', open[r.id] ? 'true' : 'false');
+        head.appendChild(el('span', 'orb ' + state(r)));
+        var t = (r.display_title || r.name || '').replace(/^Xcode · /, '');
+        head.appendChild(el('span', 'title', t));
+        head.appendChild(el('span', 'meta', state(r).replace('_', ' ') + ' · ' + ago(r.created_at)));
+        head.title = t;
+        head.addEventListener('click', function () {
+            open[r.id] = !open[r.id];
+            li.classList.toggle('open', !!open[r.id]);
+            head.setAttribute('aria-expanded', open[r.id] ? 'true' : 'false');
+            if (open[r.id]) detail(r);
+        });
+        li.appendChild(head);
+        li.appendChild(el('div', 'detail'));
+        return li;
+    }
+
+    function detail(r) {
+        var box = document.querySelector('#run-' + r.id + ' .detail');
+        if (!box) return;
+        var base = '/repos/' + wrepo() + '/actions/runs/' + r.id;
+        Promise.all([gh(base + '/jobs'), gh(base + '/artifacts')]).then(function (res) {
+            box.innerHTML = '';
+            var jobs = (res[0] && res[0].jobs) || [];
+            jobs.forEach(function (job) {
+                box.appendChild(el('div', 'sub', 'Steps · ' + dur(job.started_at, job.completed_at)));
+                var ul = el('ul', 'steps');
+                (job.steps || []).forEach(function (s) {
+                    if (s.conclusion === 'skipped') return;
+                    var li = el('li');
+                    li.appendChild(el('span', 'orb ' + state(s)));
+                    li.appendChild(el('span', null, s.name));
+                    li.appendChild(el('span', 'meta', dur(s.started_at, s.completed_at)));
+                    ul.appendChild(li);
+                });
+                box.appendChild(ul);
+            });
+
+            var arts = (res[1] && res[1].artifacts) || [];
+            if (arts.length) {
+                box.appendChild(el('div', 'sub', 'Outputs'));
+                var al = el('ul', 'arts');
+                arts.forEach(function (a) {
+                    var li = el('li');
+                    if (a.expired) { li.appendChild(el('span', null, a.name + ' (expired)')); }
+                    else {
+                        var link = el('a', null, a.name + '.zip');
+                        link.href = 'https://github.com/' + wrepo() + '/actions/runs/' + r.id + '/artifacts/' + a.id;
+                        link.target = '_blank'; link.rel = 'noopener';
+                        li.appendChild(link);
+                        li.appendChild(el('span', 'size', mb(a.size_in_bytes)));
+                    }
+                    al.appendChild(li);
+                });
+                box.appendChild(al);
+            }
+
+            var acts = el('div', 'actions');
+            var gl = el('a', null, 'Open on GitHub (logs, summary)');
+            gl.href = r.html_url; gl.target = '_blank'; gl.rel = 'noopener';
+            acts.appendChild(gl);
+            if (r.status !== 'completed') {
+                var c = el('button', 'ghost', 'Cancel');
+                c.addEventListener('click', function () {
+                    c.disabled = true;
+                    gh(base + '/cancel', { method: 'POST' }).then(function () { setTimeout(refresh, 1500); })
+                        .catch(function (e) { c.textContent = e.message; });
+                });
+                acts.appendChild(c);
+            } else {
+                var rr = el('button', 'ghost', 'Run again');
+                rr.addEventListener('click', function () {
+                    rr.disabled = true;
+                    gh(base + '/rerun', { method: 'POST' }).then(function () { setTimeout(refresh, 2500); })
+                        .catch(function (e) { rr.textContent = e.message; });
+                });
+                acts.appendChild(rr);
+            }
+            box.appendChild(acts);
+        }).catch(function (e) {
+            box.innerHTML = '';
+            box.appendChild(el('div', 'empty', 'Could not load details: ' + e.message));
+        });
+    }
+
+    /* ---- start ---- */
+    var saved = get('sessionStorage', 'xcb.token') || get('localStorage', 'xcb.token');
+    if (get('localStorage', 'xcb.token')) $('remember').checked = true;
+    if (get('localStorage', 'xcb.wrepo')) $('wrepo').value = get('localStorage', 'xcb.wrepo');
+    if (get('localStorage', 'xcb.wref')) $('wref').value = get('localStorage', 'xcb.wref');
+    try {
+        var form = JSON.parse(get('localStorage', 'xcb.form') || '{}');
+        FIELDS.forEach(function (f) { if (form[f] != null && form[f] !== '') $(f).value = form[f]; });
+    } catch (e) {}
+
+    $('connect').addEventListener('click', connect);
+    $('forget').addEventListener('click', function () {
+        set('localStorage', 'xcb.token', null); set('sessionStorage', 'xcb.token', null);
+        $('token').value = ''; $('who').textContent = ''; $('remember').checked = false;
+        clearTimeout(timer);
+        $('runs').innerHTML = '';
+        $('runs').appendChild(el('li', 'empty', 'Connect to see runs.'));
+        say($('connect-msg'), 'ok', 'Token removed from this device.');
+    });
+    $('run').addEventListener('click', run);
+    $('refresh').addEventListener('click', refresh);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && token()) refresh(); });
+
+    if (saved) { $('token').value = saved; connect(); }
+})();
+</script>
+<script src="/lucid.js" defer></script>
+<script src="/stack.js?v=20261128a" defer></script>
+</body>
+</html>
