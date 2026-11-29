@@ -145,6 +145,14 @@ jobs:
             pod install
           fi
 
+          # A project described in project.yml (XcodeGen) is generated here,
+          # so a project can be written without Xcode on the desk.
+          if [ -f project.yml ] && [ -z "$(find . -maxdepth 1 -name '*.xcodeproj')" ]; then
+            echo "project.yml found. Generating the Xcode project with XcodeGen."
+            command -v xcodegen >/dev/null || brew install xcodegen
+            xcodegen generate
+          fi
+
           ws=$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*.xcodeproj/*' | sort | head -1)
           pj=$(find . -maxdepth 2 -name '*.xcodeproj' | sort | head -1)
 
