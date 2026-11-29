@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       repo:
-        description: "Source repository (owner/name). Empty = this repository."
+        description: "Source repository, as owner/name. Leave EMPTY to build this repository. Not a branch name."
         type: string
         default: ""
       ref:
@@ -85,7 +85,7 @@ jobs:
         run: |
           mkdir -p "$OUT"
           if ! [[ "$SRC_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-            echo "::error::'$SRC_REPO' is not an owner/name repository."
+            echo "::error::Source repo '$SRC_REPO' is not owner/name (for example lucidsoup/SoupMashine). Leave it empty to build this repository. A branch name goes in Branch / tag (ref)."
             exit 1
           fi
           if ! private=$(gh api "repos/$SRC_REPO" --jq .private 2>/dev/null); then
@@ -423,7 +423,7 @@ jobs:
 
       - name: Upload outputs
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: xcode-${{ inputs.action }}-${{ github.run_number }}
           path: out/
