@@ -66,7 +66,10 @@ if (-not $Dmg) {
 }
 if (-not (Test-Path $Dmg)) { Die "No file at $Dmg" }
 $dmgItem = Get-Item $Dmg
-if ($dmgItem.Length -lt 5GB) { Die "$($dmgItem.Name) is too small for the El Capitan installer (expected about 6.2 GB). Download it again from Apple." }
+# The full El Capitan download is about 6.2 billion bytes: Windows shows that as 5.77 GB.
+$sizeText = "{0:N2} GB as Windows shows it ({1:N0} bytes)" -f ($dmgItem.Length / 1GB), $dmgItem.Length
+if ($dmgItem.Length -lt 4GB) { Die "$($dmgItem.Name) is $sizeText. The full El Capitan download is about 5.77 GB in Windows. The download is not complete: download it again from Apple." }
+Say "Apple file: $($dmgItem.Name), $sizeText.
 
 $work = Join-Path $dmgItem.DirectoryName 'elcap-work'
 New-Item -ItemType Directory -Force -Path $work | Out-Null

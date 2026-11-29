@@ -36,7 +36,7 @@ done
 # ---- check the input file ----
 [ -f "$DMG" ] || die "No file at $DMG"
 dmg_size=$(stat -c %s "$DMG")
-[ "$dmg_size" -gt 5000000000 ] || die "$DMG is too small for the El Capitan installer (expected about 6.2 GB). Download it again from Apple."
+[ "$dmg_size" -gt 4000000000 ] || die "$DMG is $dmg_size bytes. The full El Capitan download is about 6.2 billion bytes (5.77 GiB). The download is not complete: download it again from Apple."
 
 # ---- check the stick: must be a whole USB disk, not the system disk ----
 [ -b "$DEV" ] || die "$DEV is not a disk."
