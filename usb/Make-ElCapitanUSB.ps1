@@ -26,6 +26,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+trap {
+    Write-Host ''
+    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "(line $($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor DarkGray
+    Write-Host ''
+    Read-Host 'Press Enter to close' | Out-Null
+    exit 1
+}
+
 function Say([string]$m) { Write-Host ">> $m" -ForegroundColor Cyan }
 function Die([string]$m) {
     Write-Host ''
@@ -69,7 +78,7 @@ $dmgItem = Get-Item $Dmg
 # The full El Capitan download is about 6.2 billion bytes: Windows shows that as 5.77 GB.
 $sizeText = "{0:N2} GB as Windows shows it ({1:N0} bytes)" -f ($dmgItem.Length / 1GB), $dmgItem.Length
 if ($dmgItem.Length -lt 4GB) { Die "$($dmgItem.Name) is $sizeText. The full El Capitan download is about 5.77 GB in Windows. The download is not complete: download it again from Apple." }
-Say "Apple file: $($dmgItem.Name), $sizeText.
+Say "Apple file: $($dmgItem.Name), $sizeText."
 
 $work = Join-Path $dmgItem.DirectoryName 'elcap-work'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -152,7 +161,12 @@ Expand-7z $base.FullName $dd 'dmg'
 $hfs = Get-ChildItem -LiteralPath $dd -Recurse -Force -File | Sort-Object Length -Descending | Select-Object -First 1
 if (-not $hfs) { Die 'No volume image came out of BaseSystem.dmg.' }
 $fs = [System.IO.File]::OpenRead($hfs.FullName)
-try { $null = $fs.Seek(1024, 'Begin'); $sig = [char]$fs.ReadByte() + [char]$fs.ReadByte() } finally { $fs.Close() }
+try {
+    $null = $fs.Seek(1024, 'Begin')
+    $sigBytes = New-Object byte[] 2
+    $null = $fs.Read($sigBytes, 0, 2)
+    $sig = [System.Text.Encoding]::ASCII.GetString($sigBytes)
+} finally { $fs.Close() }
 if ($sig -ne 'H+' -and $sig -ne 'HX') { Die "The volume image is not a Mac (HFS+) volume (found '$sig')." }
 Say ("Bootable volume: {0:N0} MB" -f ($hfs.Length / 1MB))
 
