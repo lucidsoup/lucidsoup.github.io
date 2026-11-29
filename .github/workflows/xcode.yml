@@ -1,0 +1,413 @@
+# Runs Xcode on a GitHub-hosted Mac. Start it from /xcode/ on the site, or
+# from the Actions tab with "Run workflow".
+#
+# What it can do, by the `action` input:
+#   build      compile, no code signing. Gives a zipped .app.
+#   test       run the scheme's tests on a simulator (or on the Mac).
+#   archive    unsigned release archive. Gives an unsigned .ipa / .app.
+#   testflight sign in the cloud and upload to App Store Connect.
+#              Needs the four ASC_* secrets (see xcode/README.md).
+#
+# Public repository, so this runner costs nothing. It also means the logs and
+# artifacts of every run are public. For that reason a private source
+# repository is refused here: copy this file into that private repository and
+# point the page at it instead.
+name: Xcode
+
+run-name: "Xcode · ${{ inputs.action }} · ${{ inputs.repo || github.repository }} ${{ inputs.scheme }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Source repository (owner/name). Empty = this repository."
+        type: string
+        default: ""
+      ref:
+        description: "Branch, tag or commit. Empty = default branch."
+        type: string
+        default: ""
+      path:
+        description: "Folder in the repository that holds the project."
+        type: string
+        default: "."
+      scheme:
+        description: "Scheme. Empty = the first scheme Xcode reports."
+        type: string
+        default: ""
+      platform:
+        description: "Target platform"
+        type: choice
+        options: [ios-simulator, ios-device, macos, swift-package]
+        default: ios-simulator
+      action:
+        description: "What to do"
+        type: choice
+        options: [build, test, archive, testflight]
+        default: build
+      xcode:
+        description: "Xcode version (latest-stable, latest, 26.6, ...)"
+        type: string
+        default: latest-stable
+      configuration:
+        description: "Build configuration"
+        type: choice
+        options: [Debug, Release]
+        default: Debug
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xcode-${{ github.ref }}-${{ inputs.repo }}-${{ inputs.scheme }}
+  cancel-in-progress: false
+
+jobs:
+  xcode:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      SRC_REPO: ${{ inputs.repo || github.repository }}
+      SRC_REF: ${{ inputs.ref }}
+      SRC_PATH: ${{ inputs.path }}
+      SCHEME_IN: ${{ inputs.scheme }}
+      PLATFORM: ${{ inputs.platform }}
+      ACTION: ${{ inputs.action }}
+      CONFIG: ${{ inputs.configuration }}
+      THIS_REPO_PRIVATE: ${{ github.event.repository.private }}
+      OUT: ${{ github.workspace }}/out
+      DD: ${{ github.workspace }}/dd
+
+    steps:
+      - name: Check the source repository
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN || github.token }}
+        run: |
+          mkdir -p "$OUT"
+          if ! [[ "$SRC_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::'$SRC_REPO' is not an owner/name repository."
+            exit 1
+          fi
+          if ! private=$(gh api "repos/$SRC_REPO" --jq .private 2>/dev/null); then
+            {
+              echo "### Cannot read \`$SRC_REPO\`"
+              echo ""
+              echo "The repository does not exist, or it is private and this run has no token for it."
+              echo "For a private repository, copy \`.github/workflows/xcode.yml\` into that repository"
+              echo "and set the page's **Workflow repo** to it."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Cannot read $SRC_REPO."
+            exit 1
+          fi
+          if [ "$private" = "true" ] && [ "$THIS_REPO_PRIVATE" != "true" ]; then
+            {
+              echo "### Stopped: private source in a public repository"
+              echo ""
+              echo "\`$SRC_REPO\` is private. The logs and artifacts of this public repository"
+              echo "are public, so a build here would publish the private code's build output."
+              echo ""
+              echo "Do this instead: copy \`.github/workflows/xcode.yml\` into \`$SRC_REPO\`,"
+              echo "then set the page's **Workflow repo** to \`$SRC_REPO\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$SRC_REPO is private and this repository is public. See the run summary."
+            exit 1
+          fi
+          echo "Source: $SRC_REPO (private: $private)"
+
+      - name: Check out the source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SRC_REPO }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_TOKEN || github.token }}
+          path: src
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ inputs.xcode }}
+
+      - name: Make sure xcbeautify is there
+        run: command -v xcbeautify >/dev/null || brew install xcbeautify
+
+      - name: Find the project
+        id: find
+        working-directory: src
+        run: |
+          set -euo pipefail
+          cd "$SRC_PATH"
+          xcodebuild -version | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -f Podfile ]; then
+            echo "Podfile found. Running pod install."
+            pod install
+          fi
+
+          ws=$(find . -maxdepth 2 -name '*.xcworkspace' -not -path '*.xcodeproj/*' | sort | head -1)
+          pj=$(find . -maxdepth 2 -name '*.xcodeproj' | sort | head -1)
+
+          if [ "$PLATFORM" = "swift-package" ]; then
+            [ -f Package.swift ] || { echo "::error::No Package.swift in $SRC_PATH."; exit 1; }
+            echo "kind=package" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ -n "$ws" ]; then
+            echo "container=-workspace $ws" >> "$GITHUB_OUTPUT"
+            list=$(xcodebuild -list -json -workspace "$ws")
+            schemes=$(echo "$list" | jq -r '.workspace.schemes[]?')
+          elif [ -n "$pj" ]; then
+            echo "container=-project $pj" >> "$GITHUB_OUTPUT"
+            list=$(xcodebuild -list -json -project "$pj")
+            schemes=$(echo "$list" | jq -r '.project.schemes[]?')
+          elif [ -f Package.swift ]; then
+            echo "::notice::No Xcode project. Building as a Swift package."
+            echo "kind=package" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            echo "::error::No .xcworkspace, .xcodeproj or Package.swift in $SRC_PATH."
+            exit 1
+          fi
+          echo "kind=xcode" >> "$GITHUB_OUTPUT"
+
+          { echo "**Schemes:**"; echo "$schemes" | sed 's/^/- /'; echo ""; } >> "$GITHUB_STEP_SUMMARY"
+
+          scheme="$SCHEME_IN"
+          if [ -z "$scheme" ]; then scheme=$(echo "$schemes" | head -1); fi
+          if ! echo "$schemes" | grep -qxF "$scheme"; then
+            echo "::error::Scheme '$scheme' is not in this project. See the run summary for the list."
+            exit 1
+          fi
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+          echo "Scheme: $scheme"
+
+      - name: Pick a destination
+        id: dest
+        if: steps.find.outputs.kind == 'xcode'
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            macos)
+              echo "dest=platform=macOS" >> "$GITHUB_OUTPUT"
+              echo "archdest=generic/platform=macOS" >> "$GITHUB_OUTPUT" ;;
+            ios-device)
+              echo "dest=generic/platform=iOS" >> "$GITHUB_OUTPUT"
+              echo "archdest=generic/platform=iOS" >> "$GITHUB_OUTPUT" ;;
+            *)
+              if [ "$ACTION" = "test" ]; then
+                id=$(xcrun simctl list devices available -j \
+                  | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone"))] | last | .udid')
+                [ -n "$id" ] && [ "$id" != "null" ] || { echo "::error::No iPhone simulator on this runner."; exit 1; }
+                echo "dest=id=$id" >> "$GITHUB_OUTPUT"
+              else
+                echo "dest=generic/platform=iOS Simulator" >> "$GITHUB_OUTPUT"
+              fi
+              echo "archdest=generic/platform=iOS" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Swift package
+        if: steps.find.outputs.kind == 'package'
+        working-directory: src
+        run: |
+          set -euo pipefail
+          cd "$SRC_PATH"
+          if [ "$ACTION" = "test" ]; then
+            swift test 2>&1 | tee "$OUT/build.log"
+          else
+            cfg=$(echo "$CONFIG" | tr '[:upper:]' '[:lower:]')
+            swift build -c "$cfg" 2>&1 | tee "$OUT/build.log"
+          fi
+
+      - name: Build
+        if: steps.find.outputs.kind == 'xcode' && env.ACTION == 'build'
+        working-directory: src
+        env:
+          CONTAINER: ${{ steps.find.outputs.container }}
+          SCHEME: ${{ steps.find.outputs.scheme }}
+          DEST: ${{ steps.dest.outputs.dest }}
+        run: |
+          set -o pipefail
+          cd "$SRC_PATH"
+          # $CONTAINER is "-workspace X" or "-project X", so it is left unquoted.
+          xcodebuild $CONTAINER -scheme "$SCHEME" -configuration "$CONFIG" \
+            -destination "$DEST" -derivedDataPath "$DD" \
+            -resultBundlePath "$OUT/build.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions
+
+          cd "$DD/Build/Products"
+          for app in */*.app; do
+            [ -e "$app" ] || continue
+            ditto -c -k --keepParent "$app" "$OUT/$(basename "$app" .app)-$(dirname "$app").zip"
+          done
+
+      - name: Test
+        if: steps.find.outputs.kind == 'xcode' && env.ACTION == 'test'
+        working-directory: src
+        env:
+          CONTAINER: ${{ steps.find.outputs.container }}
+          SCHEME: ${{ steps.find.outputs.scheme }}
+          DEST: ${{ steps.dest.outputs.dest }}
+        run: |
+          set -o pipefail
+          cd "$SRC_PATH"
+          xcodebuild $CONTAINER -scheme "$SCHEME" -configuration "$CONFIG" \
+            -destination "$DEST" -derivedDataPath "$DD" \
+            -resultBundlePath "$OUT/test.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            test 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions
+
+      - name: Archive (unsigned)
+        if: steps.find.outputs.kind == 'xcode' && env.ACTION == 'archive'
+        working-directory: src
+        env:
+          CONTAINER: ${{ steps.find.outputs.container }}
+          SCHEME: ${{ steps.find.outputs.scheme }}
+          DEST: ${{ steps.dest.outputs.archdest }}
+        run: |
+          set -o pipefail
+          cd "$SRC_PATH"
+          xcodebuild $CONTAINER -scheme "$SCHEME" -configuration Release \
+            -destination "$DEST" -derivedDataPath "$DD" \
+            -archivePath "$OUT/$SCHEME.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions
+
+          apps="$OUT/$SCHEME.xcarchive/Products/Applications"
+          if [ "$PLATFORM" = "macos" ]; then
+            for app in "$apps"/*.app; do
+              [ -e "$app" ] && ditto -c -k --keepParent "$app" "$OUT/$(basename "$app" .app)-unsigned.zip"
+            done
+          else
+            # An unsigned .ipa: Payload/<App>.app, zipped. Re-sign it before it
+            # goes on a device.
+            mkdir -p "$RUNNER_TEMP/ipa/Payload"
+            cp -R "$apps"/*.app "$RUNNER_TEMP/ipa/Payload/"
+            (cd "$RUNNER_TEMP/ipa" && zip -qry "$OUT/$SCHEME-unsigned.ipa" Payload)
+          fi
+          ditto -c -k --keepParent "$OUT/$SCHEME.xcarchive" "$OUT/$SCHEME.xcarchive.zip"
+          rm -rf "$OUT/$SCHEME.xcarchive"
+
+      - name: Is there an App Store Connect key?
+        id: asc
+        if: env.ACTION == 'testflight'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+        run: |
+          have() { if [ -n "$1" ]; then echo "set"; else echo "**not set**"; fi; }
+          {
+            echo "### App Store Connect secrets"
+            echo ""
+            echo "| secret | |"
+            echo "|---|---|"
+            echo "| \`ASC_KEY_ID\` | $(have "$ASC_KEY_ID") |"
+            echo "| \`ASC_ISSUER_ID\` | $(have "$ASC_ISSUER_ID") |"
+            echo "| \`ASC_KEY_P8\` | $(have "$ASC_KEY_P8") |"
+            echo "| \`ASC_TEAM_ID\` | $(have "$ASC_TEAM_ID") |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_TEAM_ID" ]; then
+            echo "::error::TestFlight needs all four ASC_* repository secrets. See xcode/README.md."
+            exit 1
+          fi
+          if [ "$PLATFORM" = "ios-simulator" ]; then
+            echo "::error::A simulator build cannot go to TestFlight. Choose ios-device or macos."
+            exit 1
+          fi
+
+      - name: Archive, sign and upload to TestFlight
+        if: steps.find.outputs.kind == 'xcode' && env.ACTION == 'testflight'
+        working-directory: src
+        env:
+          CONTAINER: ${{ steps.find.outputs.container }}
+          SCHEME: ${{ steps.find.outputs.scheme }}
+          DEST: ${{ steps.dest.outputs.archdest }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          cd "$SRC_PATH"
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          # The secret can hold the .p8 text as is, or base64 of it.
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$key"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$key"
+          fi
+          auth=(-allowProvisioningUpdates
+                -authenticationKeyPath "$key"
+                -authenticationKeyID "$ASC_KEY_ID"
+                -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+
+          xcodebuild $CONTAINER -scheme "$SCHEME" -configuration Release \
+            -destination "$DEST" -derivedDataPath "$DD" \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            DEVELOPMENT_TEAM="$ASC_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${auth[@]}" archive 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$ASC_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            "${auth[@]}" 2>&1 | tee -a "$OUT/build.log" | xcbeautify --renderer github-actions
+          rm -f "$key"
+
+          {
+            echo "### Uploaded to App Store Connect"
+            echo ""
+            echo "Build number **$BUILD_NUMBER**. It shows in TestFlight after Apple finishes processing it (usually 5 to 30 minutes)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "### Run"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Source | \`$SRC_REPO\` ${SRC_REF:+@ \`$SRC_REF\`} |"
+            echo "| Folder | \`$SRC_PATH\` |"
+            echo "| Scheme | \`${{ steps.find.outputs.scheme || '(package)' }}\` |"
+            echo "| Platform | \`$PLATFORM\` |"
+            echo "| Action | \`$ACTION\` |"
+            echo ""
+            echo "**Outputs:**"
+            ls -1 "$OUT" 2>/dev/null | sed 's/^/- /' || echo "- (none)"
+            if [ -f "$OUT/build.log" ]; then
+              echo ""
+              echo "<details><summary>Last 60 lines of the log</summary>"
+              echo ""
+              echo '```'
+              tail -60 "$OUT/build.log"
+              echo '```'
+              echo "</details>"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-${{ inputs.action }}-${{ github.run_number }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: ignore
