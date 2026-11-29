@@ -269,11 +269,24 @@ jobs:
         run: |
           set -o pipefail
           cd "$SRC_PATH"
-          xcodebuild $CONTAINER -scheme "$SCHEME" -configuration "$CONFIG" \
+          if ! xcodebuild $CONTAINER -scheme "$SCHEME" -configuration "$CONFIG" \
             -destination "$DEST" -derivedDataPath "$DD" \
             -resultBundlePath "$OUT/test.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
-            test 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions
+            test 2>&1 | tee "$OUT/build.log" | xcbeautify --renderer github-actions; then
+            # xcbeautify hides crashes and launch failures. Say what happened.
+            echo "::group::Why the tests failed"
+            grep -nE "error|[Ff]ailed|Failing|[Cc]rash|exited|unexpected|Terminating|signal|Fatal|TEST (FAILED|SUCCEEDED)" "$OUT/build.log" \
+              | grep -v "^.*CompileSwift" | tail -80 || true
+            echo "--- xcresult summary ---"
+            xcrun xcresulttool get test-results summary --path "$OUT/test.xcresult" --compact 2>&1 | head -c 8000 || true
+            echo ""
+            echo "--- failing tests ---"
+            xcrun xcresulttool get test-results tests --path "$OUT/test.xcresult" --compact 2>&1 \
+              | grep -oE '"(name|result|failureMessage|details)":"[^"]*"' | grep -B2 -A2 -i "fail" | head -60 || true
+            echo "::endgroup::"
+            exit 1
+          fi
 
       - name: Archive (unsigned)
         if: steps.find.outputs.kind == 'xcode' && env.ACTION == 'archive'
