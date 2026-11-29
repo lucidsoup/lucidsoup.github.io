@@ -129,19 +129,10 @@
         var more = el('details', 'scope-more');
         more.appendChild(el('summary', null, 'Details'));
         var dl = el('dl');
-        function row(k, v, secret) {
+        function row(k, v) {
             if (v == null || v === '') return;
             dl.appendChild(el('dt', null, k));
-            var dd = el('dd');
-            if (secret) {
-                var s = el('span', 'scope-reveal', 'show');
-                s.title = 'Serial numbers identify this exact device';
-                s.addEventListener('click', function () { s.className = ''; s.textContent = v; });
-                dd.appendChild(s);
-            } else {
-                dd.textContent = v;
-            }
-            dl.appendChild(dd);
+            dl.appendChild(el('dd', null, v));
         }
         row('Speed', d.SpeedText);
         row('Device class', d.Class != null ? className(d.Class) + ' (' + d.Class + '/' + d.SubClass + '/' + d.Protocol + ')' : null);
@@ -152,8 +143,7 @@
             row('Interface ' + f.Number, className(f.Class) + (f.Name ? ' · ' + f.Name : '') + ' · ' + f.Endpoints + ' endpoints');
         });
         if (conn && conn.CompanionPort) row('Paired port', 'port ' + conn.CompanionPort + ' (the other half of the same socket)');
-        row('Serial', d.Serial, true);
-        row('Windows ID', d.InstanceId);
+        row('Serial number', d.HasSerial ? 'has one (not read: USB Scope never collects serial numbers)' : null);
         more.appendChild(dl);
         card.appendChild(more);
         return card;
@@ -211,10 +201,10 @@
         if (options.standalone) {
             var head = el('header', 'scope-head');
             head.appendChild(el('h1', 'scope-title', 'USB Scope'));
-            head.appendChild(el('p', 'scope-sub', (report.Computer || '') + ' · ' + (report.Generated || '') + ' · ' + (report.Windows || '')));
+            head.appendChild(el('p', 'scope-sub', 'This PC · ' + (report.Generated || '') + ' · ' + (report.Windows || '')));
             root.appendChild(head);
         } else {
-            root.appendChild(el('p', 'scope-sub', 'Report from ' + (report.Computer || 'a computer') + ' · ' + (report.Generated || '')));
+            root.appendChild(el('p', 'scope-sub', 'Report from ' + (report.Generated || 'a USB Scope scan')));
         }
 
         var n = 0, usb3 = 0, typec = 0, warns = 0, slow = [];
@@ -333,7 +323,7 @@
         row('Firmware', d.deviceVersionMajor + '.' + d.deviceVersionMinor + d.deviceVersionSubminor);
         row('Configurations', (d.configurations || []).length);
         rows.forEach(function (r) { row(r[0], r[1]); });
-        row('Serial', d.serialNumber);
+        row('Serial number', d.serialNumber ? 'has one (not shown)' : null);
         more.appendChild(dl);
         card.appendChild(more);
         card.appendChild(el('p', 'scope-more', 'A web page cannot see the link speed or the port. For that, use USB Scope for Windows.'));
