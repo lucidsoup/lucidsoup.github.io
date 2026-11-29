@@ -1,0 +1,41 @@
+# SoupGroove: a 16-pad groovebox. Sample to a pad from the mic, record hits
+# into a 16-step pattern, run it through master FX and AUv3 effect plugins.
+# The Xcode bench makes SoupGroove.xcodeproj from this file with XcodeGen.
+name: SoupGroove
+options:
+  bundleIdPrefix: com.lucidsoup
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SoupGroove:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucidsoup.SoupGroove
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SoupGroove
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "SoupGroove records from the microphone onto the pad you hold."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown"
+    scheme:
+      testTargets: [SoupGrooveTests]
+  SoupGrooveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: SoupGroove
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
