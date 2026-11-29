@@ -156,7 +156,7 @@ namespace LucidSoup.UsbScope
 
     public static class Scanner
     {
-        public const string ToolVersion = "1.1";
+        public const string ToolVersion = "1.2";
 
         // ---- Win32 ----
 
@@ -423,6 +423,9 @@ namespace LucidSoup.UsbScope
                 d.SuperSpeedPlusCapable = (v2flags & 8) != 0;
             }
             if (d.Speed >= 3) d.SuperSpeed = true;
+            // On USB 3 ports the older speed field can say High speed while the
+            // V2 flags say SuperSpeed. The V2 flags are right.
+            if (d.SuperSpeed && d.Speed < 3) d.Speed = 3;
             if (bcdUsb >= 0x0300) d.SuperSpeedCapable = true;
             SetSpeedText(d);
 
