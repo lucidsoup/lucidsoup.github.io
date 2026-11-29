@@ -1,0 +1,100 @@
+/* USB Scope: shared by /usb/ and the HTML report the Windows tool writes. */
+.scope-report { margin: 0; font-family: Arial, sans-serif; line-height: 1.5; color: var(--lucid-ink, #fff);
+    background: var(--lucid-bg, #06060b); min-height: 100vh; }
+.scope-report .wrap, .scope-page .wrap { max-width: 1060px; margin: 0 auto; padding: 2.2rem 1.4rem 5rem; }
+.scope-note { color: var(--lucid-ink-dim, #aaa); font-size: .9rem; }
+
+.scope-head { text-align: center; margin-bottom: 1.8rem; }
+@media (max-width: 640px) { .scope-head { padding-top: var(--lucid-chrome-clear, 41px); } }
+.scope-title {
+    font-family: var(--lucid-display, 'Orbitron', monospace); font-weight: 900; margin: 0;
+    font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .08em; text-transform: uppercase;
+    background: linear-gradient(90deg, var(--lucid-accent-3, #d44fb0), var(--lucid-accent, #9b7bff), var(--lucid-accent-2, #8ae04b), var(--lucid-focal, #6fe3e8), var(--lucid-accent-3, #d44fb0));
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    animation: scope-hue 14s linear infinite;
+}
+@keyframes scope-hue { to { background-position: 300% 0; } }
+.scope-sub { color: var(--lucid-ink-dim, #aaa); font-size: .92rem; margin-top: .6rem; }
+.scope-sub code, .scope-mono { font-family: var(--lucid-mono, ui-monospace, monospace); }
+
+.scope-panel {
+    background: var(--lucid-pane, rgba(18, 14, 32, .55)); border: 1px solid var(--lucid-pane-edge, rgba(155, 123, 255, .22));
+    border-radius: var(--lucid-pane-radius, 18px); box-shadow: var(--lucid-pane-glow, none);
+    -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); padding: 1.3rem; margin-bottom: 1.3rem;
+}
+.scope-panel h2 {
+    font-size: .72rem; text-transform: uppercase; letter-spacing: .18em; color: var(--lucid-ink-label, #b49cff);
+    margin: 0 0 1rem; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+}
+.scope-panel h2 .grow { flex: 1; }
+.scope-panel h2 .kind { color: var(--lucid-ink-faint, #888); letter-spacing: .1em; }
+
+.scope-stats { display: flex; flex-wrap: wrap; gap: .7rem; justify-content: center; margin-bottom: 1.4rem; }
+.scope-stat { padding: .55rem 1rem; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); text-align: center; min-width: 110px; }
+.scope-stat b { display: block; font-size: 1.4rem; font-family: var(--lucid-mono, monospace); }
+.scope-stat span { font-size: .66rem; text-transform: uppercase; letter-spacing: .14em; color: var(--lucid-ink-faint, #888); }
+.scope-stat.warn b { color: #ffd34d; }
+
+.scope-tools { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.2rem; }
+.scope-tools input[type=search] {
+    flex: 1; min-width: 200px; font: inherit; font-size: .92rem; color: #fff; background: rgba(0,0,0,.42);
+    border: 1px solid var(--lucid-pane-edge, rgba(155,123,255,.25)); border-radius: 9px; padding: .55rem .75rem; outline: none;
+}
+.scope-tools label { font-size: .84rem; color: var(--lucid-ink-dim, #aaa); display: flex; gap: .4rem; align-items: center; }
+
+.scope-btn {
+    font: inherit; font-size: .86rem; font-weight: bold; cursor: pointer; color: #fff; text-decoration: none; display: inline-block;
+    border: 1px solid rgba(155, 123, 255, .6); border-radius: 10px; padding: .6rem 1.05rem;
+    background: linear-gradient(135deg, rgba(155, 123, 255, .24), rgba(212, 79, 176, .16));
+}
+.scope-btn:hover { border-color: var(--lucid-accent-2, #8ae04b); }
+.scope-btn.ghost { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.16); font-weight: normal; padding: .35rem .7rem; font-size: .76rem; }
+.scope-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ports and devices */
+.scope-ports { list-style: none; margin: 0; padding: 0; }
+.scope-ports .scope-ports { margin-left: 1.3rem; padding-left: .9rem; border-left: 1px dashed rgba(155,123,255,.3); }
+.scope-port { margin: .55rem 0; }
+.scope-port.empty { display: inline-block; margin: .2rem .35rem .2rem 0; }
+.scope-portlabel { font-family: var(--lucid-mono, monospace); font-size: .72rem; color: var(--lucid-ink-faint, #888); margin-bottom: .25rem; }
+.scope-port.empty .scope-portlabel { margin: 0; padding: .25rem .55rem; border-radius: 99px; border: 1px solid rgba(255,255,255,.08); }
+
+.scope-dev {
+    position: relative; border-radius: 14px; padding: .9rem 1rem .9rem 1.25rem; background: rgba(255,255,255,.035);
+    border: 1px solid rgba(255,255,255,.08); overflow: hidden;
+}
+.scope-dev::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--tier, #666); box-shadow: 0 0 14px var(--tier, #666); }
+.scope-dev.t1 { --tier: #8a8a99; } .scope-dev.t2 { --tier: var(--lucid-focal, #6fe3e8); }
+.scope-dev.t3 { --tier: var(--lucid-accent, #9b7bff); } .scope-dev.t4 { --tier: var(--lucid-accent-2, #8ae04b); }
+.scope-dev.has-warn { border-color: rgba(255, 211, 77, .45); }
+.scope-dev h3 { margin: 0; font-size: 1.02rem; display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.scope-dev h3 .ids { font-family: var(--lucid-mono, monospace); font-size: .74rem; color: var(--lucid-ink-faint, #888); font-weight: normal; }
+.scope-dev .who { font-size: .84rem; color: var(--lucid-ink-dim, #aaa); margin: .15rem 0 .5rem; }
+.scope-badges { display: flex; flex-wrap: wrap; gap: .35rem; }
+.scope-badge {
+    font-family: var(--lucid-mono, monospace); font-size: .68rem; letter-spacing: .04em; padding: .2rem .55rem;
+    border-radius: 99px; border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.85); background: rgba(255,255,255,.04);
+}
+.scope-badge.speed { color: #000; border-color: transparent; background: var(--tier, #888); font-weight: bold; }
+.scope-badge.typec { border-color: var(--lucid-accent-3, #d44fb0); color: #ffc6ee; }
+.scope-badge.cls { border-color: rgba(111, 227, 232, .35); color: #c9fbfd; }
+.scope-warn { margin: .6rem 0 0; padding: .5rem .7rem; border-radius: 9px; font-size: .84rem;
+    background: rgba(255, 211, 77, .08); border: 1px solid rgba(255, 211, 77, .4); color: #ffeeb5; }
+.scope-more { margin-top: .5rem; font-size: .78rem; color: var(--lucid-ink-faint, #888); }
+.scope-more summary { cursor: pointer; }
+.scope-more dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: .5rem 0 0; }
+.scope-more dt { color: var(--lucid-ink-label, #b49cff); }
+.scope-more dd { margin: 0; font-family: var(--lucid-mono, monospace); word-break: break-all; color: var(--lucid-ink-dim, #bbb); }
+.scope-reveal { cursor: pointer; border-bottom: 1px dotted currentColor; }
+
+.scope-drop {
+    border: 2px dashed rgba(155, 123, 255, .45); border-radius: 16px; padding: 1.6rem; text-align: center;
+    color: var(--lucid-ink-dim, #aaa); transition: border-color .2s, background .2s;
+}
+.scope-drop.over { border-color: var(--lucid-accent-2, #8ae04b); background: rgba(138, 224, 75, .06); }
+.scope-steps { margin: .4rem 0 0 1.2rem; padding: 0; }
+.scope-steps li { margin: .35rem 0; font-size: .9rem; color: var(--lucid-ink-dim, #bbb); }
+.scope-tabs { display: flex; gap: .5rem; justify-content: center; margin-bottom: 1.4rem; flex-wrap: wrap; }
+.scope-tabs button[aria-selected=true] { border-color: var(--lucid-accent-2, #8ae04b); box-shadow: 0 0 14px rgba(138, 224, 75, .35); }
+.scope-msg { margin-top: .8rem; font-size: .86rem; color: #ffd1ef; }
+@media (prefers-reduced-motion: reduce) { .scope-title { animation: none; } }

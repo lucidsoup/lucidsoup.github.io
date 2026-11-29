@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
+    <link rel="apple-touch-icon" href="/icons/soup-180.png">
+    <link rel="stylesheet" href="/lucid.css">
+    <link rel="stylesheet" href="/stack.css">
+    <link rel="stylesheet" href="/usb/scope.css">
+    <meta charset="UTF-8">
+    <!-- Nothing leaves the browser: reports are read from a file you choose,
+         and WebUSB talks to the device directly. connect-src stays 'self'. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-src 'none'">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USB Scope — LucidSoup</title>
+    <meta name="description" content="See every USB device on your computer: which port, USB 2 or USB 3 speed, USB-C, and why a device runs slower than it can.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; line-height: 1.55; color: var(--lucid-ink, #fff);
+               background: var(--lucid-bg, #06060b); min-height: 100vh; overflow-x: hidden; }
+        a { color: var(--lucid-accent, #9b7bff); }
+        .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.3rem; }
+        @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+        .dl { display: flex; gap: .6rem; flex-wrap: wrap; margin: .9rem 0 .4rem; }
+        .panel-p { font-size: .9rem; color: var(--lucid-ink-dim, #bbb); margin: 0; }
+        [hidden] { display: none !important; }
+        #report { scroll-margin-top: 64px; }
+    </style>
+</head>
+<body class="scope-page">
+<div class="wrap">
+    <header class="scope-head">
+        <h1 class="scope-title">USB Scope</h1>
+        <p class="scope-sub">Every USB device on your computer: the port it is in, <strong>USB 2 or USB 3 speed</strong>, <strong>USB-C</strong>, and why a device runs slower than it can.</p>
+    </header>
+
+    <div class="scope-tabs" role="tablist">
+        <button class="scope-btn" role="tab" id="tab-pc" aria-selected="true" aria-controls="pane-pc">This computer (Windows)</button>
+        <button class="scope-btn" role="tab" id="tab-live" aria-selected="false" aria-controls="pane-live">Live in the browser</button>
+    </div>
+
+    <main>
+        <section id="pane-pc" role="tabpanel" aria-labelledby="tab-pc">
+            <div class="grid2">
+                <section class="scope-panel">
+                    <h2>1 · Get USB Scope for Windows</h2>
+                    <p class="panel-p">A small PowerShell tool. No install, no admin rights. It reads the USB controllers, hubs and ports straight from Windows and opens a report in your browser.</p>
+                    <p class="panel-p" style="margin-top:.6rem"><b>Private by design:</b> it never reads serial numbers, does not record the computer name or device IDs, and sends nothing anywhere. The report it opens is blocked from loading anything from the internet.</p>
+                    <div class="dl">
+                        <a class="scope-btn" href="/usb/USB-Scope.cmd" download>USB-Scope.cmd</a>
+                        <a class="scope-btn" href="/usb/usb-scope.ps1" download>usb-scope.ps1</a>
+                    </div>
+                    <ol class="scope-steps">
+                        <li>Download <b>both</b> files into the same folder.</li>
+                        <li>Double-click <code class="scope-mono">USB-Scope.cmd</code>. If Windows shows “Windows protected your PC”, select <b>More info → Run anyway</b>.</li>
+                        <li>The console lists every device. The full report opens in your browser and is saved in <code class="scope-mono">Documents\USB Scope</code>.</li>
+                    </ol>
+                </section>
+                <section class="scope-panel">
+                    <h2>2 · Open a report here</h2>
+                    <div class="scope-drop" id="drop">
+                        <p class="panel-p">Drop a <code class="scope-mono">usb-scope-….json</code> file here, or</p>
+                        <p style="margin:.8rem 0 0"><label class="scope-btn">Choose file<input type="file" id="file" accept=".json,application/json" hidden></label></p>
+                    </div>
+                    <p class="scope-msg" id="file-msg" role="status"></p>
+                    <p class="panel-p" style="margin-top:.8rem">The file is read in this page only. It is not uploaded.</p>
+                </section>
+            </div>
+            <div id="report"></div>
+        </section>
+
+        <section id="pane-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+            <section class="scope-panel">
+                <h2>Devices this browser can reach</h2>
+                <div id="live"></div>
+            </section>
+        </section>
+    </main>
+</div>
+
+<script src="/usb/scope.js"></script>
+<script>
+(function () {
+    'use strict';
+    var tabs = [['tab-pc', 'pane-pc'], ['tab-live', 'pane-live']];
+    var liveStarted = false;
+    function show(id) {
+        tabs.forEach(function (t) {
+            var on = t[0] === id;
+            document.getElementById(t[0]).setAttribute('aria-selected', on ? 'true' : 'false');
+            document.getElementById(t[1]).hidden = !on;
+        });
+        if (id === 'tab-live' && !liveStarted) { liveStarted = true; UsbScope.live(document.getElementById('live')); }
+    }
+    tabs.forEach(function (t) {
+        document.getElementById(t[0]).addEventListener('click', function () { show(t[0]); });
+    });
+    if (location.hash === '#live') show('tab-live');
+
+    var msg = document.getElementById('file-msg');
+    function load(file) {
+        msg.textContent = '';
+        if (!file) return;
+        if (file.size > 20 * 1024 * 1024) { msg.textContent = 'That file is too big for a USB Scope report.'; return; }
+        var r = new FileReader();
+        r.onload = function () {
+            try {
+                var text = String(r.result).replace(/^﻿/, '');
+                var data = JSON.parse(text);
+                if (!data || !data.Controllers) throw new Error('This is not a USB Scope report.');
+                UsbScope.renderReport(data, document.getElementById('report'));
+                document.getElementById('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch (e) {
+                msg.textContent = e.message || 'Could not read that file.';
+            }
+        };
+        r.readAsText(file);
+    }
+    document.getElementById('file').addEventListener('change', function (e) { load(e.target.files[0]); });
+    var drop = document.getElementById('drop');
+    ['dragenter', 'dragover'].forEach(function (ev) {
+        drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+    });
+    drop.addEventListener('drop', function (e) { load(e.dataTransfer.files[0]); });
+})();
+</script>
+<script src="/lucid.js" defer></script>
+<script src="/stack.js?v=20261129a" defer></script>
+</body>
+</html>
