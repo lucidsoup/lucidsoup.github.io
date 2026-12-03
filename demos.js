@@ -2366,3 +2366,190 @@
         }
     });
 })();
+
+/* ===========================================================================
+   BassBoY — the screaming robot dubstep bass voice.
+
+   The real one is built on CHIMERA, a physical model of a voice: lungs,
+   vocal folds, a branched vocal tract, lips and a nose, simulated and not
+   sampled. Standing a full airway up in a browser is not what this is. What
+   this does is the part you hear: a glottal source driven through three
+   formant resonators, which is how a vowel is made, with the wobble moving
+   the tongue between two postures rather than moving a filter cutoff. That
+   is why it talks instead of just wubbing.
+   =========================================================================== */
+(function () {
+    'use strict';
+    var A = window.lucidDemoAudio, D = window.lucidDemos;
+
+    /* Formant centres for five vowels, in Hz, for an adult male tract —
+       roughly the classic measured values. The vowel control walks this
+       table, so the order is the path the tongue takes: back and closed,
+       through open, to front and closed. */
+    var VOWELS = [
+        { name: 'oo', f: [320, 800, 2500] },
+        { name: 'oh', f: [500, 1000, 2500] },
+        { name: 'ah', f: [700, 1150, 2600] },
+        { name: 'eh', f: [530, 1850, 2500] },
+        { name: 'ee', f: [270, 2300, 3000] }
+    ];
+
+    // Where the tract is at x in 0..1, interpolated between neighbours.
+    function tractAt(x) {
+        var p = Math.max(0, Math.min(1, x)) * (VOWELS.length - 1);
+        var i = Math.min(VOWELS.length - 2, Math.floor(p)), t = p - i;
+        var a = VOWELS[i].f, b = VOWELS[i + 1].f;
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    }
+    function vowelName(x) {
+        return VOWELS[Math.round(Math.max(0, Math.min(1, x)) * (VOWELS.length - 1))].name;
+    }
+
+    D.register({
+        id: 'bassboy',
+        title: 'BassBoY',
+        kind: 'instrument',
+        keys: true,
+        baseNote: 28,          // low E and up: this is a bass
+        transport: false,      // it is played, not started
+        blurb: 'A voice, not a filter sweep. A glottal source through three formant resonators, ' +
+               'and the wobble moves the tongue from one vowel to the next — which is what makes ' +
+               'a bass talk. Open the throat with TONGUE, pick how fast it speaks, and scream.',
+        unlike: [
+            'CHIMERA’s actual airway: lungs, vocal folds, a branched tract, lips and a nose, ' +
+                'simulated continuously. Three resonators stand in for all of it here.',
+            'Speak: you type English on the robot’s forehead LCD and it articulates the words, ' +
+                'consonants and all, from a pronouncing dictionary.',
+            'Sing: a piano roll with lyrics per note, consonants landing before the beat.',
+            'Beatbox, and the bestiary — songbird with its two-voice syrinx, seal, alligator, elephant.',
+            'The robot head itself: the teeth are the knobs, the tongue pulls out, the nose changes ' +
+                'the mode, and the head floats on your desktop as a cut-out.'
+        ],
+        controls: [
+            { id: 'vowel', type: 'range', label: 'Tongue', min: 0, max: 1, step: .01, def: .25,
+              fmt: function (v) { return vowelName(v); }, unit: '' },
+            { id: 'rate', type: 'range', label: 'Wobble', min: 0, max: 12, step: .25, def: 3, unit: ' Hz' },
+            { id: 'depth', type: 'range', label: 'Wobble depth', min: 0, max: 1, step: .01, def: .55,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'body', type: 'range', label: 'Body', min: 0, max: 1, step: .01, def: .2,
+              fmt: function (v) { return v < .34 ? 'man' : v < .67 ? 'woman' : 'child'; }, unit: '' },
+            { id: 'scream', type: 'range', label: 'Scream', min: 0, max: 1, step: .01, def: .45,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'growl', type: 'range', label: 'Growl', min: 0, max: 1, step: .01, def: .3,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'sub', type: 'range', label: 'Sub', min: 0, max: 1, step: .01, def: .5,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'decay', type: 'range', label: 'Release', min: .05, max: 2, step: .01, def: .35, unit: ' s' }
+        ],
+        build: function (ac, out) {
+            var st = { vowel: .25, rate: 3, depth: .55, body: .2, scream: .45, growl: .3, sub: .5, decay: .35 };
+
+            // The folds: a saw for the buzz, a square an octave down for the
+            // weight a dubstep bass is actually carrying.
+            var folds = ac.createOscillator(); folds.type = 'sawtooth';
+            var sub = ac.createOscillator(); sub.type = 'square';
+            var foldsG = ac.createGain(); foldsG.gain.value = .5;
+            var subG = ac.createGain(); subG.gain.value = .5;
+            folds.connect(foldsG); sub.connect(subG);
+
+            // Growl: the folds are never perfectly periodic, and the roughness
+            // is most of what makes a voice sound like a throat.
+            var rough = ac.createOscillator(); rough.type = 'sine'; rough.frequency.value = 27;
+            var roughG = ac.createGain(); roughG.gain.value = 0;
+            rough.connect(roughG); roughG.connect(foldsG.gain);
+
+            var src = ac.createGain();
+            foldsG.connect(src); subG.connect(src);
+
+            var shaped = A.drive(ac, st.scream);
+            src.connect(shaped);
+
+            /* The tract. Three bandpasses in parallel, loudest at F1, because
+               that is the shape of a vowel's spectrum. */
+            var bands = [], gains = [], lfoAmt = [];
+            var GAIN = [1, .45, .2];
+            var sum = ac.createGain(); sum.gain.value = .9;
+            for (var i = 0; i < 3; i++) {
+                var bp = ac.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.Q.value = 9 - i * 2;
+                var g = ac.createGain(); g.gain.value = GAIN[i];
+                shaped.connect(bp); bp.connect(g); g.connect(sum);
+                bands.push(bp); gains.push(g);
+            }
+            // A little of the raw source past the tract, or the low end
+            // disappears into the formants.
+            var bypass = ac.createGain(); bypass.gain.value = .35;
+            shaped.connect(bypass); bypass.connect(sum);
+
+            /* The wobble is one LFO, but it is wired to all three formants
+               with its own amount each, so the tract travels between two
+               vowel postures instead of all three moving together. */
+            var lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = st.rate;
+            for (i = 0; i < 3; i++) {
+                var amt = ac.createGain(); amt.gain.value = 0;
+                lfo.connect(amt); amt.connect(bands[i].frequency);
+                lfoAmt.push(amt);
+            }
+
+            var vca = ac.createGain(); vca.gain.value = 0;
+            sum.connect(vca); vca.connect(out);
+            [folds, sub, rough, lfo].forEach(function (o) { o.start(); });
+            var held = 0;
+
+            function shapeTract() {
+                // Body scales the whole tract: a smaller head is a shorter
+                // tube and every formant goes up together.
+                var scale = 0.92 + st.body * 0.62;
+                var here = tractAt(st.vowel);
+                var there = tractAt(st.vowel + st.depth * 0.55);
+                for (var i = 0; i < 3; i++) {
+                    var lo = here[i] * scale, hi = there[i] * scale;
+                    bands[i].frequency.setTargetAtTime((lo + hi) / 2, ac.currentTime, .02);
+                    lfoAmt[i].gain.setTargetAtTime((hi - lo) / 2, ac.currentTime, .02);
+                }
+                lfo.frequency.setTargetAtTime(st.rate, ac.currentTime, .02);
+                roughG.gain.setTargetAtTime(st.growl * .35, ac.currentTime, .02);
+                subG.gain.setTargetAtTime(.2 + st.sub * .55, ac.currentTime, .02);
+            }
+            function applyScream() {
+                try { src.disconnect(); shaped.disconnect(); } catch (e) {}
+                shaped = A.drive(ac, st.scream);
+                src.connect(shaped);
+                for (var i = 0; i < 3; i++) shaped.connect(bands[i]);
+                shaped.connect(bypass);
+            }
+            shapeTract();
+
+            return {
+                set: function (k, v) {
+                    st[k] = v;
+                    if (k === 'scream') applyScream();
+                    else shapeTract();
+                },
+                note: function (midi, on) {
+                    var t = ac.currentTime;
+                    var f = A.hz(midi);
+                    if (on) {
+                        held++;
+                        folds.frequency.setTargetAtTime(f, t, .012);
+                        sub.frequency.setTargetAtTime(f / 2, t, .012);
+                        vca.gain.cancelScheduledValues(t);
+                        vca.gain.setValueAtTime(vca.gain.value, t);
+                        vca.gain.linearRampToValueAtTime(.5, t + .02);
+                    } else {
+                        held = Math.max(0, held - 1);
+                        if (!held) {
+                            vca.gain.cancelScheduledValues(t);
+                            vca.gain.setValueAtTime(vca.gain.value, t);
+                            vca.gain.setTargetAtTime(0, t, Math.max(.02, st.decay / 3));
+                        }
+                    }
+                },
+                dispose: function () {
+                    [folds, sub, rough, lfo].forEach(function (o) { try { o.stop(); } catch (e) {} });
+                }
+            };
+        }
+    });
+})();
