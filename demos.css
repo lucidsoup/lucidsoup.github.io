@@ -77,6 +77,17 @@
     outline-offset: 3px;
     border-radius: 50%;
 }
+/* Selects, checkboxes and radios are still native and still visible, so they
+   still need colouring — the sliders no longer do, because the range input
+   is the invisible layer over the knob now and its thumb, track and padding
+   are never painted. Those rules went with this merge rather than sitting
+   here doing nothing. The colour is Look.h's accent, so a dropdown on a
+   device matches the device. */
+.demo select,
+.demo input[type="checkbox"],
+.demo input[type="radio"] {
+    accent-color: #ff3d7f;
+}
 .demo-ctl input[type="range"] { grid-column: 1 / -1; width: 100%; }
 .demo-ctl select, .demo-select {
     grid-column: 1 / -1; min-height: 40px; padding: 6px 10px; border-radius: 4px;
