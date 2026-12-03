@@ -1,12 +1,14 @@
-# Runs Xcode on a GitHub-hosted Mac. Start it from /xcode/ on the site, or
-# from the Actions tab with "Run workflow".
+# Runs Xcode on a GitHub-hosted Mac. Start it from the Actions tab with
+# "Run workflow". (There was a control page at /xcode/ that drove this from
+# the browser; it has been removed. Nothing else changed — this was always a
+# workflow_dispatch and the page was only a front end.)
 #
 # What it can do, by the `action` input:
 #   build      compile, no code signing. Gives a zipped .app.
 #   test       run the scheme's tests on a simulator (or on the Mac).
 #   archive    unsigned release archive. Gives an unsigned .ipa / .app.
 #   testflight sign in the cloud and upload to App Store Connect.
-#              Needs the four ASC_* secrets (see xcode/README.md).
+#              Needs the four ASC_* secrets (see xcode-bench.md, beside this file).
 #
 # Public repository, so this runner costs nothing. It also means the logs and
 # artifacts of every run are public. For that reason a private source
