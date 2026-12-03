@@ -52,6 +52,25 @@
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px;
     color: var(--lucid-ink-dim, rgba(255,255,255,.74)); text-align: right;
 }
+/* The simulations mount on pages that load lucid.css and on the Soup Lab,
+   which deliberately loads none of the site's stylesheets. Nothing was
+   colouring the controls, so on the lab's black-and-neon page every slider
+   and dropdown arrived in default browser blue and looked like somebody
+   else's form. accent-color does it in one property, with the native thumb
+   and track kept, rather than a -webkit-slider-thumb rewrite that has to be
+   redone per engine. The padding is the hit area lucid.css gives these, said
+   again here because the lab page does not get it. */
+.demo input[type="range"],
+.demo select,
+.demo input[type="checkbox"],
+.demo input[type="radio"] {
+    accent-color: var(--lucid-accent-2, #8ae04b);
+}
+.demo input[type="range"] {
+    box-sizing: content-box;
+    padding-block: 9px;
+    background-clip: content-box;
+}
 .demo-ctl input[type="range"] { grid-column: 1 / -1; width: 100%; }
 .demo-ctl select, .demo-select {
     grid-column: 1 / -1; min-height: 40px; padding: 6px 10px; border-radius: 4px;
