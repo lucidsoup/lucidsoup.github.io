@@ -52,24 +52,41 @@
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px;
     color: var(--lucid-ink-dim, rgba(255,255,255,.74)); text-align: right;
 }
-/* The simulations mount on pages that load lucid.css and on the Soup Lab,
-   which deliberately loads none of the site's stylesheets. Nothing was
-   colouring the controls, so on the lab's black-and-neon page every slider
-   and dropdown arrived in default browser blue and looked like somebody
-   else's form. accent-color does it in one property, with the native thumb
-   and track kept, rather than a -webkit-slider-thumb rewrite that has to be
-   redone per engine. The padding is the hit area lucid.css gives these, said
-   again here because the lab page does not get it. */
-.demo input[type="range"],
+/* The knob, from the plug-ins' own LookAndFeel. The canvas draws it; the
+   native range input sits on top of it, transparent, and still does all the
+   work — focus, keyboard, pointer capture, the screen reader. Nothing is
+   reimplemented, so nothing about it can be got wrong. */
+.demo-knob {
+    grid-column: 1 / -1;
+    position: relative;
+    width: 62px; height: 62px;
+    margin: 2px auto 0;
+}
+.demo-knob-face { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.demo-knob input[type="range"] {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    margin: 0; padding: 0;
+    opacity: 0;            /* invisible, not display:none: it is still the control */
+    cursor: ns-resize;
+}
+/* The focus ring has to come from the box, since the input it belongs to has
+   no pixels of its own any more. */
+.demo-knob:focus-within {
+    outline: 2px solid var(--lucid-focal, #6fe3e8);
+    outline-offset: 3px;
+    border-radius: 50%;
+}
+/* Selects, checkboxes and radios are still native and still visible, so they
+   still need colouring — the sliders no longer do, because the range input
+   is the invisible layer over the knob now and its thumb, track and padding
+   are never painted. Those rules went with this merge rather than sitting
+   here doing nothing. The colour is Look.h's accent, so a dropdown on a
+   device matches the device. */
 .demo select,
 .demo input[type="checkbox"],
 .demo input[type="radio"] {
-    accent-color: var(--lucid-accent-2, #8ae04b);
-}
-.demo input[type="range"] {
-    box-sizing: content-box;
-    padding-block: 9px;
-    background-clip: content-box;
+    accent-color: #ff3d7f;
 }
 .demo-ctl input[type="range"] { grid-column: 1 / -1; width: 100%; }
 .demo-ctl select, .demo-select {

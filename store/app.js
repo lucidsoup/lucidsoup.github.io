@@ -413,6 +413,7 @@ function openProduct(slug, push) {
           action,
           buyable(p) ? h("p", { class: "small" }, free ? "Free download · no account needed" : "Instant download after payment · yours to keep") : null,
           simulation(p),
+          liveDevice(p),
           specs.length ? h("table", { class: "labdata" }, h("caption", {}, "Lab data"),
             h("tbody", {}, specs.map(([k, val]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, String(val)))))) : null,
           p.product_files?.length ? [h("div", { class: "cap" }, "Contents"), h("ul", { class: "files" }, p.product_files.map((f) =>
@@ -427,7 +428,21 @@ function openProduct(slug, push) {
 // The order they were built in, which is also the order they make sense in:
 // the measuring tools, then the effects, then the instruments and the links.
 const BENCH = ["spectraeye", "looprepeat", "syrupvox", "grainstorm", "mischief", "etherradio",
-               "mindbloom", "blackwidow", "hydra", "euclidrings", "kelp", "snaptoc", "osclink"];
+               "mindbloom", "blackwidow", "hydra", "bassboy", "euclidrings", "kelp", "snaptoc", "osclink"];
+
+/* A few products do not need simulating because the real thing already runs
+   in a browser. SynthSoup is the instrument's own firmware compiled to
+   WebAssembly — not a model of it, the code off the device — so the lab
+   frames that rather than pretending to be it. Same origin, which is why
+   frame-src 'self' is enough. */
+const LIVE_DEVICE = {
+  "SynthSoup": {
+    src: "/synthsoup/webapp/play/",
+    height: 980,
+    label: "\u25b6 Run the firmware here",
+    note: "This is not a simulation. It is the instrument's own firmware, compiled to WebAssembly and running in this page.",
+  },
+};
 
 // ---------------------------------------------------------------- the simulation
 /* Every plugin in here has a simulation built in demos.js: the real signal
@@ -447,6 +462,33 @@ function stopSimulation() {
   if (!running) return;
   try { running.dispose(); } catch (err) { /* already gone */ }
   running = null;
+}
+
+/* The real device, framed. Mounted on a click like the simulations: it is a
+   megabyte of WebAssembly and it makes noise, and neither should happen
+   because somebody opened a specimen sheet. */
+function liveDevice(p) {
+  const d = LIVE_DEVICE[p.title];
+  if (!d) return null;
+  const slot = h("div", { class: "demo-host" });
+  const panel = h("div", { class: "demo", hidden: true },
+    h("div", { class: "demo-bar" }, h("h3", {}, "The instrument",
+      h("small", {}, "the real firmware \u00b7 nothing is downloaded"))),
+    h("p", { class: "demo-blurb" }, d.note),
+    slot);
+  const open = h("button", { class: "btn", type: "button" }, d.label);
+  open.addEventListener("click", () => {
+    open.remove();
+    panel.hidden = false;
+    slot.replaceChildren(h("iframe", {
+      src: d.src,
+      title: `${p.title}, running`,
+      loading: "lazy",
+      style: { width: "100%", height: d.height + "px", border: "0", "border-radius": "6px" },
+      allow: "midi; autoplay",
+    }));
+  });
+  return h("div", { class: "demo-wrap" }, open, panel);
 }
 
 function simulation(p) {

@@ -482,10 +482,90 @@
             inst.set(c.id, v);
         });
         wrap.appendChild(lab);
-        wrap.appendChild(r);
+        wrap.appendChild(knob(r, c));
         wrap.appendChild(out);
         inst.set(c.id, c.def);
         return wrap;
+    }
+
+    /* ---------------- the knob ----------------
+       Ported from the plug-ins' own LookAndFeel (Source/Look.h), so a control
+       here is the control the instrument actually has rather than a browser
+       slider: the track arc in `edge`, the value arc over it with the two
+       soft wide passes that make the neon, the cap, and the tick.
+
+       The native <input type="range"> is still underneath doing the work and
+       still focusable — it is made transparent, not replaced. That keeps the
+       keyboard, the screen reader and the pointer behaviour the browser
+       already gets right, which is the same arrangement CHIMERA's own
+       redesign specifies for its encoders. */
+    var PAL = {           // Look.h's palette, exactly
+        panel: '#1b1e24', edge: '#2a2f38', text: '#d7dbe2',
+        dim: '#7d8593', accent: '#ff3d7f', accent2: '#36d6c3'
+    };
+    var START = Math.PI * 1.2, END = Math.PI * 2.8;   // JUCE's usual rotary sweep
+
+    function knob(input, c) {
+        var box = el('div', 'demo-knob');
+        var cv = el('canvas', 'demo-knob-face');
+        cv.setAttribute('aria-hidden', 'true');
+        box.appendChild(cv);
+        box.appendChild(input);
+
+        function paint() {
+            var dpr = Math.min(2, window.devicePixelRatio || 1);
+            var size = cv.clientWidth || 64;
+            if (cv.width !== Math.round(size * dpr)) {
+                cv.width = cv.height = Math.round(size * dpr);
+            }
+            var g = cv.getContext('2d');
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
+            g.clearRect(0, 0, size, size);
+
+            var lo = Number(input.min), hi = Number(input.max);
+            var pos = hi === lo ? 0 : (Number(input.value) - lo) / (hi - lo);
+            var r = size / 2 - 3;
+            var cx = size / 2, cy = size / 2;
+            var lw = Math.max(2.5, r * 0.16);
+            var ang = START + pos * (END - START);
+            var col = c.accent === 2 ? PAL.accent2 : PAL.accent;
+
+            function arc(a0, a1, width, style) {
+                g.beginPath();
+                g.lineWidth = width; g.lineCap = 'round'; g.strokeStyle = style;
+                // JUCE measures from twelve o'clock; canvas from three.
+                g.arc(cx, cy, r - lw, a0 - Math.PI / 2, a1 - Math.PI / 2);
+                g.stroke();
+            }
+            arc(START, END, lw, PAL.edge);
+            var from = c.bipolar ? (START + END) / 2 : START;
+            var a0 = Math.min(from, ang), a1 = Math.max(from, ang);
+            if (a1 - a0 > 0.001) {
+                arc(a0, a1, lw * 3.2, hexA(col, .18));
+                arc(a0, a1, lw * 1.9, hexA(col, .35));
+                arc(a0, a1, lw, col);
+            }
+            var kr = r - lw * 2.2;
+            g.beginPath(); g.fillStyle = '#272b33';          // panel.brighter(0.12)
+            g.arc(cx, cy, Math.max(2, kr), 0, 6.2832); g.fill();
+            g.save();
+            g.translate(cx, cy); g.rotate(ang);
+            g.fillStyle = PAL.text;
+            g.beginPath();
+            if (g.roundRect) g.roundRect(-1.4, -kr, 2.8, kr * 0.55, 1.2);
+            else g.rect(-1.4, -kr, 2.8, kr * 0.55);
+            g.fill();
+            g.restore();
+        }
+        function hexA(hex, a) {
+            return 'rgba(' + parseInt(hex.slice(1, 3), 16) + ',' + parseInt(hex.slice(3, 5), 16) +
+                   ',' + parseInt(hex.slice(5, 7), 16) + ',' + a + ')';
+        }
+        input.addEventListener('input', paint);
+        // The first paint has to wait for layout, or clientWidth is 0.
+        requestAnimationFrame(paint);
+        window.addEventListener('resize', paint);
+        return box;
     }
 
     /* ---------------- keyboard ---------------- */
@@ -760,6 +840,8 @@
         id: 'looprepeat',
         title: 'Loop Repeat',
         kind: 'effect',
+        canvas: true,
+        canvasLabel: 'The take, drawn as a waveform, with the line showing where it is playing and which repeat it is on.',
         blurb: 'Records a short take of whatever is going through it, plays it back a set number of times, ' +
                'then records a new one. Stutter, beat-repeat and glitch.',
         unlike: [
@@ -825,6 +907,49 @@
             };
 
             return {
+                /* "The display shows the waveform of the current take. The
+                   line shows the play position." — which is what this is,
+                   including the NO INPUT SIGNAL the real one puts up when
+                   nothing is coming in. */
+                draw: function (g, w, h) {
+                    g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
+                    var mid = h / 2;
+                    g.strokeStyle = 'rgba(155,123,255,.18)'; g.lineWidth = 1;
+                    g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
+
+                    var peak = 0, n = take ? take.length : 0;
+                    if (n) {
+                        g.strokeStyle = capturing ? '#d44fb0' : '#8ae04b';
+                        g.lineWidth = 1;
+                        g.beginPath();
+                        var cols = Math.min(w, 420);
+                        for (var x = 0; x < cols; x++) {
+                            var i0 = Math.floor(x / cols * n), i1 = Math.floor((x + 1) / cols * n);
+                            var mx = 0;
+                            for (var i = i0; i < i1; i++) { var v = Math.abs(take[i]); if (v > mx) mx = v; }
+                            if (mx > peak) peak = mx;
+                            var px = x / cols * w, ph = mx * (h * .42);
+                            g.moveTo(px, mid - ph); g.lineTo(px, mid + ph);
+                        }
+                        g.stroke();
+                    }
+                    if (peak < 0.0008) {
+                        g.fillStyle = '#ffd27a';
+                        g.font = '600 13px ui-monospace, Menlo, monospace';
+                        g.textAlign = 'center';
+                        g.fillText('NO INPUT SIGNAL', w / 2, mid - 14);
+                        g.textAlign = 'left';
+                    }
+                    // the play line
+                    if (n && !capturing) {
+                        var lx = (readPos / n) * w;
+                        g.strokeStyle = '#fff'; g.lineWidth = 2;
+                        g.beginPath(); g.moveTo(lx, 4); g.lineTo(lx, h - 4); g.stroke();
+                    }
+                    g.fillStyle = 'rgba(255,255,255,.55)';
+                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.fillText(capturing ? 'TAKING' : ('REPEAT ' + (rep + 1) + ' / ' + st.reps), 8, 15);
+                },
                 input: inp,
                 set: function (k, v) {
                     st[k] = v;
@@ -857,6 +982,8 @@
         id: 'mindbloom',
         title: 'Mindbloom',
         kind: 'effect',
+        canvas: true,
+        canvasLabel: 'The Soup Cat over turning sacred geometry, pulling the face the controls ask for.',
         blurb: 'Gliss, filter, phaser, flanger, dub delay and a shimmer reverb, in that order. ' +
                'TRIP pushes every depth, feedback and mix deeper at once.',
         unlike: [
@@ -979,6 +1106,85 @@
             apply();
 
             return {
+                /* The real rack's face is the Soup Cat over turning sacred
+                   geometry, and it pulls a new expression every few seconds.
+                   Its README lists which control brings on which face, and
+                   that mapping is what is drawn here: TRIP makes it manic and
+                   widens the eyes, SPACE melts it, and at MIX 0 it goes to
+                   sleep with the z's. The spiral eyes, the ears and the tilt
+                   all move by themselves, as they do there. */
+                draw: function (g, w, h) {
+                    var t = ac.currentTime;
+                    var asleep = st.mix <= 0.001;
+                    var manic = st.trip;
+                    g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
+                    var cx = w / 2, cy = h / 2 + (asleep ? h * .06 : 0);
+                    var R = Math.min(w * .16, h * .42);
+
+                    // sacred geometry, turning
+                    g.save(); g.translate(cx, cy); g.rotate(t * (.12 + manic * .5));
+                    g.strokeStyle = 'rgba(155,123,255,.30)'; g.lineWidth = 1;
+                    for (var p = 0; p < 6; p++) {
+                        g.beginPath();
+                        g.arc(Math.cos(p / 6 * 6.2832) * R * .5, Math.sin(p / 6 * 6.2832) * R * .5, R * .78, 0, 6.2832);
+                        g.stroke();
+                    }
+                    g.restore();
+
+                    // the head, squashing and tilting
+                    var tilt = Math.sin(t * (.7 + manic)) * (.05 + manic * .18);
+                    var squash = asleep ? .86 : 1 + Math.sin(t * 2.3) * .03 * (1 + manic);
+                    g.save(); g.translate(cx, cy); g.rotate(tilt); g.scale(1, squash);
+                    g.fillStyle = '#2a1e46'; g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                    g.beginPath(); g.ellipse(0, 0, R * .62, R * .55, 0, 0, 6.2832); g.fill(); g.stroke();
+                    // ears: out when the filter is resonant, drooping asleep
+                    var earOut = asleep ? -.5 : Math.min(1, st.cutoff / 6000);
+                    for (var e = -1; e <= 1; e += 2) {
+                        g.beginPath();
+                        g.moveTo(e * R * .30, -R * .42);
+                        g.lineTo(e * R * (.42 + earOut * .22), -R * (.80 + earOut * .18));
+                        g.lineTo(e * R * .58, -R * .30);
+                        g.closePath(); g.fill(); g.stroke();
+                    }
+                    // spiral eyes: bigger and faster with TRIP
+                    for (e = -1; e <= 1; e += 2) {
+                        var ex = e * R * .26, ey = -R * .06;
+                        var er = R * (.13 + manic * .07);
+                        g.strokeStyle = '#8ae04b'; g.lineWidth = 2;
+                        if (asleep) {
+                            g.beginPath(); g.moveTo(ex - er, ey); g.lineTo(ex + er, ey); g.stroke();
+                        } else {
+                            g.beginPath();
+                            for (var a = 0; a < 12.5; a += .25) {
+                                var rr = er * (a / 12.5);
+                                var aa = a * e + t * (1 + manic * 5) * e;
+                                var px = ex + Math.cos(aa) * rr, py = ey + Math.sin(aa) * rr;
+                                if (a === 0) g.moveTo(px, py); else g.lineTo(px, py);
+                            }
+                            g.stroke();
+                        }
+                    }
+                    // the jaw, and a tongue that lolls further the wetter the space
+                    var jaw = asleep ? 2 : R * (.10 + st.space * .22) * (1 + Math.sin(t * 3.1) * .3);
+                    g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                    g.beginPath(); g.ellipse(0, R * .26, R * .20, jaw, 0, 0, 6.2832); g.stroke();
+                    if (!asleep && st.space > .3) {
+                        g.fillStyle = '#ff7ad1';
+                        g.beginPath(); g.ellipse(0, R * .26 + jaw * .7, R * .09, jaw * .6, 0, 0, 6.2832); g.fill();
+                    }
+                    g.restore();
+
+                    if (asleep) {
+                        g.fillStyle = 'rgba(155,123,255,.8)';
+                        g.font = '600 13px ui-monospace, Menlo, monospace';
+                        for (var z = 0; z < 3; z++) {
+                            var zt = (t * .5 + z / 3) % 1;
+                            g.globalAlpha = 1 - zt;
+                            g.fillText('z', cx + R * .55 + zt * 18, cy - R * .5 - zt * 34);
+                        }
+                        g.globalAlpha = 1;
+                    }
+                },
                 input: inp,
                 set: function (k, v) { st[k] = v; apply(); },
                 dispose: function () {
@@ -997,6 +1203,8 @@
         id: 'syrupvox',
         title: 'Syrup Vox',
         kind: 'effect',
+        canvas: true,
+        canvasLabel: 'The vocoder bands moving with the voice, and the LAG readout: how far the slowed voice has fallen behind.',
         blurb: 'TAPE drags the whole thing slower and lower. The vocoder prints its shape onto a ' +
                '432 Hz synth, noise or your input. Then tube, fuzz, fold or crush.',
         unlike: [
@@ -1140,6 +1348,36 @@
             }
 
             return {
+                /* Two things off the real face: the vocoder bands, and the
+                   LAG display — "the voice goes into a 32-second memory,
+                   played slower than it records, so the slowed voice falls
+                   behind the live voice; LAG shows how far." The lag here is
+                   computed the same way, from the speed. */
+                draw: function (g, w, h) {
+                    var t = ac.currentTime;
+                    g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
+                    var n = bands.length, pad = 10;
+                    var bw = n ? (w - pad * 2) / n : 0;
+                    for (var i = 0; i < n; i++) {
+                        var env = Math.max(0, Math.min(1, (bands[i].env || 0) * 3));
+                        var bh = Math.max(2, env * (h - 52));
+                        var x = pad + i * bw;
+                        g.fillStyle = 'rgba(155,123,255,.16)';
+                        g.fillRect(x + 1, 30, bw - 2, h - 52);
+                        g.fillStyle = env > .55 ? '#ffd27a' : '#8ae04b';
+                        g.fillRect(x + 1, 30 + (h - 52) - bh, bw - 2, bh);
+                    }
+                    // LAG, which is what the speed has cost so far
+                    var lag = (1 - st.slow) * Math.min(32, t % 32);
+                    g.fillStyle = '#6fe3e8';
+                    g.font = '600 13px ui-monospace, Menlo, monospace';
+                    g.fillText('LAG ' + lag.toFixed(1) + ' s', 10, 19);
+                    g.fillStyle = 'rgba(255,255,255,.5)';
+                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.textAlign = 'right';
+                    g.fillText(n + ' BANDS · ' + Math.round(st.slow * 100) + '% SPEED', w - 10, 19);
+                    g.textAlign = 'left';
+                },
                 input: inp,
                 onSource: function (node, kind) {
                     srcNode = node;
@@ -1451,6 +1689,8 @@
         id: 'hydra',
         title: 'Hydra',
         kind: 'instrument',
+        canvas: true,
+        canvasLabel: 'The three oscillators, the mixer and the ladder, with the screen reading out the sound as you move it.',
         keys: true,
         baseNote: 48,
         // No transport. Hydra has no sequencer: it makes sound when you play
@@ -1511,6 +1751,64 @@
             apply();
 
             return {
+                /* The panel, in the order the signal runs: three oscillators
+                   into a mixer that overdrives, into the ladder, with the
+                   screen the real one keeps above the knobs. FREAK and the
+                   twelve matrix routes are on the real panel and not here,
+                   so they are not drawn. */
+                draw: function (g, w, h) {
+                    var t = ac.currentTime;
+                    g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
+                    var pad = 12, colW = (w - pad * 2) / 3, top = 34;
+
+                    g.strokeStyle = 'rgba(155,123,255,.28)'; g.lineWidth = 1;
+                    g.strokeRect(pad, 8, w - pad * 2, h - 16);
+                    g.fillStyle = '#b49cff';
+                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.fillText('OSC 1 · OSC 2 · OSC 3', pad + 8, 24);
+                    g.textAlign = 'right';
+                    g.fillText(held ? 'PLAYING' : 'IDLE', w - pad - 8, 24);
+                    g.textAlign = 'left';
+
+                    // three sawtooths, detuned against each other — the
+                    // drifting is the detune you can hear
+                    var iv = [0, 7, 12, -12][st.interval];
+                    var offs = [0, st.detune / 100, (iv * 100 - st.detune) / 100];
+                    var cols = ['#d44fb0', '#8ae04b', '#6fe3e8'];
+                    for (var o = 0; o < 3; o++) {
+                        var x0 = pad + o * colW + 6, ww = colW - 12;
+                        var yMid = top + (h - top - 46) / 2;
+                        g.strokeStyle = cols[o]; g.lineWidth = 1.5;
+                        g.beginPath();
+                        for (var x = 0; x <= ww; x++) {
+                            var ph = (x / ww) * 3 + t * (1 + offs[o] * .35);
+                            var saw = (ph % 1) * 2 - 1;
+                            var y = yMid + saw * (h - top - 60) * .20;
+                            if (x === 0) g.moveTo(x0 + x, y); else g.lineTo(x0 + x, y);
+                        }
+                        g.stroke();
+                    }
+
+                    // the ladder: cutoff as a line across, resonance as the
+                    // bump sitting on it
+                    var by = h - 30;
+                    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1;
+                    g.beginPath(); g.moveTo(pad + 6, by); g.lineTo(w - pad - 6, by); g.stroke();
+                    var fx = pad + 6 + (Math.log(st.cutoff / 80) / Math.log(12000 / 80)) * (w - pad * 2 - 12);
+                    g.strokeStyle = '#ffd27a'; g.lineWidth = 2;
+                    g.beginPath();
+                    g.moveTo(pad + 6, by);
+                    g.lineTo(fx - 26, by);
+                    g.quadraticCurveTo(fx, by - 10 - st.reso * 3.2, fx + 10, by);
+                    g.lineTo(w - pad - 6, by);
+                    g.stroke();
+                    g.fillStyle = '#ffd27a';
+                    g.font = '10px ui-monospace, Menlo, monospace';
+                    g.fillText(Math.round(st.cutoff) + ' Hz', pad + 8, by + 16);
+                    g.textAlign = 'right';
+                    g.fillText('DRIVE ' + Math.round(st.drive * 100) + '%', w - pad - 8, by + 16);
+                    g.textAlign = 'left';
+                },
                 set: function (k, v) {
                     st[k] = v;
                     if (k === 'drive') apply();
@@ -1685,7 +1983,20 @@
                 },
                 draw: function (g, w, h) {
                     g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
-                    if (trail.length < 2) return;
+                    if (trail.length < 2) {
+                        /* The attractor is driven by the sequencer, so before
+                           you start it there is nothing to plot. Draw the
+                           instrument anyway: a black rectangle reads as a
+                           broken demo, not as a scope waiting for a signal. */
+                        g.strokeStyle = 'rgba(155,123,255,.22)'; g.lineWidth = 1;
+                        g.strokeRect(8, 8, w - 16, h - 16);
+                        g.fillStyle = 'rgba(255,255,255,.45)';
+                        g.font = '11px ui-monospace, Menlo, monospace';
+                        g.textAlign = 'center';
+                        g.fillText('LORENZ \u00b7 PRESS START', w / 2, h / 2);
+                        g.textAlign = 'left';
+                        return;
+                    }
                     g.strokeStyle = 'rgba(138,224,75,.75)';
                     g.lineWidth = 1.4;
                     g.beginPath();
@@ -2362,6 +2673,276 @@
                 start: function () { if (!playing) { playing = true; beat = 0; tick(); } },
                 stop: function () { playing = false; clearTimeout(timer); },
                 dispose: function () { clearTimeout(timer); }
+            };
+        }
+    });
+})();
+
+/* ===========================================================================
+   BassBoY — the screaming robot dubstep bass voice.
+
+   The real one is built on CHIMERA, a physical model of a voice: lungs,
+   vocal folds, a branched vocal tract, lips and a nose, simulated and not
+   sampled. Standing a full airway up in a browser is not what this is. What
+   this does is the part you hear: a glottal source driven through three
+   formant resonators, which is how a vowel is made, with the wobble moving
+   the tongue between two postures rather than moving a filter cutoff. That
+   is why it talks instead of just wubbing.
+   =========================================================================== */
+(function () {
+    'use strict';
+    var A = window.lucidDemoAudio, D = window.lucidDemos;
+
+    /* Formant centres for five vowels, in Hz, for an adult male tract —
+       roughly the classic measured values. The vowel control walks this
+       table, so the order is the path the tongue takes: back and closed,
+       through open, to front and closed. */
+    var VOWELS = [
+        { name: 'oo', f: [320, 800, 2500] },
+        { name: 'oh', f: [500, 1000, 2500] },
+        { name: 'ah', f: [700, 1150, 2600] },
+        { name: 'eh', f: [530, 1850, 2500] },
+        { name: 'ee', f: [270, 2300, 3000] }
+    ];
+
+    // Where the tract is at x in 0..1, interpolated between neighbours.
+    function tractAt(x) {
+        var p = Math.max(0, Math.min(1, x)) * (VOWELS.length - 1);
+        var i = Math.min(VOWELS.length - 2, Math.floor(p)), t = p - i;
+        var a = VOWELS[i].f, b = VOWELS[i + 1].f;
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    }
+    function vowelName(x) {
+        return VOWELS[Math.round(Math.max(0, Math.min(1, x)) * (VOWELS.length - 1))].name;
+    }
+
+    D.register({
+        id: 'bassboy',
+        title: 'BassBoY',
+        kind: 'instrument',
+        canvas: true,
+        canvasLabel: 'The robot head: the forehead reads out the vowel, the eye rings turn with the wobble, and the jaw opens on a note.',
+        keys: true,
+        baseNote: 28,          // low E and up: this is a bass
+        transport: false,      // it is played, not started
+        blurb: 'A voice, not a filter sweep. A glottal source through three formant resonators, ' +
+               'and the wobble moves the tongue from one vowel to the next — which is what makes ' +
+               'a bass talk. Open the throat with TONGUE, pick how fast it speaks, and scream.',
+        unlike: [
+            'CHIMERA’s actual airway: lungs, vocal folds, a branched tract, lips and a nose, ' +
+                'simulated continuously. Three resonators stand in for all of it here.',
+            'Speak: you type English on the robot’s forehead LCD and it articulates the words, ' +
+                'consonants and all, from a pronouncing dictionary.',
+            'Sing: a piano roll with lyrics per note, consonants landing before the beat.',
+            'Beatbox, and the bestiary — songbird with its two-voice syrinx, seal, alligator, elephant.',
+            'The robot head itself: the teeth are the knobs, the tongue pulls out, the nose changes ' +
+                'the mode, and the head floats on your desktop as a cut-out.'
+        ],
+        controls: [
+            { id: 'vowel', type: 'range', label: 'Tongue', min: 0, max: 1, step: .01, def: .25,
+              fmt: function (v) { return vowelName(v); }, unit: '' },
+            { id: 'rate', type: 'range', label: 'Wobble', min: 0, max: 12, step: .25, def: 3, unit: ' Hz' },
+            { id: 'depth', type: 'range', label: 'Wobble depth', min: 0, max: 1, step: .01, def: .55,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'body', type: 'range', label: 'Body', min: 0, max: 1, step: .01, def: .2,
+              fmt: function (v) { return v < .34 ? 'man' : v < .67 ? 'woman' : 'child'; }, unit: '' },
+            { id: 'scream', type: 'range', label: 'Scream', min: 0, max: 1, step: .01, def: .45,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'growl', type: 'range', label: 'Growl', min: 0, max: 1, step: .01, def: .3,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'sub', type: 'range', label: 'Sub', min: 0, max: 1, step: .01, def: .5,
+              fmt: function (v) { return Math.round(v * 100); }, unit: '%' },
+            { id: 'decay', type: 'range', label: 'Release', min: .05, max: 2, step: .01, def: .35, unit: ' s' }
+        ],
+        build: function (ac, out) {
+            var st = { vowel: .25, rate: 3, depth: .55, body: .2, scream: .45, growl: .3, sub: .5, decay: .35 };
+
+            // The folds: a saw for the buzz, a square an octave down for the
+            // weight a dubstep bass is actually carrying.
+            var folds = ac.createOscillator(); folds.type = 'sawtooth';
+            var sub = ac.createOscillator(); sub.type = 'square';
+            var foldsG = ac.createGain(); foldsG.gain.value = .5;
+            var subG = ac.createGain(); subG.gain.value = .5;
+            folds.connect(foldsG); sub.connect(subG);
+
+            // Growl: the folds are never perfectly periodic, and the roughness
+            // is most of what makes a voice sound like a throat.
+            var rough = ac.createOscillator(); rough.type = 'sine'; rough.frequency.value = 27;
+            var roughG = ac.createGain(); roughG.gain.value = 0;
+            rough.connect(roughG); roughG.connect(foldsG.gain);
+
+            var src = ac.createGain();
+            foldsG.connect(src); subG.connect(src);
+
+            var shaped = A.drive(ac, st.scream);
+            src.connect(shaped);
+
+            /* The tract. Three bandpasses in parallel, loudest at F1, because
+               that is the shape of a vowel's spectrum. */
+            var bands = [], gains = [], lfoAmt = [];
+            var GAIN = [1, .45, .2];
+            var sum = ac.createGain(); sum.gain.value = .9;
+            for (var i = 0; i < 3; i++) {
+                var bp = ac.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.Q.value = 9 - i * 2;
+                var g = ac.createGain(); g.gain.value = GAIN[i];
+                shaped.connect(bp); bp.connect(g); g.connect(sum);
+                bands.push(bp); gains.push(g);
+            }
+            // A little of the raw source past the tract, or the low end
+            // disappears into the formants.
+            var bypass = ac.createGain(); bypass.gain.value = .35;
+            shaped.connect(bypass); bypass.connect(sum);
+
+            /* The wobble is one LFO, but it is wired to all three formants
+               with its own amount each, so the tract travels between two
+               vowel postures instead of all three moving together. */
+            var lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = st.rate;
+            for (i = 0; i < 3; i++) {
+                var amt = ac.createGain(); amt.gain.value = 0;
+                lfo.connect(amt); amt.connect(bands[i].frequency);
+                lfoAmt.push(amt);
+            }
+
+            var vca = ac.createGain(); vca.gain.value = 0;
+            sum.connect(vca); vca.connect(out);
+            [folds, sub, rough, lfo].forEach(function (o) { o.start(); });
+            var held = 0;
+
+            function shapeTract() {
+                // Body scales the whole tract: a smaller head is a shorter
+                // tube and every formant goes up together.
+                var scale = 0.92 + st.body * 0.62;
+                var here = tractAt(st.vowel);
+                var there = tractAt(st.vowel + st.depth * 0.55);
+                for (var i = 0; i < 3; i++) {
+                    var lo = here[i] * scale, hi = there[i] * scale;
+                    bands[i].frequency.setTargetAtTime((lo + hi) / 2, ac.currentTime, .02);
+                    lfoAmt[i].gain.setTargetAtTime((hi - lo) / 2, ac.currentTime, .02);
+                }
+                lfo.frequency.setTargetAtTime(st.rate, ac.currentTime, .02);
+                roughG.gain.setTargetAtTime(st.growl * .35, ac.currentTime, .02);
+                subG.gain.setTargetAtTime(.2 + st.sub * .55, ac.currentTime, .02);
+            }
+            function applyScream() {
+                try { src.disconnect(); shaped.disconnect(); } catch (e) {}
+                shaped = A.drive(ac, st.scream);
+                src.connect(shaped);
+                for (var i = 0; i < 3; i++) shaped.connect(bands[i]);
+                shaped.connect(bypass);
+            }
+            shapeTract();
+
+            return {
+                /* The real editor is a robot head: the teeth are the knobs,
+                   the tongue pulls out, the forehead is an LCD you type the
+                   words on, and the eyes have rings. This is that head, with
+                   the parts this simulation actually has — so no tattoo and
+                   no typing, because there is nothing behind them here. */
+                draw: function (g, w, h) {
+                    var t = ac.currentTime;
+                    var open = held ? 1 : 0;
+                    var tract = tractAt(st.vowel);
+                    g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
+                    // The canvas is wide and short, so size off the height
+                    // and only cap on width; min(w,h) left the head a stamp
+                    // in the middle of a lot of black.
+                    var cx = w / 2, cy = h / 2, R = Math.min(w * .17, h * .46);
+
+                    // the head
+                    g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                    g.beginPath();
+                    g.moveTo(cx - R, cy - R * .9);
+                    g.lineTo(cx + R, cy - R * .9);
+                    g.lineTo(cx + R, cy + R * .95);
+                    g.lineTo(cx - R, cy + R * .95);
+                    g.closePath(); g.stroke();
+                    // antenna, twitching with the growl
+                    g.beginPath();
+                    g.moveTo(cx, cy - R * .9);
+                    g.lineTo(cx + Math.sin(t * 9) * st.growl * 10, cy - R * 1.2);
+                    g.stroke();
+
+                    // forehead LCD: the vowel it is shaping, which is the
+                    // nearest this has to the words you would type there
+                    var lw = R * 1.5, lh = R * .30;
+                    g.strokeStyle = 'rgba(138,224,75,.5)';
+                    g.strokeRect(cx - lw / 2, cy - R * .72, lw, lh);
+                    g.fillStyle = '#8ae04b';
+                    g.font = '600 ' + Math.round(lh * .72) + 'px ui-monospace, Menlo, monospace';
+                    g.textAlign = 'center'; g.textBaseline = 'middle';
+                    g.fillText(vowelName(st.vowel).toUpperCase(), cx, cy - R * .72 + lh / 2);
+
+                    // eyes: rings turning at the wobble rate, in the wobble's
+                    // own direction, growing with depth
+                    for (var e = -1; e <= 1; e += 2) {
+                        var ex = cx + e * R * .44, ey = cy - R * .02;
+                        var rr = R * (.14 + st.depth * .06);
+                        g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                        g.beginPath(); g.arc(ex, ey, rr, 0, 6.2832); g.stroke();
+                        var a0 = t * st.rate * 1.6 * e;
+                        g.strokeStyle = '#ffd27a'; g.lineWidth = 3;
+                        g.beginPath(); g.arc(ex, ey, rr * .62, a0, a0 + 2.2); g.stroke();
+                        // eyebrow: angrier the more it screams
+                        g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                        g.beginPath();
+                        g.moveTo(ex - rr, ey - rr * 1.5 - st.scream * 6 * e * e);
+                        g.lineTo(ex + rr, ey - rr * 1.5 - st.scream * 14);
+                        g.stroke();
+                    }
+
+                    // the mouth, open on a note. F1 is what opens a jaw in a
+                    // real tract, so the jaw follows F1.
+                    var jaw = open * (6 + (tract[0] - 270) / 430 * R * .34);
+                    var mw = R * .62;
+                    g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                    g.beginPath();
+                    g.rect(cx - mw / 2, cy + R * .30, mw, Math.max(4, jaw));
+                    g.stroke();
+                    // the teeth are the knobs
+                    g.strokeStyle = 'rgba(111,227,232,.55)'; g.lineWidth = 1;
+                    for (var k = 1; k < 5; k++) {
+                        var tx = cx - mw / 2 + (mw / 5) * k;
+                        g.beginPath(); g.moveTo(tx, cy + R * .30); g.lineTo(tx, cy + R * .30 + Math.max(4, jaw)); g.stroke();
+                    }
+                    // the tongue, sitting where the vowel puts it
+                    if (jaw > 8) {
+                        g.fillStyle = '#d44fb0';
+                        var tgx = cx - mw / 2 + mw * (0.15 + st.vowel * 0.7);
+                        g.beginPath();
+                        g.ellipse(tgx, cy + R * .30 + jaw * .62, mw * .18, jaw * .22, 0, 0, 6.2832);
+                        g.fill();
+                    }
+                    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+                },
+                set: function (k, v) {
+                    st[k] = v;
+                    if (k === 'scream') applyScream();
+                    else shapeTract();
+                },
+                note: function (midi, on) {
+                    var t = ac.currentTime;
+                    var f = A.hz(midi);
+                    if (on) {
+                        held++;
+                        folds.frequency.setTargetAtTime(f, t, .012);
+                        sub.frequency.setTargetAtTime(f / 2, t, .012);
+                        vca.gain.cancelScheduledValues(t);
+                        vca.gain.setValueAtTime(vca.gain.value, t);
+                        vca.gain.linearRampToValueAtTime(.5, t + .02);
+                    } else {
+                        held = Math.max(0, held - 1);
+                        if (!held) {
+                            vca.gain.cancelScheduledValues(t);
+                            vca.gain.setValueAtTime(vca.gain.value, t);
+                            vca.gain.setTargetAtTime(0, t, Math.max(.02, st.decay / 3));
+                        }
+                    }
+                },
+                dispose: function () {
+                    [folds, sub, rough, lfo].forEach(function (o) { try { o.stop(); } catch (e) {} });
+                }
             };
         }
     });
