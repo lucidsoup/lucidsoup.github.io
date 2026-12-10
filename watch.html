@@ -3,8 +3,8 @@
 <head>
     <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
-    <link rel="stylesheet" href="/lucid.css?v=20261125a">
-    <link rel="stylesheet" href="/stack.css?v=20261125a">
+    <link rel="stylesheet" href="/lucid.css?v=20261210a">
+    <link rel="stylesheet" href="/stack.css?v=20261210a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -29,27 +29,25 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Watchlist — LucidSoup</title>
     <meta name="description" content="A searchable reference of films, series and shorts worth an artist's time: visual craft, the psychedelic lineage, and documentaries about making things. Everything is searchable and filterable; nothing is tracked.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
     <style>
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: 'Arial', sans-serif; line-height: 1.6; color: #fff;
-            background: #0a0a0a; min-height: 100vh; overflow-x: hidden;
+            font-family: var(--lucid-sans); line-height: 1.6; color: #fff;
+            background: #23192D; min-height: 100vh; overflow-x: hidden;
         }
-        a { color: var(--lucid-accent, #8b6cf5); }
+        a { color: var(--lucid-accent, #8A5CF6); }
         .wrap { max-width: 1000px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
         header { text-align: center; margin-bottom: 2.5rem; }
         h1 {
-            font-family: 'Orbitron', monospace; font-weight: 900;
+            font-family: var(--lucid-display); font-weight: 900;
             font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .06em;
             text-transform: uppercase;
-            background: linear-gradient(90deg, var(--lucid-accent-3, #d44fb0), var(--lucid-accent, #8b6cf5), var(--lucid-accent-2, #8ae04b));
+            background: linear-gradient(90deg, var(--lucid-accent-3, #E84393), var(--lucid-accent, #8A5CF6), var(--lucid-accent-2, #2EC4B6));
             -webkit-background-clip: text; background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -73,7 +71,7 @@
         .panel li + li { margin-top: .45rem; }
         code {
             font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em;
-            color: #8ae04b;
+            color: #2EC4B6;
         }
 
         /* ---- the watchlist ------------------------------------------
@@ -93,17 +91,17 @@
             flex: 1 1 18rem; min-width: 0; font: inherit; font-size: 1rem;
             padding: .7rem .9rem; border-radius: var(--lucid-pane-radius, 12px);
             background: rgba(255,255,255,.05); color: #fff;
-            border: 1px solid var(--lucid-pane-edge, rgba(155,123,255,.3));
+            border: 1px solid var(--lucid-pane-edge, rgba(138,92,246,.3));
         }
         #q::placeholder { color: var(--lucid-ink-faint); }
-        #q:focus { border-color: rgba(155,123,255,.8); }
+        #q:focus { border-color: rgba(138,92,246,.8); }
         #sort {
             font: inherit; font-size: .9rem; padding: .7rem .6rem;
             border-radius: var(--lucid-pane-radius, 12px);
             background: rgba(255,255,255,.05); color: #fff;
-            border: 1px solid var(--lucid-pane-edge, rgba(155,123,255,.3));
+            border: 1px solid var(--lucid-pane-edge, rgba(138,92,246,.3));
         }
-        #sort option { background: #0b0b14; }
+        #sort option { background: #2A1F36; }
 
         .filters { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
         .chip {
@@ -113,14 +111,14 @@
             border: 1px solid rgba(255,255,255,.1);
             transition: border-color .15s, color .15s, background .15s;
         }
-        .chip:hover { color: #fff; border-color: rgba(155,123,255,.5); }
+        .chip:hover { color: #fff; border-color: rgba(138,92,246,.5); }
         .chip[aria-pressed="true"] {
-            color: #fff; background: rgba(155,123,255,.18);
-            border-color: var(--lucid-pane-lit, rgba(155,123,255,.6));
+            color: #fff; background: rgba(138,92,246,.18);
+            border-color: var(--lucid-pane-lit, rgba(138,92,246,.6));
         }
-        .chip.lane-craft[aria-pressed="true"]   { background: rgba(111,227,232,.16); border-color: rgba(111,227,232,.6); }
-        .chip.lane-psych[aria-pressed="true"]   { background: rgba(212,79,176,.16);  border-color: rgba(212,79,176,.6); }
-        .chip.lane-process[aria-pressed="true"] { background: rgba(138,224,75,.16);  border-color: rgba(138,224,75,.6); }
+        .chip.lane-craft[aria-pressed="true"]   { background: rgba(126,232,221,.16); border-color: rgba(126,232,221,.6); }
+        .chip.lane-psych[aria-pressed="true"]   { background: rgba(232,67,147,.16);  border-color: rgba(232,67,147,.6); }
+        .chip.lane-process[aria-pressed="true"] { background: rgba(46,196,182,.16);  border-color: rgba(46,196,182,.6); }
 
         .count { margin-top: .7rem; font-size: .8rem; color: var(--lucid-ink-faint); }
         .count b { color: var(--lucid-ink); font-weight: normal; }
@@ -128,7 +126,7 @@
         .list { display: grid; gap: .7rem; margin-top: 1rem; }
         .item {
             padding: 1rem 1.1rem;
-            border: 1px solid var(--lucid-pane-edge, rgba(155,123,255,.16));
+            border: 1px solid var(--lucid-pane-edge, rgba(138,92,246,.16));
             border-radius: var(--lucid-pane-radius, 14px);
             background: var(--lucid-pane, rgba(255,255,255,.028));
             box-shadow: var(--lucid-pane-glow);
@@ -148,26 +146,27 @@
             border: 1px solid rgba(255,255,255,.07);
         }
         .tag.btn { cursor: pointer; }
-        .tag.btn:hover { color: #fff; border-color: rgba(155,123,255,.5); }
+        .tag.btn:hover { color: #fff; border-color: rgba(138,92,246,.5); }
         .lane {
             font-family: var(--lucid-mono, ui-monospace, Menlo, monospace);
             font-size: .62rem; letter-spacing: .14em; text-transform: uppercase;
             padding: .2rem .5rem; border-radius: 4px;
         }
-        .lane.craft   { color: #6fe3e8; background: rgba(111,227,232,.1); }
-        .lane.psych   { color: #ef7ad0; background: rgba(212,79,176,.12); }
-        .lane.process { color: #a9ef6a; background: rgba(138,224,75,.1); }
+        .lane.craft   { color: #7EE8DD; background: rgba(126,232,221,.1); }
+        .lane.psych   { color: #F27BB4; background: rgba(232,67,147,.12); }
+        .lane.process { color: #6DDCCF; background: rgba(46,196,182,.1); }
         .kind { font-size: .7rem; color: var(--lucid-ink-faint); letter-spacing: .1em; text-transform: uppercase; }
 
         .empty { padding: 2rem 1rem; text-align: center; color: var(--lucid-ink-dim); }
         .empty b { color: #fff; font-weight: normal; }
-        mark { background: rgba(138,224,75,.26); color: #fff; border-radius: 2px; }
+        mark { background: rgba(46,196,182,.26); color: #fff; border-radius: 2px; }
 
         @media (max-width: 640px) {
             .controls { padding-top: .6rem; }
             #sort { flex: 1 1 100%; }
         }
     </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 <div class="wrap">
@@ -214,7 +213,7 @@
     </div>
 </div>
 
-<script src="/lucid.js?v=20261125a"></script>
+<script src="/lucid.js?v=20261210a"></script>
 <script src="/stack.js?v=20261125a"></script>
 <script src="/watch.js?v=20261127a"></script>
 </body>

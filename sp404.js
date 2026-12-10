@@ -1368,7 +1368,7 @@
     $('exFiles').addEventListener('change', function (e) { addCardFiles(e.target.files); e.target.value = ''; });
 
     ['dragenter', 'dragover'].forEach(function (ev) {
-        exDrop.addEventListener(ev, function (e) { e.preventDefault(); exDrop.style.borderColor = 'rgba(139, 108, 245,.7)'; });
+        exDrop.addEventListener(ev, function (e) { e.preventDefault(); exDrop.style.borderColor = 'rgba(138, 92, 246,.7)'; });
     });
     ['dragleave', 'drop'].forEach(function (ev) {
         exDrop.addEventListener(ev, function (e) { e.preventDefault(); exDrop.style.borderColor = ''; });
@@ -2580,7 +2580,7 @@
 
         g.clearRect(0, 0, w, h);
         if (sel) {
-            g.fillStyle = 'rgba(139, 108, 245,.16)';
+            g.fillStyle = 'rgba(138, 92, 246,.16)';
             g.fillRect(sa, 0, sb - sa, h);
         }
         g.fillStyle = 'rgba(255,255,255,.1)';
@@ -2597,14 +2597,14 @@
             g.fillRect(x, top, 1, hgt);
         }
         if (sel) {
-            g.fillStyle = 'rgba(212, 79, 176,.9)';
+            g.fillStyle = 'rgba(232, 67, 147,.9)';
             var hw = Math.max(1, Math.round(ed.dpr));
             g.fillRect(sa - hw / 2, 0, hw, h);
             g.fillRect(sb - hw / 2, 0, hw, h);
         }
         var ph = edPlayhead();
         if (ph >= 0) {
-            g.fillStyle = 'rgba(138, 224, 75,.95)';
+            g.fillStyle = 'rgba(46, 196, 182,.95)';
             g.fillRect(edFrameToX(ph), 0, Math.max(1, Math.round(ed.dpr)), h);
         }
         edReadout();

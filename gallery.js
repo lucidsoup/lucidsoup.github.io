@@ -235,7 +235,7 @@ function tile(size, draw) {
     var c = document.createElement('canvas');
     c.width = c.height = size;
     var x = c.getContext('2d');
-    x.fillStyle = '#0b0b14';
+    x.fillStyle = '#2A1F36';
     x.fillRect(0, 0, size, size);
     // Draw nine times, offset, so anything crossing an edge wraps cleanly.
     for (var dy = -1; dy <= 1; dy++) {
@@ -252,7 +252,7 @@ function tile(size, draw) {
 PATTERNS.hex = function () {
     return tile(160, function (x, s) {
         var r = s / 4, h = r * Math.sqrt(3);
-        x.strokeStyle = 'rgba(139, 108, 245,.26)';
+        x.strokeStyle = 'rgba(138, 92, 246,.26)';
         x.lineWidth = 1.2;
         for (var row = 0; row < 3; row++) {
             for (var col = 0; col < 3; col++) {
@@ -273,7 +273,7 @@ PATTERNS.hex = function () {
 PATTERNS.triangle = function () {
     return tile(140, function (x, s) {
         var n = 4, w = s / n, h = w * Math.sqrt(3) / 2;
-        x.strokeStyle = 'rgba(212, 79, 176,.22)';
+        x.strokeStyle = 'rgba(232, 67, 147,.22)';
         x.lineWidth = 1;
         for (var r = 0; r * h <= s; r++) {
             for (var c = 0; c <= n; c++) {
@@ -300,7 +300,7 @@ PATTERNS.grid = function () {
 
 PATTERNS.moire = function () {
     return tile(200, function (x, s) {
-        x.strokeStyle = 'rgba(139, 108, 245,.16)';
+        x.strokeStyle = 'rgba(138, 92, 246,.16)';
         x.lineWidth = 1;
         for (var r = 4; r < s; r += 7) {
             x.beginPath(); x.arc(s / 2, s / 2, r, 0, Math.PI * 2); x.stroke();
@@ -312,7 +312,7 @@ PATTERNS.moire = function () {
 // claiming to be a correct one.
 PATTERNS.penrose = function () {
     return tile(180, function (x, s) {
-        x.strokeStyle = 'rgba(212, 79, 176,.26)';
+        x.strokeStyle = 'rgba(232, 67, 147,.26)';
         x.lineWidth = 1.1;
         var R = s / 2.6;
         for (var k = 0; k < 5; k++) {
@@ -340,7 +340,7 @@ PATTERNS.escher = function () {
         for (var r = 0; r < n; r++) {
             for (var c = 0; c < n; c++) {
                 var ox = c * u, oy = r * u;
-                x.strokeStyle = ((r + c) % 2) ? 'rgba(139, 108, 245,.3)' : 'rgba(212, 79, 176,.24)';
+                x.strokeStyle = ((r + c) % 2) ? 'rgba(138, 92, 246,.3)' : 'rgba(232, 67, 147,.24)';
                 x.beginPath();
                 x.moveTo(ox, oy);
                 x.bezierCurveTo(ox + u * .3, oy + u * .22, ox + u * .7, oy - u * .22, ox + u, oy);
@@ -633,7 +633,7 @@ function buildMural(w, h, seed) {
     var c = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
     c.width = w; c.height = h;
     var x = c.getContext('2d');
-    x.fillStyle = '#05050a';
+    x.fillStyle = '#1B1323';
     x.fillRect(0, 0, w, h);
     var r = rng(seed);
     // Draw one half, then mirror it. The symmetry is the whole character.
@@ -649,8 +649,8 @@ function buildMural(w, h, seed) {
     // wall that fades at its border meets the next surface without a seam.
     var g = x.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .25,
                                    w / 2, h / 2, Math.max(w, h) * .62);
-    g.addColorStop(0, 'rgba(5,5,10,0)');
-    g.addColorStop(1, 'rgba(5,5,10,.92)');
+    g.addColorStop(0, 'rgba(27,19,35,0)');
+    g.addColorStop(1, 'rgba(27,19,35,.92)');
     x.fillStyle = g;
     x.fillRect(0, 0, w, h);
     return c;
@@ -1151,7 +1151,7 @@ function paintHUD(room, surfaces) {
             (fr ? ' of \u221e' : ' / ' + authored) + '</div>' +
         (fr ? '<div>depth <b>' + fr.depth + '</b>' +
               (fr.inside ? ' \u00b7 inside the set' : '') + '</div>' : '') +
-        (impossible ? '<div style="color:#ff00ff">this room is below you</div>' : '');
+        (impossible ? '<div style="color:#E84393">this room is below you</div>' : '');
 
     hudBottom.innerHTML = '';
     var listed = [];
@@ -1188,7 +1188,7 @@ function paintHUD(room, surfaces) {
     roomOpens.forEach(function (o) {
         var ob = stamp(document.createElement('button'));
         ob.className = 'exit-chip';
-        ob.style.borderColor = 'rgba(139, 108, 245,.6)';
+        ob.style.borderColor = 'rgba(138, 92, 246,.6)';
         ob.innerHTML = '\u25a3 ' + esc(o.title || 'open');
         ob.addEventListener('click', function () { window.location.href = o.href; });
         hudBottom.appendChild(ob);

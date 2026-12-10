@@ -3,8 +3,8 @@
 <head>
     <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
-    <link rel="stylesheet" href="/lucid.css?v=20261125a">
-    <link rel="stylesheet" href="/stack.css?v=20261125a">
+    <link rel="stylesheet" href="/lucid.css?v=20261210a">
+    <link rel="stylesheet" href="/stack.css?v=20261210a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -29,19 +29,17 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Plugin Host — LucidSoup</title>
     <meta name="description" content="Run your own CLAP and VST3 plugins from a browser. A small program loads the plugin on your machine and serves the page that drives it; render a selection, hear it, save a WAV. Nothing is uploaded.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: 'Arial', sans-serif; line-height: 1.6; color: #fff;
-            background: #0a0a0a; min-height: 100vh; overflow-x: hidden;
+            font-family: var(--lucid-sans); line-height: 1.6; color: #fff;
+            background: #23192D; min-height: 100vh; overflow-x: hidden;
         }
-        a { color: var(--lucid-accent, #8b6cf5); }
+        a { color: var(--lucid-accent, #8A5CF6); }
 
         .wrap { max-width: 1000px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
 
@@ -49,10 +47,10 @@
         /* clear the fixed way-back and index chips, whose height lucid.css states */
         @media (max-width: 640px) { header { padding-top: var(--lucid-chrome-clear, 41px); } }
         h1 {
-            font-family: 'Orbitron', monospace; font-weight: 900;
+            font-family: var(--lucid-display); font-weight: 900;
             font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .06em;
             text-transform: uppercase;
-            background: linear-gradient(90deg, var(--lucid-accent-3, #d44fb0), var(--lucid-accent, #8b6cf5), var(--lucid-accent-2, #8ae04b));
+            background: linear-gradient(90deg, var(--lucid-accent-3, #E84393), var(--lucid-accent, #8A5CF6), var(--lucid-accent-2, #2EC4B6));
             -webkit-background-clip: text; background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -77,15 +75,15 @@
         .panel li + li { margin-top: .45rem; }
         code {
             font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em;
-            color: #8ae04b;
+            color: #2EC4B6;
         }
 
         /* ---- the catch, said first and said plainly ---- */
         .catch {
-            border-color: rgba(212, 79, 176,.3);
-            background: linear-gradient(135deg, rgba(212, 79, 176,.07), rgba(139, 108, 245,.04));
+            border-color: rgba(232, 67, 147,.3);
+            background: linear-gradient(135deg, rgba(232, 67, 147,.07), rgba(138, 92, 246,.04));
         }
-        .catch h2 { color: #d44fb0; }
+        .catch h2 { color: #E84393; }
         .catch .big { font-size: 1.08rem; color: #fff; }
 
         /* ---- commands ---- */
@@ -105,15 +103,15 @@
             color: rgba(255,255,255,.55); background: rgba(255,255,255,.06);
             border: 1px solid rgba(255,255,255,.14); border-radius: 6px; padding: .3rem .55rem;
         }
-        .copy:hover { color: #fff; border-color: rgba(139, 108, 245,.6); }
+        .copy:hover { color: #fff; border-color: rgba(138, 92, 246,.6); }
 
         .open {
             display: inline-block; margin-top: 1.1rem; padding: .7rem 1.3rem;
             border-radius: 10px; text-decoration: none; font-weight: bold; font-size: .95rem;
-            color: #fff; border: 1px solid rgba(139, 108, 245,.6);
-            background: linear-gradient(135deg, rgba(139, 108, 245,.22), rgba(212, 79, 176,.14));
+            color: #fff; border: 1px solid rgba(138, 92, 246,.6);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.22), rgba(232, 67, 147,.14));
         }
-        .open:hover { border-color: rgba(139, 108, 245,.95); }
+        .open:hover { border-color: rgba(138, 92, 246,.95); }
         .after { font-size: .82rem; color: var(--lucid-ink-faint); margin-top: .6rem; }
 
         /* ---- the screenshot ---- */
@@ -131,9 +129,10 @@
              color: var(--lucid-ink-faint); font-weight: bold; }
         tbody tr { border-top: 1px solid rgba(255,255,255,.07); }
         td:first-child { white-space: nowrap; font-weight: bold; }
-        .yes { color: rgba(138, 224, 75,.9); }
+        .yes { color: rgba(46, 196, 182,.9); }
         .no  { color: var(--lucid-ink-faint); }
     </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 <div class="wrap">
@@ -309,7 +308,7 @@ make
 </div>
 
 <script src="/plugins.js?v=20261127a"></script>
-<script src="/lucid.js?v=20261125a" defer></script>
+<script src="/lucid.js?v=20261210a" defer></script>
 <script src="/stack.js?v=20261125a" defer></script>
 </body>
 </html>

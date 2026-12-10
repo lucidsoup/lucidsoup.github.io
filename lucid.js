@@ -53,8 +53,8 @@
         // [the soup] [menu] without either of them naming the other.
         chromeHost().appendChild(a);
         if (!chromeHost().style.cssText) return;    // the stylesheet is here
-        a.style.cssText = 'padding:8px 12px;border:1px solid rgba(139,108,245,.40);' +
-            'border-radius:3px;background:rgba(5,5,10,.82);color:#8b6cf5;' +
+        a.style.cssText = 'padding:8px 12px;border:1px solid rgba(138,92,246,.40);' +
+            'border-radius:3px;background:rgba(27,19,35,.82);color:#8A5CF6;' +
             'text-decoration:none;font:10px ui-monospace,Menlo,monospace;' +
             'letter-spacing:.18em;text-transform:uppercase';
     }
@@ -288,13 +288,13 @@
         chrome.appendChild(menuBtn);
         if (chrome.style.cssText) {
             // No stylesheet: give the button enough to still be a button.
-            menuBtn.style.cssText = 'padding:8px 12px;border:1px solid rgba(139,108,245,.40);' +
-                'border-radius:3px;background:rgba(5,5,10,.82);color:#8b6cf5;' +
+            menuBtn.style.cssText = 'padding:8px 12px;border:1px solid rgba(138,92,246,.40);' +
+                'border-radius:3px;background:rgba(27,19,35,.82);color:#8A5CF6;' +
                 'font:10px ui-monospace,Menlo,monospace;letter-spacing:.18em;' +
                 'text-transform:uppercase;cursor:pointer';
             menuPanel.style.cssText = 'position:fixed;top:52px;right:12px;z-index:2147483000;' +
                 'max-width:min(92vw,340px);background:#07060f;color:#efe9ff;' +
-                'border:1px solid rgba(139,108,245,.45);border-radius:4px;padding:10px 14px';
+                'border:1px solid rgba(138,92,246,.45);border-radius:4px;padding:10px 14px';
         }
         document.body.appendChild(menuPanel);
 

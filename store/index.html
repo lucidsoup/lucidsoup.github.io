@@ -6,41 +6,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- Same policy as public/_headers, for hosts that can't send headers (GitHub Pages). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://wbfqhrhanhevdlnspezy.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://wbfqhrhanhevdlnspezy.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
 <title>Soup Lab — LucidSoup Drops</title>
 <meta name="description" content="Plugins, instruments and strange devices from the LucidSoup lab. Instant download.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Rubik+Wet+Paint&display=swap">
 <!-- The rest of the site's chrome: the way back and the menu. Only the chrome,
      not lucid.css — this page is its own design system. -->
-<link rel="stylesheet" href="/lucid-chrome.css?v=20261125a">
-<script src="/lucid.js?v=20261125a" defer></script>
+<link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
+<script src="/lucid.js?v=20261210a" defer></script>
 <!-- The simulations: the real signal path of every plugin, in Web Audio,
      in this page. Mounted on demand from the specimen sheet. -->
-<link rel="stylesheet" href="/demos.css?v=20261125a">
-<script src="/demos.js?v=20261125a" defer></script>
+<link rel="stylesheet" href="/demos.css?v=20261210a">
+<script src="/demos.js?v=20261210a" defer></script>
 <script src="config.js" defer></script>
 <script src="app.js" defer></script>
 <style>
 :root {
-  --void: #05010c;
+  --void: #1D1526;
   --panel: rgba(10, 5, 22, 0.88);
-  --paper: #0b0716;
+  --paper: #23192D;
   --line: rgba(160, 255, 240, 0.12);
   --grid: rgba(0, 255, 213, 0.05);
   --grid-bold: rgba(0, 255, 213, 0.10);
-  --neon-a: #ff00e6;
-  --neon-b: #00ffd5;
-  --neon-c: #aaff00;
-  --neon-d: #7b2bff;
+  --neon-a: #E84393;
+  --neon-b: #2EC4B6;
+  --neon-c: #2EC4B6;
+  --neon-d: #8A5CF6;
   --amber: #ffb000;
   --danger: #ff2255;
   --text: #ebe8ff;
   --dim: #8d86b8;
-  --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
-  --drip: "Rubik Wet Paint", "IBM Plex Mono", monospace;
+  --mono: "Share Tech Mono", "SF Mono", Menlo, Consolas, monospace;
+  --drip: "Rubik Wet Paint", "Share Tech Mono", monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -61,10 +58,10 @@ body {
 body::before {
   content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(38% 32% at 18% 22%, rgba(255, 0, 230, 0.20), transparent 70%),
+    radial-gradient(38% 32% at 18% 22%, rgba(232, 67, 147, 0.20), transparent 70%),
     radial-gradient(42% 38% at 82% 28%, rgba(0, 255, 213, 0.15), transparent 70%),
     radial-gradient(48% 42% at 55% 88%, rgba(123, 43, 255, 0.24), transparent 70%),
-    radial-gradient(30% 26% at 70% 60%, rgba(170, 255, 0, 0.08), transparent 70%);
+    radial-gradient(30% 26% at 70% 60%, rgba(46, 196, 182, 0.08), transparent 70%);
   animation: soup 34s ease-in-out infinite alternate;
 }
 @keyframes soup {
@@ -117,14 +114,14 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 }
 .btn:hover, .btn:focus-visible { border-color: var(--neon-b); box-shadow: 0 0 14px rgba(0, 255, 213, .4); outline: none; }
 .btn.primary { background: linear-gradient(90deg, var(--neon-a), var(--neon-d)); border: 0; color: #fff; font-weight: 600; }
-.btn.primary:hover { box-shadow: 0 0 22px rgba(255, 0, 230, .6); }
+.btn.primary:hover { box-shadow: 0 0 22px rgba(232, 67, 147, .6); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .badge { background: var(--neon-a); color: #000; border-radius: 99px; font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; }
 .badge[data-n="0"] { display: none; }
 
 .banner { margin: 56px 0 0; padding: 12px 14px; border: 1px dashed; font-size: 13px; }
 .banner + .banner { margin-top: 10px; }
-.banner.ok { border-color: var(--neon-c); background: rgba(170, 255, 0, .07); }
+.banner.ok { border-color: var(--neon-c); background: rgba(46, 196, 182, .07); }
 .banner.info { border-color: var(--neon-d); background: rgba(123, 43, 255, .12); }
 
 /* ---------- hero: the apparatus ---------- */
@@ -140,12 +137,12 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
   background-size: 100% 300%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-fill-color: transparent; will-change: background-position, filter;
-  filter: drop-shadow(0 0 18px rgba(255, 0, 230, .35));
+  filter: drop-shadow(0 0 18px rgba(232, 67, 147, .35));
   /* The colours pour down through the letters (works everywhere) while the hue drifts. */
   animation: pour 7s linear infinite, hue 12s linear infinite;
 }
 @keyframes pour { to { background-position: 0 300%; } }
-@keyframes hue { to { filter: drop-shadow(0 0 18px rgba(255, 0, 230, .35)) hue-rotate(360deg); } }
+@keyframes hue { to { filter: drop-shadow(0 0 18px rgba(232, 67, 147, .35)) hue-rotate(360deg); } }
 .hero p { color: #c9c5ea; max-width: 54ch; line-height: 1.6; font-size: 14px; margin: 0; }
 .readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 20px; max-width: 520px; }
 .readout { border: 1px solid var(--line); background: rgba(0, 0, 0, .45); padding: 8px 10px; }
@@ -155,7 +152,7 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 .apparatus .tick { stroke: rgba(160, 255, 240, .35); stroke-width: 1; }
 .apparatus text { font-family: var(--mono); font-size: 8px; fill: var(--dim); letter-spacing: 1px; }
 .apparatus .glass { fill: rgba(160, 255, 240, .05); stroke: rgba(200, 255, 250, .55); stroke-width: 2; }
-.apparatus .gear { fill: #120a26; stroke: var(--neon-b); stroke-width: 1.4; }
+.apparatus .gear { fill: #2A1F36; stroke: var(--neon-b); stroke-width: 1.4; }
 .apparatus .gear.alt { stroke: var(--neon-a); }
 .apparatus .gear.acid { stroke: var(--neon-c); }
 .apparatus .liquid { animation: liquid 10s linear infinite; }
@@ -261,7 +258,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); }
 .small { font-size: 12px; color: var(--dim); }
 form.free, form.track { display: grid; gap: 8px; margin: 14px 0; }
 label.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--dim); }
-input { font: inherit; color: var(--text); background: #0f0820; border: 1px solid var(--line); border-radius: 2px; padding: 10px 12px; }
+input { font: inherit; color: var(--text); background: #2A1F36; border: 1px solid var(--line); border-radius: 2px; padding: 10px 12px; }
 input:focus { outline: none; border-color: var(--neon-b); }
 label.chk input { margin-top: 2px; }
 
@@ -305,6 +302,7 @@ footer .copy { margin-left: auto; }
   .drips { display: none; }
 }
 </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 <header>

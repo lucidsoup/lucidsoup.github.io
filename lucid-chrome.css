@@ -21,8 +21,8 @@
     --lucid-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --lucid-radius: 3px;
     --lucid-track: .18em;
-    --lucid-accent: #9b7bff;
-    --lucid-accent-2: #8ae04b;
+    --lucid-accent: #9A72FF;
+    --lucid-accent-2: #2EC4B6;
 
     /* How far down the page has to start to clear the fixed chrome in the
        corner. Every page that draws a title across the full width needs this
@@ -58,9 +58,9 @@
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    border: 1px solid rgba(139, 108, 245, .40);
+    border: 1px solid rgba(138, 92, 246, .40);
     border-radius: var(--lucid-radius);
-    background: rgba(5, 5, 10, .82);
+    background: rgba(27, 19, 35, .82);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     color: var(--lucid-accent);
@@ -77,8 +77,8 @@
 .lucid-return:focus-visible {
     opacity: 1;
     color: var(--lucid-accent-2);
-    border-color: rgba(138, 224, 75, .8);
-    background: rgba(138, 224, 75, .14);
+    border-color: rgba(46, 196, 182, .8);
+    background: rgba(46, 196, 182, .14);
     outline: none;
 }
 .lucid-return::before {
@@ -122,9 +122,9 @@
     transform: translate(-50%, -140%);
     z-index: 2147483001;                /* over the chrome, which is ...000 */
     padding: 10px 18px;
-    background: #05040f;
-    color: var(--lucid-focal, #6fe3e8);
-    border: 1px solid var(--lucid-focal, #6fe3e8);
+    background: #1D1526;
+    color: var(--lucid-focal, #7EE8DD);
+    border: 1px solid var(--lucid-focal, #7EE8DD);
     border-radius: 0 0 var(--lucid-radius, 3px) var(--lucid-radius, 3px);
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace);
     font-size: 12px;
@@ -153,9 +153,9 @@
        back to 44 with the pseudo-element below: a 25px control is fine to
        look at and not fine to hit. */
     padding: 8px 12px;
-    border: 1px solid rgba(139, 108, 245, .40);
+    border: 1px solid rgba(138, 92, 246, .40);
     border-radius: var(--lucid-radius);
-    background: rgba(5, 5, 10, .82);
+    background: rgba(27, 19, 35, .82);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     color: var(--lucid-accent);
@@ -182,8 +182,8 @@
 .lucid-menu-btn[aria-expanded="true"] {
     opacity: 1;
     color: var(--lucid-accent-2);
-    border-color: rgba(138, 224, 75, .8);
-    background: rgba(138, 224, 75, .14);
+    border-color: rgba(46, 196, 182, .8);
+    background: rgba(46, 196, 182, .14);
 }
 .lucid-menu-ico {
     display: inline-flex;
@@ -215,7 +215,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 6px 4px 10px;
-    border: 1px solid rgba(155, 123, 255, .42);
+    border: 1px solid rgba(138, 92, 246, .42);
     border-radius: 6px;
     /* Opaque enough that a link over a live WebGL scene is still a link: the
        pages this lands on include two with a shader running behind them. */
@@ -282,8 +282,8 @@
 .lucid-menu button:hover,
 .lucid-menu a:focus-visible,
 .lucid-menu button:focus-visible {
-    background: rgba(155, 123, 255, .16);
-    border-left-color: var(--lucid-accent-2, #8ae04b);
+    background: rgba(138, 92, 246, .16);
+    border-left-color: var(--lucid-accent-2, #2EC4B6);
     color: #fff;
 }
 .lucid-menu a:hover small,
@@ -291,8 +291,8 @@
 /* Where you are. A bar and a word, not a colour: colour alone is not an
    answer for anyone who cannot see this one. */
 .lucid-menu a[aria-current="page"] {
-    border-left-color: var(--lucid-accent-3, #d44fb0);
-    background: rgba(212, 79, 176, .12);
+    border-left-color: var(--lucid-accent-3, #E84393);
+    background: rgba(232, 67, 147, .12);
 }
 .lucid-menu a[aria-current="page"]::after {
     content: 'you are here';
@@ -300,9 +300,9 @@
     font-size: 9px;
     letter-spacing: .18em;
     text-transform: uppercase;
-    color: var(--lucid-accent-3, #d44fb0);
+    color: var(--lucid-accent-3, #E84393);
 }
-.lucid-menu-aside { border-top: 1px solid rgba(155, 123, 255, .18); margin-top: 8px; padding-top: 2px; }
+.lucid-menu-aside { border-top: 1px solid rgba(138, 92, 246, .18); margin-top: 8px; padding-top: 2px; }
 @media (max-width: 640px) {
     .lucid-menu {
         top: calc(48px + env(safe-area-inset-top, 0px));

@@ -14,7 +14,7 @@
 /* ===== the simulation drawer ===== */
 .demo {
     grid-column: 1 / -1;
-    border: 1px solid rgba(138,224,75,.4);
+    border: 1px solid rgba(46,196,182,.4);
     border-radius: var(--lucid-pane-radius, 16px);
     background: rgba(8,14,6,.72);
     padding: 16px 18px 18px;
@@ -30,11 +30,11 @@
 .demo-bar h3 small {
     display: block; font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 10px;
     letter-spacing: .18em; text-transform: uppercase; font-weight: 400;
-    color: var(--lucid-accent-2, #8ae04b);
+    color: var(--lucid-accent-2, #2EC4B6);
 }
 .demo-close {
     min-height: 40px; padding: 8px 14px; cursor: pointer; border-radius: 4px;
-    border: 1px solid rgba(155,123,255,.4); background: rgba(10,8,20,.8);
+    border: 1px solid rgba(138,92,246,.4); background: rgba(10,8,20,.8);
     color: var(--lucid-ink-dim, rgba(255,255,255,.74));
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
 }
@@ -73,7 +73,7 @@
 /* The focus ring has to come from the box, since the input it belongs to has
    no pixels of its own any more. */
 .demo-knob:focus-within {
-    outline: 2px solid var(--lucid-focal, #6fe3e8);
+    outline: 2px solid var(--lucid-focal, #7EE8DD);
     outline-offset: 3px;
     border-radius: 50%;
 }
@@ -92,16 +92,16 @@
 .demo-ctl select, .demo-select {
     grid-column: 1 / -1; min-height: 40px; padding: 6px 10px; border-radius: 4px;
     background: rgba(6,4,14,.9); color: var(--lucid-ink, rgba(255,255,255,.93));
-    border: 1px solid rgba(155,123,255,.4); font: inherit; font-size: .88rem;
+    border: 1px solid rgba(138,92,246,.4); font: inherit; font-size: .88rem;
 }
 .demo-switch {
     grid-column: 1 / -1; min-height: 40px; padding: 8px 12px; cursor: pointer;
-    border-radius: 4px; border: 1px solid rgba(155,123,255,.4);
+    border-radius: 4px; border: 1px solid rgba(138,92,246,.4);
     background: rgba(10,8,20,.8); color: var(--lucid-ink-dim, rgba(255,255,255,.74));
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
 }
 .demo-switch[aria-pressed="true"] {
-    border-color: var(--lucid-accent-2, #8ae04b); background: rgba(138,224,75,.16); color: #d9ffb8;
+    border-color: var(--lucid-accent-2, #2EC4B6); background: rgba(46,196,182,.16); color: #d9ffb8;
 }
 .demo-source { margin: 10px 0; }
 .demo-source h4, .demo-unlike summary {
@@ -112,37 +112,37 @@
 .demo-row .demo-select { grid-column: auto; min-width: 200px; flex: 0 1 auto; }
 .demo-filelab {
     display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px;
-    border-radius: 4px; cursor: pointer; border: 1px dashed rgba(155,123,255,.5);
+    border-radius: 4px; cursor: pointer; border: 1px dashed rgba(138,92,246,.5);
     color: var(--lucid-ink-dim, rgba(255,255,255,.74));
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
 }
 .demo-note { font-size: .82rem; color: var(--lucid-ink-faint, rgba(255,255,255,.54)); margin-top: 6px; }
 .demo-canvas {
     width: 100%; height: 230px; display: block; margin: 12px 0;
-    border: 1px solid rgba(155,123,255,.26); border-radius: 8px; background: #07050f;
+    border: 1px solid rgba(138,92,246,.26); border-radius: 8px; background: #07050f;
 }
 .demo-transport { margin-top: 10px; }
 .demo-play {
     min-height: 44px; padding: 10px 26px; cursor: pointer; border-radius: 4px;
-    border: 1px solid var(--lucid-accent-2, #8ae04b); background: rgba(138,224,75,.18);
+    border: 1px solid var(--lucid-accent-2, #2EC4B6); background: rgba(46,196,182,.18);
     color: #d9ffb8; font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12px;
     letter-spacing: .18em; text-transform: uppercase;
 }
 .demo-act {
     min-height: 40px; padding: 8px 16px; cursor: pointer; border-radius: 4px;
-    border: 1px solid rgba(155,123,255,.5); background: rgba(155,123,255,.14);
+    border: 1px solid rgba(138,92,246,.5); background: rgba(138,92,246,.14);
     color: #d7c9ff; font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px;
     letter-spacing: .14em; text-transform: uppercase;
 }
 .demo-act:disabled { opacity: .4; cursor: default; }
-.demo-play[aria-pressed="true"] { background: rgba(212,79,176,.22); border-color: #d44fb0; color: #ffd6f0; }
+.demo-play[aria-pressed="true"] { background: rgba(232,67,147,.22); border-color: #E84393; color: #ffd6f0; }
 .demo-keys { display: flex; gap: 2px; margin: 12px 0; height: 92px; }
 .demo-key {
     flex: 1; min-width: 0; cursor: pointer; border-radius: 0 0 5px 5px;
     border: 1px solid rgba(0,0,0,.6); background: linear-gradient(#f3ecff, #cfc2e8);
 }
 .demo-key.black { background: linear-gradient(#3a2d55, #150f26); height: 60%; flex: .7; }
-.demo-key.on { background: linear-gradient(#8ae04b, #4e8b2c); }
+.demo-key.on { background: linear-gradient(#2EC4B6, #4e8b2c); }
 .demo-unlike { margin-top: 14px; }
 .demo-unlike summary { cursor: pointer; min-height: 32px; }
 .demo-unlike ul { margin: 8px 0 0 1.1rem; }
@@ -151,11 +151,11 @@
 /* OSC Link's output is its messages, so the messages are the screen. */
 .osc-log {
     margin: 12px 0; height: 230px; overflow: hidden;
-    border: 1px solid rgba(155,123,255,.26); border-radius: 8px;
+    border: 1px solid rgba(138,92,246,.26); border-radius: 8px;
     background: #07050f; padding: 8px 10px;
     font-family: var(--lucid-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11.5px; line-height: 1.65;
 }
 .osc-line { color: var(--lucid-ink-dim, rgba(255,255,255,.74)); white-space: pre; }
-.osc-line:first-child { color: var(--lucid-accent-2, #8ae04b); }
+.osc-line:first-child { color: var(--lucid-accent-2, #2EC4B6); }
 .demo-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 

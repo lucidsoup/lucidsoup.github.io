@@ -1,6 +1,6 @@
         // ===== VERSION CHECK =====
         // If you see this in the browser console, the new file IS deployed.
-        console.log('%c[LucidSoup] v3.0 — 10 shaders + camera + XYZ controls + contained DrumSeek frame', 'background:#00ffff;color:#000;padding:4px 8px;font-weight:bold;');
+        console.log('%c[LucidSoup] v3.0 — 10 shaders + camera + XYZ controls + contained DrumSeek frame', 'background:#5FE3D6;color:#000;padding:4px 8px;font-weight:bold;');
 
         // ===== MEDIA MANIFEST =====
         // media.json describes every piece of work on the site. Fetched once and

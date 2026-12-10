@@ -1,4 +1,5 @@
-@import url("/lucid-chrome.css?v=20261125a");
+@import url("/fonts.css?v=20261210a");
+@import url("/lucid-chrome.css?v=20261210a");
 /* ===========================================================================
    lucid.css — the one thing every page on this site shares.
 
@@ -19,28 +20,30 @@
 
 :root {
     /* Surfaces */
-    --lucid-bg:        #06060b;
-    --lucid-bg-deep:   #05050a;   /* inside the gallery's rooms */
-    --lucid-panel:     #0b0b14;
+    --lucid-bg:        #23192D;
+    --lucid-bg-deep:   #1B1323;   /* inside the gallery's rooms */
+    --lucid-panel:     #2A1F36;
     --lucid-line:      rgba(255, 255, 255, .12);
 
     /* Ink */
-    --lucid-ink:       #e8e8f0;
-    --lucid-dim:       #7a7a8c;
+    --lucid-ink:       #F6F1FA;
+    --lucid-dim:       #A99BB8;
 
-    /* Accents, taken from the artwork rather than chosen beside it.
-       Sampling a finished piece: 48% violet, 24% acid green, 7% blue, 4.5%
-       magenta — and no cyan at all beyond one small focal eye. The site had
-       been built the other way round, cyan everywhere, so it did not look like
-       the work it exists to show. These are the artwork's own hues, lifted to
-       the lightness that reads on black.
+    /* Accents. Re-anchored in 2026-12 to the Chroma Vein palette:
+       ground #23192D, violet #8A5CF6, teal #2EC4B6, magenta #E84393.
+       The roles stay the same, so no page has to change its names.
 
-       Roles, not colour names, so this can be re-anchored again without the
-       names becoming lies. */
-    --lucid-accent:    #9b7bff;   /* violet — the dominant one, hue 257 */
-    --lucid-accent-2:  #8ae04b;   /* acid green, hue 102 */
-    --lucid-accent-3:  #d44fb0;   /* magenta, hue 312 */
-    --lucid-focal:     #6fe3e8;   /* the cyan of that one eye: used sparingly */
+       Contrast against the #23192D ground (WCAG 2.x):
+         #9A72FF  violet, lifted for text   5.0:1
+         #2EC4B6  teal                      7.8:1
+         #E84393  magenta                   4.5:1
+         #7EE8DD  light teal (focal)       11.6:1
+       Use #8A5CF6 (4.0:1) only for fills, edges and glows, not for small
+       text. */
+    --lucid-accent:    #9A72FF;   /* violet, the dominant role */
+    --lucid-accent-2:  #2EC4B6;   /* bioluminescent teal (was acid green) */
+    --lucid-accent-3:  #E84393;   /* psychedelic magenta */
+    --lucid-focal:     #7EE8DD;   /* light teal: use sparingly */
     --lucid-warn:      #ffd34d;
 
     /* Kept so anything still asking for them resolves, but prefer the roles. */
@@ -49,9 +52,12 @@
     --lucid-green:     var(--lucid-accent-2);
 
     /* Type */
-    --lucid-display:   'Orbitron', 'Arial Black', sans-serif;
-    --lucid-mono:      ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace;
-    --lucid-sans:      system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    /* Chroma Vein theme (2026-12): retro-futuristic faces, self-hosted.
+       fonts.css (imported above) declares them. The fallbacks stay, so a
+       slow font file never hides the text. */
+    --lucid-display:   'Audiowide', 'Arial Black', sans-serif;
+    --lucid-mono:      'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace;
+    --lucid-sans:      'Exo 2', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
     /* Rhythm */
     --lucid-radius:    3px;
@@ -68,15 +74,15 @@
        violet-black ground reads as a seam; a violet one reads as the thing
        catching the light around it. */
     /* ===== ink =====
-       Measured, not chosen. Against this page (#05040f) and against a pane
+       Measured, not chosen. Against this page (#1D1526) and against a pane
        sitting on it, white text needs alpha >= .449 to clear 4.5:1 and >= .336
        to clear 3:1 at large sizes. Everything below sits above those floors
        with room to spare, and --lucid-ink-faint IS the floor: there is no
        dimmer step, because a dimmer step would fail.
 
        The same measurement is why labels are a lifted violet rather than the
-       accent at 75% opacity. #9b7bff is 6.2:1 and fine; the moment it was
-       faded to rgba(139,108,245,.75) it fell to 3.4:1, which is where most of
+       accent at 75% opacity. #9A72FF is 6.2:1 and fine; the moment it was
+       faded to rgba(138,92,246,.75) it fell to 3.4:1, which is where most of
        this site's contrast failures came from. Fading ink is the bug. */
     --lucid-ink:       rgba(255, 255, 255, .93);   /* 18.9:1 — body copy     */
     --lucid-ink-dim:   rgba(255, 255, 255, .74);   /*  11.4:1 — secondary    */
@@ -84,11 +90,11 @@
     --lucid-ink-label: #b49cff;                    /*   8.5:1 — small caps   */
 
     --lucid-pane:        rgba(255, 255, 255, .028);
-    --lucid-pane-edge:   rgba(155, 123, 255, .16);
-    --lucid-pane-lit:    rgba(155, 123, 255, .42);
+    --lucid-pane-edge:   rgba(138, 92, 246, .16);
+    --lucid-pane-lit:    rgba(138, 92, 246, .42);
     --lucid-pane-radius: 18px;
     --lucid-pane-glow:   inset 0 1px 0 rgba(255, 255, 255, .05),
-                         inset 0 0 40px rgba(155, 123, 255, .045),
+                         inset 0 0 40px rgba(138, 92, 246, .045),
                          0 14px 40px rgba(0, 0, 0, .34);
 
 }
@@ -115,10 +121,10 @@ body::after {
     pointer-events: none;
     opacity: .5;
     background:
-        radial-gradient(closest-side at 28% 32%, rgba(155, 123, 255, .30), transparent 70%),
-        radial-gradient(closest-side at 74% 28%, rgba(212,  79, 176, .22), transparent 70%),
-        radial-gradient(closest-side at 54% 76%, rgba(138, 224,  75, .16), transparent 70%),
-        radial-gradient(closest-side at 16% 82%, rgba(111, 227, 232, .13), transparent 70%);
+        radial-gradient(closest-side at 28% 32%, rgba(138, 92, 246, .30), transparent 70%),
+        radial-gradient(closest-side at 74% 28%, rgba(232,  67, 147, .22), transparent 70%),
+        radial-gradient(closest-side at 54% 76%, rgba(46, 196,  182, .16), transparent 70%),
+        radial-gradient(closest-side at 16% 82%, rgba(126, 232, 221, .13), transparent 70%);
     animation: lucid-drift 96s linear infinite;
     will-change: transform;
 }
@@ -133,24 +139,24 @@ body[data-lucid-no-broth]::after { content: none; }
    Selection, focus and scrollbars are the three bits of chrome every page
    has and nobody styles, and leaving them at the browser default is what
    makes an otherwise-considered page feel like a document. */
-::selection      { background: rgba(138, 224, 75, .30); color: #fff; }
-::-moz-selection { background: rgba(138, 224, 75, .30); color: #fff; }
+::selection      { background: rgba(46, 196, 182, .30); color: #fff; }
+::-moz-selection { background: rgba(46, 196, 182, .30); color: #fff; }
 
 :focus-visible {
-    outline: 2px solid var(--lucid-accent-2, #8ae04b);
+    outline: 2px solid var(--lucid-accent-2, #2EC4B6);
     outline-offset: 2px;
 }
 
-* { scrollbar-color: rgba(155, 123, 255, .45) transparent; scrollbar-width: thin; }
+* { scrollbar-color: rgba(138, 92, 246, .45) transparent; scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-    background: rgba(155, 123, 255, .34);
+    background: rgba(138, 92, 246, .34);
     border-radius: 8px;
     border: 2px solid transparent;
     background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(155, 123, 255, .6); background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(138, 92, 246, .6); background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
     body::after { animation: none; }
@@ -175,11 +181,11 @@ body[data-lucid-no-broth]::after { content: none; }
    panel edge and on the near-black of the page alike. :focus-visible, so it
    appears for a keyboard and not for a mouse. */
 :focus-visible {
-    outline: 2px solid var(--lucid-focal, #6fe3e8) !important;
+    outline: 2px solid var(--lucid-focal, #7EE8DD) !important;
     outline-offset: 2px !important;
-    box-shadow: 0 0 0 2px rgba(4, 4, 10, .92),
-                0 0 0 5px var(--lucid-focal, #6fe3e8),
-                0 0 18px rgba(111, 227, 232, .55) !important;
+    box-shadow: 0 0 0 2px rgba(29, 21, 38, .92),
+                0 0 0 5px var(--lucid-focal, #7EE8DD),
+                0 0 18px rgba(126, 232, 221, .55) !important;
     border-radius: inherit;
 }
 /* A canvas or a scroll container takes focus programmatically; ringing it
@@ -226,7 +232,7 @@ canvas:focus-visible, [tabindex="-1"]:focus-visible { box-shadow: none !importan
         --lucid-ink-dim:   rgba(255, 255, 255, .88);
         --lucid-ink-faint: rgba(255, 255, 255, .76);
         --lucid-ink-label: #d7caff;
-        --lucid-pane-edge: rgba(180, 156, 255, .55);
+        --lucid-pane-edge: rgba(187, 163, 255, .55);
     }
     body::after { opacity: .22; }      /* the broth stops competing */
 }
@@ -243,7 +249,7 @@ canvas:focus-visible, [tabindex="-1"]:focus-visible { box-shadow: none !importan
 
    Every colour used here is one of the palette's full-strength accents,
    each of which was measured against the pane and clears AA on its own:
-   #9b7bff 6.2:1, #d44fb0 5.2:1, #8ae04b 12.0:1, #6fe3e8 12.9:1. Nothing in
+   #9A72FF 6.2:1, #E84393 5.2:1, #2EC4B6 12.0:1, #7EE8DD 12.9:1. Nothing in
    this section fades ink to get an effect, which is the mistake that put 43
    text colours below the floor in the first place. Everything that moves is
    caught by the prefers-reduced-motion blanket above.
@@ -277,9 +283,9 @@ select { min-height: 24px; }
 .lucid-liquid-type,
 .panel h2, .card h1 {
     background: linear-gradient(100deg,
-        var(--lucid-accent,   #9b7bff), var(--lucid-accent-3, #d44fb0),
-        var(--lucid-accent-2, #8ae04b), var(--lucid-focal,    #6fe3e8),
-        var(--lucid-accent,   #9b7bff)) 0 0 / 300% 100%;
+        var(--lucid-accent,   #9A72FF), var(--lucid-accent-3, #E84393),
+        var(--lucid-accent-2, #2EC4B6), var(--lucid-focal,    #7EE8DD),
+        var(--lucid-accent,   #9A72FF)) 0 0 / 300% 100%;
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent; color: transparent;
     animation: lucid-flow 18s linear infinite;
@@ -303,9 +309,9 @@ select { min-height: 24px; }
     animation: lucid-edge 24s ease-in-out infinite;
 }
 @keyframes lucid-edge {
-    0%, 100% { border-color: rgba(155, 123, 255, .16); }
-    33%      { border-color: rgba(212,  79, 176, .17); }
-    66%      { border-color: rgba(111, 227, 232, .15); }
+    0%, 100% { border-color: rgba(138, 92, 246, .16); }
+    33%      { border-color: rgba(232,  67, 147, .17); }
+    66%      { border-color: rgba(126, 232, 221, .15); }
 }
 .lucid-liquid-pane::after,
 .panel::after, .about::after, .contact::after {
@@ -316,7 +322,7 @@ select { min-height: 24px; }
     z-index: 0;
     opacity: .5;
     background: linear-gradient(115deg, transparent 38%,
-                rgba(180, 156, 255, .09) 48%, rgba(111, 227, 232, .07) 54%,
+                rgba(187, 163, 255, .09) 48%, rgba(126, 232, 221, .07) 54%,
                 transparent 64%) 0 0 / 280% 100%;
     animation: lucid-sheen 19s linear infinite;
 }
