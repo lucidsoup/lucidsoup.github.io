@@ -61,13 +61,13 @@ const CLASSES = [
   // White, and first: a bundle is not one class beside the others, it is all
   // of them in one box.
   ["Bundles", "#ffffff"],
-  ["Instruments", "#ff00e6"],
+  ["Instruments", "#E84393"],
   // Green: the shop had no class for an effect, and four of these are
   // nothing else. Lime is next door and cyan is one over, so this sits
   // between them — the one hue the table was not already using.
   ["Effects", "#00e676"],
-  ["DJ & Performance", "#00ffd5"],
-  ["Utilities", "#aaff00"],
+  ["DJ & Performance", "#2EC4B6"],
+  ["Utilities", "#2EC4B6"],
   ["Sample Packs", "#ff6a3d"],
   ["Drambo Racks", "#c77dff"],
   ["Bridges & Max for Live", "#7b9bff"],
@@ -141,8 +141,8 @@ function buildApparatus() {
   const svgEl = $("#apparatus");
   const defs = s("defs", {},
     s("linearGradient", { id: "soupGrad", x1: "0", y1: "0", x2: "1", y2: "1" },
-      s("stop", { offset: "0", "stop-color": "#ff00e6" }), s("stop", { offset: ".45", "stop-color": "#7b2bff" }),
-      s("stop", { offset: ".75", "stop-color": "#00ffd5" }), s("stop", { offset: "1", "stop-color": "#aaff00" })),
+      s("stop", { offset: "0", "stop-color": "#E84393" }), s("stop", { offset: ".45", "stop-color": "#8A5CF6" }),
+      s("stop", { offset: ".75", "stop-color": "#2EC4B6" }), s("stop", { offset: "1", "stop-color": "#2EC4B6" })),
     s("filter", { id: "swirl", x: "-10%", y: "-10%", width: "120%", height: "120%" },
       s("feTurbulence", { type: "fractalNoise", baseFrequency: "0.018", numOctaves: "2", seed: "7", result: "n" },
         REDUCED ? null : s("animate", { attributeName: "baseFrequency", dur: "18s", values: "0.018;0.032;0.018", repeatCount: "indefinite" })),
@@ -178,8 +178,8 @@ function buildApparatus() {
   // spout: a bent tube from the flask neck to a beaker, with goo drips falling
   const spout = s("path", { d: "M200 96 C 250 70, 300 70, 330 100 L 352 128", fill: "none", stroke: "rgba(200,255,250,.55)", "stroke-width": "7", "stroke-linecap": "round" });
   const falling = s("g", { filter: "url(#goo)" },
-    s("rect", { x: "346", y: "124", width: "14", height: "8", rx: "3", fill: "#ff00e6" }),
-    ...[0, 0.65, 1.3].map((d) => s("ellipse", { class: "fall", cx: "353", cy: "134", rx: "5", ry: "7", fill: "#ff00e6", style: { "--d": `${d}s` } })));
+    s("rect", { x: "346", y: "124", width: "14", height: "8", rx: "3", fill: "#E84393" }),
+    ...[0, 0.65, 1.3].map((d) => s("ellipse", { class: "fall", cx: "353", cy: "134", rx: "5", ry: "7", fill: "#E84393", style: { "--d": `${d}s` } })));
   const beaker = s("g", {},
     s("rect", { x: "322", y: "226", width: "64", height: "8", fill: "url(#soupGrad)", opacity: ".9" }),
     s("path", { class: "glass", d: "M318 196 V 290 Q 318 300 328 300 H 380 Q 390 300 390 290 V 196" }),
@@ -207,7 +207,7 @@ function buildApparatus() {
   });
 
   // pressure gauge
-  const needle = s("line", { x1: "0", y1: "0", x2: "0", y2: "-26", stroke: "#aaff00", "stroke-width": "2", "stroke-linecap": "round" });
+  const needle = s("line", { x1: "0", y1: "0", x2: "0", y2: "-26", stroke: "#2EC4B6", "stroke-width": "2", "stroke-linecap": "round" });
   const gauge = s("g", { transform: "translate(472 300)" },
     s("circle", { r: "34", fill: "rgba(0,0,0,.6)", stroke: "rgba(200,255,250,.55)", "stroke-width": "2" }),
     ...Array.from({ length: 11 }, (_, i) => {
@@ -252,7 +252,7 @@ function buildDrips() {
   const w = 1200;
   svgEl.setAttribute("viewBox", `0 0 ${w} 46`);
   const grad = s("linearGradient", { id: "dripGrad", x1: "0", x2: "1" },
-    s("stop", { offset: "0", "stop-color": "#ff00e6" }), s("stop", { offset: ".5", "stop-color": "#00ffd5" }), s("stop", { offset: "1", "stop-color": "#aaff00" }));
+    s("stop", { offset: "0", "stop-color": "#E84393" }), s("stop", { offset: ".5", "stop-color": "#2EC4B6" }), s("stop", { offset: "1", "stop-color": "#2EC4B6" }));
   const g = s("g", { filter: "url(#hgoo)", fill: "url(#dripGrad)" }, s("rect", { x: "0", y: "0", width: w, height: "5" }));
   for (let i = 0; i < 22; i++) {
     const x = (i * 211) % w + 20;
@@ -281,8 +281,8 @@ player.addEventListener("pause", () => { playing = null; document.querySelectorA
 function renderLegend() {
   const classes = [...new Set(PRODUCTS.map((p) => p.category).filter(Boolean))].sort((a, b) => classOrder(a) - classOrder(b));
   const opts = [["All", null], ...classes.map((c) => [c, classColor(c)])];
-  if (PRODUCTS.some(isFree)) opts.push(["Free", "#aaff00"]);
-  if (PRODUCTS.some((p) => !buyable(p)) && PRODUCTS.some(buyable)) opts.push(["Available now", "#00ffd5"]);
+  if (PRODUCTS.some(isFree)) opts.push(["Free", "#2EC4B6"]);
+  if (PRODUCTS.some((p) => !buyable(p)) && PRODUCTS.some(buyable)) opts.push(["Available now", "#2EC4B6"]);
   $("#legend").replaceChildren(...opts.map(([c, col]) =>
     h("button", { class: "chip", style: col ? { "--c": col } : null, "aria-pressed": String(c === filter), onclick: () => { filter = c; renderLegend(); renderTable(); } },
       col ? h("i", { "aria-hidden": "true" }) : null, c)));

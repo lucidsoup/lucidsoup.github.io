@@ -3,9 +3,9 @@
 <head>
     <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
-    <link rel="stylesheet" href="/lucid.css?v=20261125a">
-    <link rel="stylesheet" href="/stack.css?v=20261125a">
-    <link rel="stylesheet" href="/soup.css?v=20261125a">
+    <link rel="stylesheet" href="/lucid.css?v=20261210a">
+    <link rel="stylesheet" href="/stack.css?v=20261210a">
+    <link rel="stylesheet" href="/soup.css?v=20261210a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -30,16 +30,14 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LucidSoup — Visual Art &amp; Projection Mapping</title>
     <script src="/index.1.js?v=20261127a"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html { scroll-behavior: smooth; }
-        body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #fff; background: #0a0a0a; overflow-x: hidden; min-height: 100vh; }
+        body { font-family: var(--lucid-sans); line-height: 1.6; color: #fff; background: #23192D; overflow-x: hidden; min-height: 100vh; }
 
         /* Audio-reactive WebGL canvas - behind everything */
         #visual-canvas {
@@ -80,18 +78,18 @@
            menu in the corner is where the list went. These are what is left,
            and they still dress the name. */
         nav a { color: #fff; text-decoration: none; font: inherit; font-weight: 300; letter-spacing: 1px; transition: color .3s ease; position: relative; padding: .45rem .6rem; display: inline-block; background: none; border: 0; cursor: pointer; }
-        nav a:hover { color: var(--lucid-accent, #8b6cf5); }
-        nav a::after { content: ''; position: absolute; width: 0; height: 2px; bottom: -5px; left: 0; background: linear-gradient(90deg, var(--lucid-accent, #8b6cf5), var(--lucid-accent-3, #d44fb0)); transition: width .3s ease; }
+        nav a:hover { color: var(--lucid-accent, #8A5CF6); }
+        nav a::after { content: ''; position: absolute; width: 0; height: 2px; bottom: -5px; left: 0; background: linear-gradient(90deg, var(--lucid-accent, #8A5CF6), var(--lucid-accent-3, #E84393)); transition: width .3s ease; }
         nav a:hover::after { width: 100%; }
 
         /* The name, which is also the way home from a focused section. */
         .nav-brand {
-            font-family: 'Orbitron', monospace;
+            font-family: var(--lucid-display);
             font-size: 13px; font-weight: 700; letter-spacing: .22em;
             text-transform: uppercase; text-decoration: none;
             color: #fff; padding: .45rem .6rem; display: inline-block;
         }
-        .nav-brand:hover { color: var(--lucid-accent, #8b6cf5); }
+        .nav-brand:hover { color: var(--lucid-accent, #8A5CF6); }
 
         /* A section exists only when the gallery sent you to it. `hidden` alone
            loses to the display rules below, so it is forced here. */
@@ -99,13 +97,13 @@
         .back-to-gallery {
             position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
             z-index: 1200; text-decoration: none;
-            background: rgba(0,0,0,.72); border: 1px solid rgba(139, 108, 245,.35);
-            color: var(--lucid-accent, #8b6cf5); padding: 10px 18px; border-radius: 3px;
+            background: rgba(0,0,0,.72); border: 1px solid rgba(138, 92, 246,.35);
+            color: var(--lucid-accent, #8A5CF6); padding: 10px 18px; border-radius: 3px;
             font-family: 'Courier New', monospace; font-size: 11px;
             letter-spacing: .18em; text-transform: uppercase;
             transition: background .2s, border-color .2s;
         }
-        .back-to-gallery:hover { background: rgba(139, 108, 245,.14); border-color: rgba(139, 108, 245,.8); }
+        .back-to-gallery:hover { background: rgba(138, 92, 246,.14); border-color: rgba(138, 92, 246,.8); }
         /* A focused section is the only thing on the page and starts at the very
            top, under the bar. On a phone its 3rem of padding is less than the
            bar is tall, so eighteen pixels of every heading on this site — every
@@ -118,14 +116,14 @@
 
         .hero { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: transparent; position: relative; overflow: hidden; }
         .hero-content { z-index: 2; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2rem; }
-        .logo-container { position: relative; font-size: 4rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; font-family: 'Orbitron', monospace; }
+        .logo-container { position: relative; font-size: 4rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; font-family: var(--lucid-display); }
         /* It is an h1 now, so the browser's own heading size and margin have
            to go before the clamp below can do its job. */
         .logo-text { font-size: inherit; font-weight: inherit; margin: 0; }
-        .logo-text { position: relative; color: #fff; text-shadow: 0 0 10px var(--lucid-accent, #8b6cf5), 0 0 20px var(--lucid-accent, #8b6cf5), 0 0 30px var(--lucid-accent, #8b6cf5); animation: wave 2s ease-in-out infinite, glitch .3s linear infinite; }
+        .logo-text { position: relative; color: #fff; text-shadow: 0 0 10px var(--lucid-accent, #8A5CF6), 0 0 20px var(--lucid-accent, #8A5CF6), 0 0 30px var(--lucid-accent, #8A5CF6); animation: wave 2s ease-in-out infinite, glitch .3s linear infinite; }
         .logo-text::before, .logo-text::after { content: attr(data-text); position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
         .logo-text::before { color: #ff0040; animation: glitch-red .4s linear infinite; clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%); }
-        .logo-text::after { color: #00ff40; animation: glitch-green .5s linear infinite; clip-path: polygon(0 55%, 100% 55%, 100% 100%, 0 100%); }
+        .logo-text::after { color: #2EC4B6; animation: glitch-green .5s linear infinite; clip-path: polygon(0 55%, 100% 55%, 100% 100%, 0 100%); }
 
         @keyframes wave { 0%,100%{transform:skew(0,0) scale(1)} 25%{transform:skew(1deg,1deg) scale(1.02)} 50%{transform:skew(-1deg,0) scale(.98)} 75%{transform:skew(0,-1deg) scale(1.01)} }
         @keyframes glitch { 0%,90%,100%{filter:hue-rotate(0) brightness(1)} 10%{filter:hue-rotate(90deg) brightness(1.2)} 20%{filter:hue-rotate(180deg) brightness(.8)} 30%{filter:hue-rotate(270deg) brightness(1.1)} }
@@ -133,27 +131,27 @@
         @keyframes glitch-green { 0%,100%{transform:translate(0);opacity:.7} 15%{transform:translate(3px,-2px);opacity:1} 35%{transform:translate(-3px,-1px);opacity:.9} 55%{transform:translate(-2px,-3px);opacity:.75} }
 
 
-        .scanlines { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgba(139, 108, 245,.03) 50%); background-size: 100% 4px; animation: scan .1s linear infinite; pointer-events: none; }
+        .scanlines { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgba(138, 92, 246,.03) 50%); background-size: 100% 4px; animation: scan .1s linear infinite; pointer-events: none; }
         @keyframes scan { 0%{transform:translateY(0)} 100%{transform:translateY(4px)} }
         .hero p { font-size: 1.2rem; font-weight: 300; letter-spacing: 2px; opacity: .8; z-index: 3; position: relative; }
 
         section { padding: 5rem 2rem; max-width: 1400px; margin: 0 auto; }
-        h2 { font-size: 2.5rem; font-weight: 100; margin-bottom: 3rem; text-align: center; color: var(--lucid-accent, #8b6cf5); }
+        h2 { font-size: 2.5rem; font-weight: 100; margin-bottom: 3rem; text-align: center; color: var(--lucid-accent, #8A5CF6); }
 
         /* A work with no preview and no poster yet. This used to lean on the
            box's placeholder style; it has its own now that the box is gone. */
         .card-empty {
             position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
             font-size: 1.5rem; color: var(--lucid-ink-faint);
-            background: linear-gradient(135deg, rgba(212, 79, 176,.07), rgba(139, 108, 245,.05));
+            background: linear-gradient(135deg, rgba(232, 67, 147,.07), rgba(138, 92, 246,.05));
         }
 
         .portfolio-category { margin-bottom: 4rem; }
-        .portfolio-category h3 { font-size: 1.1rem; font-weight: 300; letter-spacing: 3px; text-transform: uppercase; color: rgba(255,255,255,.5); margin-bottom: 1.5rem; padding-left: .5rem; border-left: 3px solid rgba(139, 108, 245,.06); }
+        .portfolio-category h3 { font-size: 1.1rem; font-weight: 300; letter-spacing: 3px; text-transform: uppercase; color: rgba(255,255,255,.5); margin-bottom: 1.5rem; padding-left: .5rem; border-left: 3px solid rgba(138, 92, 246,.06); }
         .portfolio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem; }
-        .portfolio-item { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; background: #111; border: 1px solid rgba(255,255,255,.08); transition: transform .4s ease, box-shadow .4s ease; }
+        .portfolio-item { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; background: #2A1F36; border: 1px solid rgba(255,255,255,.08); transition: transform .4s ease, box-shadow .4s ease; }
         .portfolio-item.portrait { aspect-ratio: 9/16; grid-row: span 2; }
-        .portfolio-item:hover { transform: translateY(-6px) scale(1.015); box-shadow: 0 20px 50px rgba(139, 108, 245,.15), 0 0 1px rgba(139, 108, 245,.4); }
+        .portfolio-item:hover { transform: translateY(-6px) scale(1.015); box-shadow: 0 20px 50px rgba(138, 92, 246,.15), 0 0 1px rgba(138, 92, 246,.4); }
         .portfolio-item video { width: 100%; height: 100%; object-fit: cover; display: block; }
         .portfolio-item .overlay { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgba(0,0,0,.7) 100%); display: flex; align-items: flex-end; padding: 1.2rem; opacity: 0; transition: opacity .3s ease; }
         .portfolio-item:hover .overlay { opacity: 1; }
@@ -168,7 +166,7 @@
             width: 100%;
             /* height set by JS once after load - no infinite resize loop */
             height: 1100px;
-            border: 1px solid rgba(139, 108, 245, 0.2);
+            border: 1px solid rgba(138, 92, 246, 0.2);
             border-radius: 12px;
             background: rgba(0, 0, 0, 0.5);
             overflow: hidden;
@@ -233,10 +231,10 @@
             transform: translateY(-3px);
         }
         .doing-card:hover::before, .doing-card:focus-within::before { opacity: 1; }
-        .doing-card:nth-child(4n+1) { --edge: var(--lucid-accent,   #9b7bff); }
-        .doing-card:nth-child(4n+2) { --edge: var(--lucid-accent-3, #d44fb0); }
-        .doing-card:nth-child(4n+3) { --edge: var(--lucid-accent-2, #8ae04b); }
-        .doing-card:nth-child(4n+4) { --edge: var(--lucid-focal,    #6fe3e8); }
+        .doing-card:nth-child(4n+1) { --edge: var(--lucid-accent,   #9A72FF); }
+        .doing-card:nth-child(4n+2) { --edge: var(--lucid-accent-3, #E84393); }
+        .doing-card:nth-child(4n+3) { --edge: var(--lucid-accent-2, #2EC4B6); }
+        .doing-card:nth-child(4n+4) { --edge: var(--lucid-focal,    #7EE8DD); }
         .doing-card h3 {
             font-size: .72rem; font-weight: 400; letter-spacing: .2em; text-transform: uppercase;
             color: var(--edge); margin: 0 0 .7rem; padding-right: 2rem;
@@ -316,8 +314,8 @@
         }
         .shader-card:hover {
             transform: translateY(-4px);
-            border-color: rgba(139, 108, 245,.4);
-            box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 24px rgba(139, 108, 245,.15);
+            border-color: rgba(138, 92, 246,.4);
+            box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 24px rgba(138, 92, 246,.15);
         }
         .shader-card-stage {
             position: relative;
@@ -392,8 +390,8 @@
         }
         .shader-card-btn {
             flex: 1 1 40%;
-            background: linear-gradient(135deg, rgba(139, 108, 245,.12), rgba(212, 79, 176,.12));
-            border: 1px solid rgba(139, 108, 245,.4);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.12), rgba(232, 67, 147,.12));
+            border: 1px solid rgba(138, 92, 246,.4);
             color: #fff;
             padding: 0.5rem 0.8rem;
             border-radius: 6px;
@@ -406,9 +404,9 @@
             white-space: nowrap;
         }
         .shader-card-btn:hover {
-            background: linear-gradient(135deg, rgba(139, 108, 245,.25), rgba(212, 79, 176,.25));
-            border-color: rgba(139, 108, 245,.8);
-            box-shadow: 0 0 12px rgba(139, 108, 245,.3);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.25), rgba(232, 67, 147,.25));
+            border-color: rgba(138, 92, 246,.8);
+            box-shadow: 0 0 12px rgba(138, 92, 246,.3);
         }
         .shader-card-src {
             display: none;
@@ -428,14 +426,14 @@
         .shader-card.src-open .shader-card-src { display: block; }
         .skill {
             padding: .4rem .8rem; border-radius: 20px;
-            background: linear-gradient(45deg, rgba(139, 108, 245,.1), rgba(212, 79, 176,.1));
+            background: linear-gradient(45deg, rgba(138, 92, 246,.1), rgba(232, 67, 147,.1));
             border: 1px solid rgba(255,255,255,.1);
             color: rgba(255,255,255,.82); font-size: .82rem; font-weight: 400; line-height: 1.4;
         }
 
         .contact {
             text-align: center; padding: 3rem;
-            background: linear-gradient(135deg, rgba(155,123,255,.07), rgba(212,79,176,.05) 45%, rgba(138,224,75,.05));
+            background: linear-gradient(135deg, rgba(138,92,246,.07), rgba(232,67,147,.05) 45%, rgba(46,196,182,.05));
             border: 1px solid var(--lucid-pane-edge, rgba(255,255,255,.06));
             border-radius: var(--lucid-pane-radius, 20px);
             box-shadow: var(--lucid-pane-glow);
@@ -443,7 +441,7 @@
         }
         .contact-links { display: flex; justify-content: center; gap: 2rem; margin-top: 2rem; }
         .contact-link { padding: 1rem 2rem; background: rgba(255,255,255,.1); border-radius: 30px; color: #fff; text-decoration: none; transition: all .3s ease; border: 1px solid rgba(255,255,255,.2); }
-        .contact-link:hover { background: rgba(139, 108, 245,.2); transform: translateY(-3px); box-shadow: 0 10px 20px rgba(139, 108, 245,.2); }
+        .contact-link:hover { background: rgba(138, 92, 246,.2); transform: translateY(-3px); box-shadow: 0 10px 20px rgba(138, 92, 246,.2); }
 
         /* ===== contact =====
            The address itself is the control, at the size of a thing meant to be
@@ -453,8 +451,8 @@
         .reach {
             display: inline-flex; align-items: center; gap: .7rem;
             margin: 1.5rem 0 0; padding: 1rem 1.6rem;
-            border: 1px solid rgba(139, 108, 245,.45); border-radius: 30px;
-            background: linear-gradient(45deg, rgba(139, 108, 245,.16), rgba(212, 79, 176,.12));
+            border: 1px solid rgba(138, 92, 246,.45); border-radius: 30px;
+            background: linear-gradient(45deg, rgba(138, 92, 246,.16), rgba(232, 67, 147,.12));
             color: #fff; text-decoration: none;
             font-family: var(--lucid-mono, ui-monospace, Menlo, monospace);
             font-size: 1.02rem; letter-spacing: .02em;
@@ -462,12 +460,12 @@
         }
         .reach::before {
             content: ''; width: 13px; height: 7px; flex: none;
-            border: 1px solid var(--lucid-accent-2, #8ae04b); border-top: 0;
+            border: 1px solid var(--lucid-accent-2, #2EC4B6); border-top: 0;
             border-radius: 0 0 50% 50% / 0 0 100% 100%;   /* the bowl, seen from the side */
         }
         .reach:hover, .reach:focus-visible {
-            border-color: rgba(138, 224, 75,.8); transform: translateY(-3px);
-            box-shadow: 0 10px 24px rgba(139, 108, 245,.22); outline: none;
+            border-color: rgba(46, 196, 182,.8); transform: translateY(-3px);
+            box-shadow: 0 10px 24px rgba(138, 92, 246,.22); outline: none;
         }
         .brief { margin: 2.25rem auto 0; max-width: 46rem; text-align: left; }
         .brief > p {
@@ -504,7 +502,7 @@
 
         .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.95); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 2rem; }
         .lightbox.active { display: flex; }
-        .lightbox video { max-width: 90vw; max-height: 85vh; border-radius: 8px; box-shadow: 0 0 60px rgba(139, 108, 245,.1); }
+        .lightbox video { max-width: 90vw; max-height: 85vh; border-radius: 8px; box-shadow: 0 0 60px rgba(138, 92, 246,.1); }
         .lightbox-close { position: absolute; top: 1.5rem; right: 2rem; color: #fff; font-size: 2rem; background: none; border: none; cursor: pointer; opacity: .7; transition: opacity .2s; z-index: 10001; }
         .lightbox-close:hover { opacity: 1; }
 
@@ -515,7 +513,7 @@
             right: 20px;
             z-index: 1100;
             background: rgba(0, 0, 0, 0.92);
-            border: 1px solid rgba(139, 108, 245, 0.3);
+            border: 1px solid rgba(138, 92, 246, 0.3);
             border-radius: 12px;
             padding: 14px;
             width: 300px;
@@ -542,11 +540,11 @@
             height: 52px;
             border-radius: 50%;
             background: rgba(0, 0, 0, 0.85);
-            border: 1px solid rgba(139, 108, 245, 0.5);
-            color: var(--lucid-accent, #8b6cf5);
+            border: 1px solid rgba(138, 92, 246, 0.5);
+            color: var(--lucid-accent, #8A5CF6);
             font-size: 22px;
             cursor: pointer;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 12px rgba(139, 108, 245, 0.2);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 12px rgba(138, 92, 246, 0.2);
             backdrop-filter: blur(10px);
             display: flex;
             align-items: center;
@@ -556,7 +554,7 @@
 
         .vfx-fab:hover, .vfx-fab:active {
             transform: scale(1.05);
-            box-shadow: 0 4px 20px rgba(139, 108, 245, 0.4);
+            box-shadow: 0 4px 20px rgba(138, 92, 246, 0.4);
         }
 
         .vfx-fab.panel-open {
@@ -564,12 +562,12 @@
         }
 
         .visual-controls h3 {
-            color: var(--lucid-accent, #8b6cf5);
+            color: var(--lucid-accent, #8A5CF6);
             margin-bottom: 10px;
             font-size: 13px;
             text-transform: uppercase;
             letter-spacing: 1px;
-            border-bottom: 1px solid rgba(139, 108, 245, 0.2);
+            border-bottom: 1px solid rgba(138, 92, 246, 0.2);
             padding-bottom: 8px;
             display: flex;
             justify-content: space-between;
@@ -587,7 +585,7 @@
             width: 24px;
             height: 24px;
         }
-        .panel-close:hover { color: var(--lucid-accent, #8b6cf5); }
+        .panel-close:hover { color: var(--lucid-accent, #8A5CF6); }
 
         .control-group {
             margin-bottom: 12px;
@@ -606,7 +604,7 @@
         .control-slider {
             width: 100%;
             height: 6px;
-            background: rgba(139, 108, 245, 0.1);
+            background: rgba(138, 92, 246, 0.1);
             border-radius: 3px;
             outline: none;
             -webkit-appearance: none;
@@ -619,20 +617,20 @@
             appearance: none;
             width: 18px;
             height: 18px;
-            background: var(--lucid-accent, #8b6cf5);
+            background: var(--lucid-accent, #8A5CF6);
             cursor: pointer;
             border-radius: 50%;
-            box-shadow: 0 0 6px var(--lucid-accent, #8b6cf5);
+            box-shadow: 0 0 6px var(--lucid-accent, #8A5CF6);
         }
 
         .control-slider::-moz-range-thumb {
             width: 18px;
             height: 18px;
-            background: var(--lucid-accent, #8b6cf5);
+            background: var(--lucid-accent, #8A5CF6);
             cursor: pointer;
             border-radius: 50%;
             border: none;
-            box-shadow: 0 0 6px var(--lucid-accent, #8b6cf5);
+            box-shadow: 0 0 6px var(--lucid-accent, #8A5CF6);
         }
 
         /* Style native select/option to match dark theme - fixes white background
@@ -651,13 +649,13 @@
         }
         .visual-controls select option,
         select.control-select option {
-            background: #1a1a1a !important;
+            background: #30243D !important;
             color: #fff !important;
         }
         .visual-controls select option:hover,
         .visual-controls select option:checked,
         select.control-select option:checked {
-            background: var(--lucid-accent-3, #d44fb0) !important;
+            background: var(--lucid-accent-3, #E84393) !important;
             color: #fff !important;
         }
 
@@ -671,8 +669,8 @@
         .shader-btn {
             padding: 8px 4px;
             font-size: 10px;
-            background: rgba(139, 108, 245, 0.1);
-            border: 1px solid rgba(139, 108, 245, 0.3);
+            background: rgba(138, 92, 246, 0.1);
+            border: 1px solid rgba(138, 92, 246, 0.3);
             color: rgba(255, 255, 255, 0.7);
             border-radius: 4px;
             cursor: pointer;
@@ -683,15 +681,15 @@
         }
 
         .shader-btn:hover {
-            background: rgba(139, 108, 245, 0.2);
-            color: var(--lucid-accent, #8b6cf5);
+            background: rgba(138, 92, 246, 0.2);
+            color: var(--lucid-accent, #8A5CF6);
         }
 
         .shader-btn.active {
-            background: rgba(139, 108, 245, 0.3);
-            color: var(--lucid-accent, #8b6cf5);
-            border-color: var(--lucid-accent, #8b6cf5);
-            box-shadow: 0 0 8px rgba(139, 108, 245, 0.5);
+            background: rgba(138, 92, 246, 0.3);
+            color: var(--lucid-accent, #8A5CF6);
+            border-color: var(--lucid-accent, #8A5CF6);
+            box-shadow: 0 0 8px rgba(138, 92, 246, 0.5);
         }
 
         .toggle-btn {
@@ -711,13 +709,13 @@
 
         .toggle-btn:hover {
             background: rgba(255, 0, 127, 0.2);
-            color: #ff007f;
+            color: #E84393;
         }
 
         .toggle-btn.active {
             background: rgba(255, 0, 127, 0.3);
-            color: #ff007f;
-            border-color: #ff007f;
+            color: #E84393;
+            border-color: #E84393;
             box-shadow: 0 0 8px rgba(255, 0, 127, 0.5);
         }
 
@@ -725,8 +723,8 @@
             display: inline-block;
             width: 40px;
             height: 20px;
-            background: rgba(139, 108, 245, 0.1);
-            border: 1px solid rgba(139, 108, 245, 0.3);
+            background: rgba(138, 92, 246, 0.1);
+            border: 1px solid rgba(138, 92, 246, 0.3);
             border-radius: 10px;
             cursor: pointer;
             position: relative;
@@ -734,7 +732,7 @@
         }
 
         .control-toggle.active {
-            background: rgba(139, 108, 245, 0.3);
+            background: rgba(138, 92, 246, 0.3);
         }
 
         .control-toggle::after {
@@ -742,7 +740,7 @@
             position: absolute;
             width: 16px;
             height: 16px;
-            background: var(--lucid-accent, #8b6cf5);
+            background: var(--lucid-accent, #8A5CF6);
             border-radius: 50%;
             top: 2px;
             left: 2px;
@@ -763,12 +761,12 @@
         }
 
         ::-webkit-scrollbar-thumb {
-            background: rgba(139, 108, 245, 0.3);
+            background: rgba(138, 92, 246, 0.3);
             border-radius: 3px;
         }
 
         ::-webkit-scrollbar-thumb:hover {
-            background: rgba(139, 108, 245, 0.5);
+            background: rgba(138, 92, 246, 0.5);
         }
 
         @media (max-width: 768px) {
@@ -864,6 +862,7 @@
             section { padding: 2.5rem 0.875rem; }
         }
     </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body data-lucid-no-return>
     <!-- Audio-reactive WebGL canvas -->
@@ -1258,8 +1257,8 @@
         </div>
 
         <!-- ===== LAYER MIX SECTION ===== -->
-        <div style="border-top: 1px solid rgba(212, 79, 176,0.2); margin: 14px 0 10px; padding-top: 10px;">
-            <div style="color:#ff00ff; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+        <div style="border-top: 1px solid rgba(232, 67, 147,0.2); margin: 14px 0 10px; padding-top: 10px;">
+            <div style="color:#E84393; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
                 Layer Mix
             </div>
             <div style="font-size: 9px; color: var(--lucid-ink-faint); margin-bottom: 10px; line-height: 1.4;">
@@ -1285,7 +1284,7 @@
 
         <div class="control-group">
             <div class="control-label">Canvas Blend Mode</div>
-            <select id="canvas-blend-mode" style="width:100%; padding:8px 6px; background: rgba(212, 79, 176,0.05); border:1px solid rgba(212, 79, 176,0.3); color:#fff; border-radius:4px; font-size:11px;">
+            <select id="canvas-blend-mode" style="width:100%; padding:8px 6px; background: rgba(232, 67, 147,0.05); border:1px solid rgba(232, 67, 147,0.3); color:#fff; border-radius:4px; font-size:11px;">
                 <option value="normal">Normal</option>
                 <option value="multiply">Multiply</option>
                 <option value="screen" selected>Screen</option>
@@ -1361,9 +1360,9 @@
             <input type="range" min="0" max="100" value="0" class="control-slider" id="page-scale-slider" aria-label="Page Scale (bass-react)">
         </div>
 
-        <button class="toggle-btn" id="reset-layer-btn" style="background: rgba(212, 79, 176,0.1); border-color: rgba(212, 79, 176,0.3); color: #d44fb0; margin-top: 4px;">Reset Layer</button>
+        <button class="toggle-btn" id="reset-layer-btn" style="background: rgba(232, 67, 147,0.1); border-color: rgba(232, 67, 147,0.3); color: #E84393; margin-top: 4px;">Reset Layer</button>
 
-        <div style="border-top: 1px solid rgba(139, 108, 245,0.2); margin: 14px 0 10px; padding-top: 4px;"></div>
+        <div style="border-top: 1px solid rgba(138, 92, 246,0.2); margin: 14px 0 10px; padding-top: 4px;"></div>
 
         <button class="toggle-btn" id="camera-toggle">Enable Camera</button>
         <button class="toggle-btn" id="canvas-toggle">Disable Visuals</button>
@@ -1378,7 +1377,7 @@
         <video id="lightbox-video" controls playsinline></video>
     </div>
 
-    <script src="/index.2.js?v=20261127a"></script>
+    <script src="/index.2.js?v=20261210a"></script>
 
     <!-- ===== SHADER LIBRARY — live per-card WebGL previews ===== -->
     <script src="/index.3.js?v=20261127a"></script>
@@ -1389,7 +1388,7 @@
     <!-- ===== PORTFOLIO — rendered from media.json ===== -->
     <script src="/index.4.js?v=20261127a"></script>
 
-<script src="/lucid.js?v=20261125a" defer></script>
+<script src="/lucid.js?v=20261210a" defer></script>
 <script src="/stack.js?v=20261125a" defer></script>
 <script src="/soup.js?v=20261125a" defer></script>
 </body>

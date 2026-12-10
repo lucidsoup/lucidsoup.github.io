@@ -6,35 +6,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- Same policy as public/_headers, for hosts that can't send headers (GitHub Pages). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://wbfqhrhanhevdlnspezy.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://wbfqhrhanhevdlnspezy.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
 <meta name="robots" content="noindex, nofollow">
 <title>Control Room — Soup Lab</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚗️</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Rubik+Wet+Paint&display=swap">
 <!-- The rest of the site's chrome: the way back and the menu. Only the chrome,
      not lucid.css — this page is its own design system. -->
-<link rel="stylesheet" href="/lucid-chrome.css?v=20261125a">
-<script src="/lucid.js?v=20261125a" defer></script>
+<link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
+<script src="/lucid.js?v=20261210a" defer></script>
 <script src="config.js" defer></script>
 <script src="admin.js" defer></script>
 <style>
 :root {
-  --void: #05010c;
-  --panel: #0d0820;
-  --panel-2: #140d2b;
+  --void: #1D1526;
+  --panel: #23192D;
+  --panel-2: #30243D;
   --line: rgba(160, 255, 240, 0.14);
   --line-2: rgba(160, 255, 240, 0.28);
-  --a: #ff00e6;
-  --b: #00ffd5;
-  --c: #aaff00;
+  --a: #E84393;
+  --b: #2EC4B6;
+  --c: #2EC4B6;
   --amber: #ffb000;
   --danger: #ff2255;
   --text: #ebe8ff;
   --dim: #8d86b8;
-  --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
-  --drip: "Rubik Wet Paint", "IBM Plex Mono", monospace;
+  --mono: "Share Tech Mono", "SF Mono", Menlo, Consolas, monospace;
+  --drip: "Rubik Wet Paint", "Share Tech Mono", monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -47,7 +44,7 @@ body {
 a { color: var(--b); }
 button, input, select, textarea { font: inherit; color: inherit; }
 input, select, textarea {
-  width: 100%; background: #07040f; border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; min-width: 0;
+  width: 100%; background: #1D1526; border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; min-width: 0;
 }
 textarea { min-height: 140px; resize: vertical; }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--b); outline-offset: 1px; }
@@ -55,7 +52,7 @@ button {
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 14px; cursor: pointer;
 }
 button:hover { border-color: var(--b); }
-button.go { background: var(--b); color: #05010c; border-color: var(--b); font-weight: 600; }
+button.go { background: var(--b); color: #1D1526; border-color: var(--b); font-weight: 600; }
 button.go:hover { filter: brightness(1.1); }
 button.warn { color: var(--danger); border-color: rgba(255, 34, 85, .5); }
 button.ghost { background: none; border-color: transparent; color: var(--dim); text-decoration: underline; padding: 4px 6px; }
@@ -73,7 +70,7 @@ header.top h1 {
   background: linear-gradient(90deg, var(--a), var(--b), var(--c), var(--a)); background-size: 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-fill-color: transparent; will-change: background-position;
-  filter: drop-shadow(0 0 10px rgba(255, 0, 230, .45));
+  filter: drop-shadow(0 0 10px rgba(232, 67, 147, .45));
   animation: flow 9s linear infinite;
 }
 @keyframes flow { to { background-position: 300% 0; } }
@@ -144,7 +141,7 @@ legend { padding: 0 6px; color: var(--b); font-size: 12px; letter-spacing: .1em;
   border: 2px dashed var(--line-2); border-radius: 8px; padding: 18px; text-align: center; color: var(--dim); cursor: pointer;
 }
 .drop.over { border-color: var(--b); color: var(--b); background: rgba(0, 255, 213, .06); }
-.bar { height: 6px; background: #07040f; border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar { height: 6px; background: #1D1526; border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
 .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .2s; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
 .thumbs figure { margin: 0; position: relative; }
@@ -172,6 +169,7 @@ legend { padding: 0 6px; color: var(--b); font-size: 12px; letter-spacing: .1em;
   .files th:nth-child(3), .files td:nth-child(3) { display: none; }
 }
 </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 <header class="top">
@@ -186,8 +184,8 @@ legend { padding: 0 6px; color: var(--b); font-size: 12px; letter-spacing: .1em;
        the Items/Team tabs. -->
   <div class="chrome-slot" data-lucid-chrome-slot></div>
   <div class="drip-bar" aria-hidden="true">
-    <i style="--x:8%;--t:4.2s"></i><i style="--x:23%;--t:5.5s;--d:1.3s;--c2:#ff00e6"></i><i style="--x:41%;--t:3.8s;--d:2.1s;--c2:#aaff00"></i>
-    <i style="--x:58%;--t:6s;--d:.6s"></i><i style="--x:74%;--t:4.6s;--d:2.8s;--c2:#ff00e6"></i><i style="--x:91%;--t:5.1s;--d:1.7s;--c2:#aaff00"></i>
+    <i style="--x:8%;--t:4.2s"></i><i style="--x:23%;--t:5.5s;--d:1.3s;--c2:#E84393"></i><i style="--x:41%;--t:3.8s;--d:2.1s;--c2:#2EC4B6"></i>
+    <i style="--x:58%;--t:6s;--d:.6s"></i><i style="--x:74%;--t:4.6s;--d:2.8s;--c2:#E84393"></i><i style="--x:91%;--t:5.1s;--d:1.7s;--c2:#2EC4B6"></i>
   </div>
 </header>
 <main id="app"><p style="color:var(--dim)">Loading…</p></main>

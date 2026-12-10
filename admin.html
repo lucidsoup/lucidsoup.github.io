@@ -25,22 +25,20 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LucidSoup — Shop Admin</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html, body { height: 100%; }
         body {
-            font-family: 'Arial', sans-serif;
-            background: #0a0a0a;
+            font-family: var(--lucid-sans);
+            background: #23192D;
             color: #fff;
             min-height: 100vh;
             line-height: 1.5;
         }
-        a { color: #00ffff; text-decoration: none; }
+        a { color: #5FE3D6; text-decoration: none; }
         a:hover { text-decoration: underline; }
         button { font-family: inherit; }
 
@@ -54,16 +52,16 @@
         }
         #login-card {
             background: rgba(255,255,255,.03);
-            border: 1px solid rgba(0,255,255,.3);
+            border: 1px solid rgba(95,227,214,.3);
             border-radius: 16px;
             padding: 2.5rem;
             max-width: 380px;
             width: 100%;
-            box-shadow: 0 0 40px rgba(0,255,255,.1);
+            box-shadow: 0 0 40px rgba(95,227,214,.1);
         }
         #login-card h1 {
-            font-family: 'Orbitron', sans-serif;
-            background: linear-gradient(90deg, #ff10f0, #00ffff, #39ff14);
+            font-family: var(--lucid-display);
+            background: linear-gradient(90deg, #E84393, #5FE3D6, #2EC4B6);
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
@@ -97,11 +95,11 @@
             outline: none;
             transition: border-color .2s ease;
         }
-        #login-card input[type="password"]:focus { border-color: rgba(0,255,255,.6); }
+        #login-card input[type="password"]:focus { border-color: rgba(95,227,214,.6); }
         #login-card .login-btn {
             width: 100%;
-            background: linear-gradient(135deg, rgba(0,255,255,.2), rgba(255,0,255,.2));
-            border: 1px solid rgba(0,255,255,.5);
+            background: linear-gradient(135deg, rgba(95,227,214,.2), rgba(232,67,147,.2));
+            border: 1px solid rgba(95,227,214,.5);
             color: #fff;
             padding: 0.9rem;
             border-radius: 6px;
@@ -112,8 +110,8 @@
             transition: all .2s ease;
         }
         #login-card .login-btn:hover {
-            background: linear-gradient(135deg, rgba(0,255,255,.35), rgba(255,0,255,.35));
-            box-shadow: 0 0 16px rgba(0,255,255,.3);
+            background: linear-gradient(135deg, rgba(95,227,214,.35), rgba(232,67,147,.35));
+            box-shadow: 0 0 16px rgba(95,227,214,.3);
         }
         #login-card .error {
             color: #ff6060;
@@ -147,8 +145,8 @@
             backdrop-filter: blur(10px);
         }
         .admin-bar h1 {
-            font-family: 'Orbitron', sans-serif;
-            background: linear-gradient(90deg, #ff10f0, #00ffff, #39ff14);
+            font-family: var(--lucid-display);
+            background: linear-gradient(90deg, #E84393, #5FE3D6, #2EC4B6);
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
@@ -157,7 +155,7 @@
         }
         .admin-bar h1 small {
             display: block;
-            font-family: 'Arial', sans-serif;
+            font-family: var(--lucid-sans);
             font-size: 0.7rem;
             font-weight: normal;
             letter-spacing: 0.15em;
@@ -184,11 +182,11 @@
         }
         .admin-btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.4); }
         .admin-btn.primary {
-            background: linear-gradient(135deg, rgba(57,255,20,.2), rgba(0,255,255,.2));
-            border-color: rgba(57,255,20,.5);
-            color: #39ff14;
+            background: linear-gradient(135deg, rgba(46,196,182,.2), rgba(95,227,214,.2));
+            border-color: rgba(46,196,182,.5);
+            color: #2EC4B6;
         }
-        .admin-btn.primary:hover { box-shadow: 0 0 12px rgba(57,255,20,.3); }
+        .admin-btn.primary:hover { box-shadow: 0 0 12px rgba(46,196,182,.3); }
         .admin-btn.danger { border-color: rgba(255,80,80,.4); color: #ff6060; }
         .admin-btn.danger:hover { background: rgba(255,80,80,.1); }
 
@@ -198,7 +196,7 @@
             letter-spacing: 0.05em;
         }
         .admin-status.unsaved { color: #ffaa00; }
-        .admin-status.saved { color: #39ff14; }
+        .admin-status.saved { color: #2EC4B6; }
 
         .admin-main {
             flex: 1;
@@ -209,8 +207,8 @@
         }
 
         .admin-help {
-            background: rgba(0,255,255,.05);
-            border: 1px solid rgba(0,255,255,.15);
+            background: rgba(95,227,214,.05);
+            border: 1px solid rgba(95,227,214,.15);
             border-radius: 8px;
             padding: 1rem 1.2rem;
             margin-bottom: 1.5rem;
@@ -218,13 +216,13 @@
             color: rgba(255,255,255,.7);
             line-height: 1.6;
         }
-        .admin-help strong { color: #00ffff; }
+        .admin-help strong { color: #5FE3D6; }
         .admin-help code {
             background: rgba(0,0,0,.5);
             padding: 2px 6px;
             border-radius: 3px;
             font-size: 0.85em;
-            color: #ff10f0;
+            color: #E84393;
         }
 
         .admin-grid {
@@ -244,7 +242,7 @@
             position: relative;
             transition: border-color .2s ease;
         }
-        .admin-item:hover { border-color: rgba(0,255,255,.3); }
+        .admin-item:hover { border-color: rgba(95,227,214,.3); }
         .admin-item.dragging { opacity: 0.4; }
         .admin-item.sold-out { opacity: 0.7; }
 
@@ -285,7 +283,7 @@
 
         .admin-item-image-area {
             aspect-ratio: 4/3;
-            background: linear-gradient(135deg, rgba(255,0,255,.15), rgba(0,255,255,.15));
+            background: linear-gradient(135deg, rgba(232,67,147,.15), rgba(95,227,214,.15));
             position: relative;
             overflow: hidden;
             cursor: pointer;
@@ -353,11 +351,11 @@
         }
         .field input:hover, .field textarea:hover, .field select:hover { border-color: rgba(255,255,255,.2); }
         .field input:focus, .field textarea:focus, .field select:focus {
-            border-color: rgba(0,255,255,.5);
-            background: rgba(0,255,255,.05);
+            border-color: rgba(95,227,214,.5);
+            background: rgba(95,227,214,.05);
         }
         .field input.title { font-weight: bold; font-size: 1rem; }
-        .field input.subtitle { font-size: 0.8rem; color: rgba(0,255,255,.8); }
+        .field input.subtitle { font-size: 0.8rem; color: rgba(95,227,214,.8); }
         .field textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
         .field input.price {
             font-weight: bold;
@@ -390,7 +388,7 @@
             transition: background .2s ease;
             flex-shrink: 0;
         }
-        .toggle-switch.on { background: rgba(57,255,20,.5); }
+        .toggle-switch.on { background: rgba(46,196,182,.5); }
         .toggle-switch::after {
             content: "";
             position: absolute;
@@ -427,9 +425,9 @@
             transition: all .2s ease;
         }
         .add-card:hover {
-            border-color: rgba(0,255,255,.5);
-            background: rgba(0,255,255,.05);
-            color: #00ffff;
+            border-color: rgba(95,227,214,.5);
+            background: rgba(95,227,214,.05);
+            color: #5FE3D6;
         }
 
         /* Mobile */
@@ -442,6 +440,7 @@
             .admin-grid { grid-template-columns: 1fr; }
         }
     </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 
@@ -456,7 +455,7 @@
             <div class="error" id="login-error"></div>
             <button type="submit" class="login-btn">UNLOCK</button>
         </form>
-        <div class="hint">Default password: <code style="background:rgba(0,0,0,.5);padding:2px 6px;border-radius:3px;color:#ff10f0;">lucidsoup</code></div>
+        <div class="hint">Default password: <code style="background:rgba(0,0,0,.5);padding:2px 6px;border-radius:3px;color:#E84393;">lucidsoup</code></div>
     </div>
 </div>
 

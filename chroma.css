@@ -1,0 +1,181 @@
+@import url("/fonts.css?v=20261210a");
+/* ===========================================================================
+   chroma.css — the Chroma Vein theme, biomechanical cut.
+
+   Purpose
+     This file gives the site the look of the "Chroma Vein Studio" theme:
+     a warm film-shadow ground (#23192D), violet #8A5CF6, teal #2EC4B6 and
+     magenta #E84393, film grain, organic veins and iridescent edges. It adds
+     a biomechanical layer on top: a vertebral column on each side of the
+     window, ribbed cables, chrome bevels and ribbed strips on the panes.
+
+   How it loads
+     Each themed page links this file as its LAST stylesheet, after the
+     page's own <style> block. Thus the rules here win without !important.
+     lucid.css holds the palette tokens. This file changes the tokens for
+     panes and adds the textures.
+
+   Rules for this file
+     1. Do not use a third-party host. All images are inline SVG (data: URI)
+        and all fonts are in /fonts. The page CSP allows only 'self' fonts.
+     2. Do not put a filter, mask or opacity on an ancestor of the Stack
+        (#lucid-stack-*). That flattens its 3D. The textures here are on
+        html::before and html::after only.
+     3. Keep text contrast at 4.5:1 or more. The textures are behind the
+        content, and the panes are almost opaque.
+     4. A page that draws its own full-screen picture sets
+        data-lucid-no-broth on <body>. That page gets the grain but not the
+        backdrop.
+   =========================================================================== */
+
+:root {
+    --chroma-ground:  #23192D;
+    --chroma-deep:    #1D1526;
+    --chroma-void:    #160F1D;
+    --chroma-violet:  #8A5CF6;
+    --chroma-teal:    #2EC4B6;
+    --chroma-magenta: #E84393;
+    --chroma-ink:     #F6F1FA;
+    --chroma-grain:   .12;
+    --chroma-iris:    linear-gradient(135deg, rgba(138,92,246,.75), rgba(46,196,182,.55) 50%, rgba(232,67,147,.75));
+    --chroma-chrome:  linear-gradient(180deg, #F6F1FA 0%, #D9CCEB 38%, #3A2C48 50%, #9A72FF 56%, #7EE8DD 100%);
+
+    /* Panes: almost opaque film shadow with a chrome bevel. */
+    --lucid-pane:        rgba(35, 25, 45, .86);
+    --lucid-pane-edge:   rgba(138, 92, 246, .38);
+    --lucid-pane-lit:    rgba(46, 196, 182, .55);
+    --lucid-pane-radius: 20px;
+    --lucid-pane-glow:   inset 0 1px 0 rgba(246, 241, 250, .16),
+                         inset 0 -1px 0 rgba(0, 0, 0, .45),
+                         inset 0 0 36px rgba(138, 92, 246, .07),
+                         0 18px 44px -14px rgba(138, 92, 246, .30),
+                         0 8px 22px -12px rgba(232, 67, 147, .22);
+}
+
+/* ===== type: retro-futuristic ===== */
+body { font-family: var(--lucid-sans); }
+h1, h2, h3, .lucid-display {
+    font-family: var(--lucid-display);
+    font-weight: 400;            /* Audiowide has one weight; no fake bold */
+    font-synthesis: none;
+    letter-spacing: .04em;
+}
+code, kbd, samp, pre, .mono { font-family: var(--lucid-mono); }
+
+::selection      { background: rgba(138, 92, 246, .42); color: #fff; }
+::-moz-selection { background: rgba(138, 92, 246, .42); color: #fff; }
+
+/* ===== the backdrop: spine, cables, veins =====
+   One fixed layer behind everything. It does not move, so the GPU paints
+   it one time. */
+html::before {
+    content: '';
+    position: fixed; inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    opacity: .30;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='66' viewBox='0 0 120 66'%3E %3Cdefs%3E %3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23160f1d'/%3E%3Cstop offset='.28' stop-color='%238a5cf6'/%3E%3Cstop offset='.46' stop-color='%23f6f1fa'/%3E%3Cstop offset='.54' stop-color='%233a2c48'/%3E%3Cstop offset='.8' stop-color='%232ec4b6'/%3E%3Cstop offset='1' stop-color='%23160f1d'/%3E%3C/linearGradient%3E %3ClinearGradient id='r' x1='0' x2='0' y1='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e84393'/%3E%3Cstop offset='1' stop-color='%238a5cf6' stop-opacity='0'/%3E%3C/linearGradient%3E %3C/defs%3E %3Cpath d='M44 18 C 26 18, 12 28, 4 50' fill='none' stroke='url(%23r)' stroke-width='3.2' stroke-linecap='round'/%3E %3Cpath d='M76 18 C 94 18, 108 28, 116 50' fill='none' stroke='url(%23r)' stroke-width='3.2' stroke-linecap='round'/%3E %3Cpath d='M44 18 C 27 19, 14 28, 6 48' fill='none' stroke='%23f6f1fa' stroke-opacity='.35' stroke-width='.8'/%3E %3Cpath d='M76 18 C 93 19, 106 28, 114 48' fill='none' stroke='%23f6f1fa' stroke-opacity='.35' stroke-width='.8'/%3E %3Crect x='42' y='6' width='36' height='42' rx='12' fill='url(%23c)' stroke='%238a5cf6' stroke-width='1.2'/%3E %3Cpath d='M50 14 h20 M48 27 h24 M50 40 h20' stroke='%23160f1d' stroke-opacity='.55' stroke-width='1.4'/%3E %3Ccircle cx='60' cy='27' r='4.5' fill='%2323192d' stroke='%232ec4b6' stroke-width='1.2'/%3E %3Cellipse cx='60' cy='57' rx='13' ry='4.5' fill='%232ec4b6' fill-opacity='.55' stroke='%237ee8dd' stroke-width='.8'/%3E %3C/svg%3E") left -38px top 0 / 120px 66px repeat-y,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='66' viewBox='0 0 120 66'%3E %3Cdefs%3E %3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23160f1d'/%3E%3Cstop offset='.28' stop-color='%238a5cf6'/%3E%3Cstop offset='.46' stop-color='%23f6f1fa'/%3E%3Cstop offset='.54' stop-color='%233a2c48'/%3E%3Cstop offset='.8' stop-color='%232ec4b6'/%3E%3Cstop offset='1' stop-color='%23160f1d'/%3E%3C/linearGradient%3E %3ClinearGradient id='r' x1='0' x2='0' y1='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e84393'/%3E%3Cstop offset='1' stop-color='%238a5cf6' stop-opacity='0'/%3E%3C/linearGradient%3E %3C/defs%3E %3Cpath d='M44 18 C 26 18, 12 28, 4 50' fill='none' stroke='url(%23r)' stroke-width='3.2' stroke-linecap='round'/%3E %3Cpath d='M76 18 C 94 18, 108 28, 116 50' fill='none' stroke='url(%23r)' stroke-width='3.2' stroke-linecap='round'/%3E %3Cpath d='M44 18 C 27 19, 14 28, 6 48' fill='none' stroke='%23f6f1fa' stroke-opacity='.35' stroke-width='.8'/%3E %3Cpath d='M76 18 C 93 19, 106 28, 114 48' fill='none' stroke='%23f6f1fa' stroke-opacity='.35' stroke-width='.8'/%3E %3Crect x='42' y='6' width='36' height='42' rx='12' fill='url(%23c)' stroke='%238a5cf6' stroke-width='1.2'/%3E %3Cpath d='M50 14 h20 M48 27 h24 M50 40 h20' stroke='%23160f1d' stroke-opacity='.55' stroke-width='1.4'/%3E %3Ccircle cx='60' cy='27' r='4.5' fill='%2323192d' stroke='%232ec4b6' stroke-width='1.2'/%3E %3Cellipse cx='60' cy='57' rx='13' ry='4.5' fill='%232ec4b6' fill-opacity='.55' stroke='%237ee8dd' stroke-width='.8'/%3E %3C/svg%3E") right -38px top 33px / 120px 66px repeat-y,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 900' preserveAspectRatio='xMidYMid slice'%3E%3Cpath d='M-40 140 C 220 60, 360 320, 620 240 S 980 40, 1240 180' fill='none' stroke='%23160f1d' stroke-width='22' stroke-linecap='round'/%3E%3Cpath d='M-40 140 C 220 60, 360 320, 620 240 S 980 40, 1240 180' fill='none' stroke='%238a5cf6' stroke-width='14' stroke-linecap='round'/%3E%3Cpath d='M-40 140 C 220 60, 360 320, 620 240 S 980 40, 1240 180' fill='none' stroke='%232a1f36' stroke-width='18' stroke-dasharray='2.5 16'/%3E%3Cpath d='M-40 140 C 220 60, 360 320, 620 240 S 980 40, 1240 180' fill='none' stroke='%23f6f1fa' stroke-opacity='.45' stroke-width='2' transform='translate(-3 -4)'/%3E%3Cpath d='M-40 700 C 180 820, 420 560, 640 660 S 1020 860, 1240 640' fill='none' stroke='%23160f1d' stroke-width='22' stroke-linecap='round'/%3E%3Cpath d='M-40 700 C 180 820, 420 560, 640 660 S 1020 860, 1240 640' fill='none' stroke='%23e84393' stroke-width='14' stroke-linecap='round'/%3E%3Cpath d='M-40 700 C 180 820, 420 560, 640 660 S 1020 860, 1240 640' fill='none' stroke='%232a1f36' stroke-width='18' stroke-dasharray='2.5 16'/%3E%3Cpath d='M-40 700 C 180 820, 420 560, 640 660 S 1020 860, 1240 640' fill='none' stroke='%23f6f1fa' stroke-opacity='.45' stroke-width='2' transform='translate(-3 -4)'/%3E%3Cpath d='M300 -40 C 260 220, 520 380, 420 560 S 360 820, 520 940' fill='none' stroke='%23160f1d' stroke-width='22' stroke-linecap='round'/%3E%3Cpath d='M300 -40 C 260 220, 520 380, 420 560 S 360 820, 520 940' fill='none' stroke='%232ec4b6' stroke-width='14' stroke-linecap='round'/%3E%3Cpath d='M300 -40 C 260 220, 520 380, 420 560 S 360 820, 520 940' fill='none' stroke='%231d1526' stroke-width='18' stroke-dasharray='2.5 16'/%3E%3Cpath d='M300 -40 C 260 220, 520 380, 420 560 S 360 820, 520 940' fill='none' stroke='%23f6f1fa' stroke-opacity='.45' stroke-width='2' transform='translate(-3 -4)'/%3E%3Cg fill='%2323192d' stroke='%237ee8dd' stroke-width='2'%3E%3Ccircle cx='620' cy='240' r='16'/%3E%3Ccircle cx='640' cy='660' r='16'/%3E%3Ccircle cx='420' cy='560' r='14'/%3E%3C/g%3E%3Cg fill='%232ec4b6'%3E%3Ccircle cx='620' cy='240' r='5'/%3E%3Ccircle cx='640' cy='660' r='5'/%3E%3Ccircle cx='420' cy='560' r='4'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat,
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.024' numOctaves='4' seed='19' result='t'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='t' scale='26' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E %3Cpath d='M-20 70 Q 95 25, 190 115 T 420 95' fill='none' stroke='%238A5CF6' stroke-width='2.2' filter='url(%23v)'/%3E %3Cpath d='M30 350 Q 140 220, 245 270 T 410 180' fill='none' stroke='%232EC4B6' stroke-width='1.8' filter='url(%23v)'/%3E %3Cpath d='M120 -10 Q 175 140, 110 250 T 210 420' fill='none' stroke='%23E84393' stroke-width='1.6' filter='url(%23v)'/%3E %3Ccircle cx='215' cy='165' r='68' fill='none' stroke='%238A5CF6' stroke-width='1.2' stroke-dasharray='8 6' filter='url(%23v)'/%3E %3Ccircle cx='215' cy='165' r='42' fill='none' stroke='%232EC4B6' stroke-width='1' filter='url(%23v)'/%3E%3C/svg%3E") center / cover no-repeat;
+}
+html:has(body[data-lucid-no-broth])::before { content: none; }
+@media (max-width: 700px) {
+    /* On a phone the columns sit closer to the edge and the cables fade. */
+    html::before {
+        opacity: .24;
+        background-position: left -62px top 0, right -62px top 33px, center, center;
+    }
+}
+
+/* ===== high-ISO film grain, over everything but the Stack ===== */
+html::after {
+    content: '';
+    position: fixed; inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+    opacity: var(--chroma-grain);
+    mix-blend-mode: overlay;
+    background-image:
+        radial-gradient(rgba(255, 245, 252, .30) .65px, transparent .65px),
+        radial-gradient(rgba(46, 196, 182, .18) .55px, transparent .55px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1.5px 2px;
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    html::after { content: none; }
+    html::before { opacity: .12; }
+}
+
+/* ===== panes: iridescent chrome edge and a ribbed inner strip =====
+   The border is transparent. The border-box layer under it shows the
+   iridescent gradient. The padding-box layers paint the ribs and the pane
+   fill over the rest. */
+.panel, .about, .lucid-liquid-pane {
+    border: 1px solid transparent;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='9' viewBox='0 0 8 9'%3E %3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%233a2c48'/%3E%3Cstop offset='.45' stop-color='%23c4a8ff'/%3E%3Cstop offset='1' stop-color='%233a2c48'/%3E%3C/linearGradient%3E%3C/defs%3E %3Crect x='1' y='1' width='6' height='6' rx='2.4' fill='url(%23g)'/%3E%3C/svg%3E") left 8px top 18px / 8px 9px repeat-y padding-box,
+        linear-gradient(var(--lucid-pane), var(--lucid-pane)) padding-box,
+        var(--chroma-iris) border-box;
+}
+.contact {
+    border: 1px solid transparent;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='9' viewBox='0 0 8 9'%3E %3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%233a2c48'/%3E%3Cstop offset='.45' stop-color='%23c4a8ff'/%3E%3Cstop offset='1' stop-color='%233a2c48'/%3E%3C/linearGradient%3E%3C/defs%3E %3Crect x='1' y='1' width='6' height='6' rx='2.4' fill='url(%23g)'/%3E%3C/svg%3E") left 8px top 18px / 8px 9px repeat-y padding-box,
+        linear-gradient(135deg, rgba(138,92,246,.10), rgba(232,67,147,.07) 45%, rgba(46,196,182,.07)) padding-box,
+        linear-gradient(var(--lucid-pane), var(--lucid-pane)) padding-box,
+        var(--chroma-iris) border-box;
+}
+.card {
+    border: 1px solid transparent;
+    background:
+        linear-gradient(rgba(29, 21, 38, .93), rgba(29, 21, 38, .93)) padding-box,
+        var(--chroma-iris) border-box;
+}
+.doing-card {
+    background: rgba(42, 31, 54, .62);
+    box-shadow: inset 0 1px 0 rgba(246, 241, 250, .10), inset 0 -1px 0 rgba(0, 0, 0, .35);
+}
+.doing-card:hover, .doing-card:focus-within {
+    background: rgba(52, 38, 66, .72);
+    transform: translateY(-4px);
+    box-shadow: 0 20px 45px -15px rgba(138, 92, 246, .28), 0 10px 25px -12px rgba(232, 67, 147, .2);
+}
+/* lucid.css animates the border colour of these panes. The border is a
+   gradient now, so stop that animation. The sheen stays. */
+.panel, .about, .contact, .lucid-liquid-pane { animation: none; }
+
+/* ===== the wordmark: 1980s chrome ===== */
+.logo-container { font-family: var(--lucid-display); font-weight: 400; }
+.logo-text {
+    background: var(--chroma-chrome);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 10px rgba(138, 92, 246, .75)) drop-shadow(0 0 26px rgba(232, 67, 147, .35));
+}
+.logo-text::before, .logo-text::after { -webkit-text-fill-color: currentColor; }
+@media (forced-colors: active) {
+    .logo-text { -webkit-text-fill-color: currentColor; background: none; filter: none; }
+}
+
+/* Page titles get the same chrome, but only where the page left them plain. */
+.wrap > header > h1 {
+    background: var(--chroma-chrome);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 8px rgba(138, 92, 246, .55));
+}
+
+/* ===== links that are buttons ===== */
+.contact-link {
+    background: rgba(35, 25, 45, .72);
+    border-color: rgba(138, 92, 246, .55);
+    font-family: var(--lucid-mono);
+    letter-spacing: .06em;
+}
+.contact-link:hover, .contact-link:focus-visible {
+    background: linear-gradient(90deg, rgba(138, 92, 246, .55), rgba(232, 67, 147, .55));
+    border-color: rgba(232, 67, 147, .8);
+}

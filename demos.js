@@ -735,9 +735,9 @@
                     if (state.view === 2) {
                         // Goniometer: L/R rotated 45°, which is how a correlation
                         // meter is drawn — a vertical line is mono, a circle is wide.
-                        g.strokeStyle = 'rgba(155,123,255,.25)';
+                        g.strokeStyle = 'rgba(138,92,246,.25)';
                         g.strokeRect(1, 1, w - 2, h - 2);
-                        g.fillStyle = 'rgba(138,224,75,.75)';
+                        g.fillStyle = 'rgba(46,196,182,.75)';
                         var cx = w / 2, cy = h / 2, s = Math.min(w, h) * 0.45;
                         for (var i = 0; i < tdL.length; i++) {
                             var x = (tdL[i] - tdR[i]) * 0.7071, y = (tdL[i] + tdR[i]) * 0.7071;
@@ -769,7 +769,7 @@
                         var y = topH - ((db + 100) / 100) * topH;
                         if (b === 1) g.moveTo(x, clamp(y, 0, topH)); else g.lineTo(x, clamp(y, 0, topH));
                     }
-                    g.strokeStyle = '#8ae04b';
+                    g.strokeStyle = '#2EC4B6';
                     g.lineWidth = 2;
                     g.stroke();
 
@@ -781,13 +781,13 @@
                         var y2 = topH - ((peaks[b2] + 100) / 100) * topH;
                         if (b2 === 1) g.moveTo(x2, clamp(y2, 0, topH)); else g.lineTo(x2, clamp(y2, 0, topH));
                     }
-                    g.strokeStyle = 'rgba(111,227,232,.55)';
+                    g.strokeStyle = 'rgba(126,232,221,.55)';
                     g.lineWidth = 1;
                     g.stroke();
 
                     // Octave rules, so the picture has a scale.
-                    g.strokeStyle = 'rgba(155,123,255,.16)';
-                    g.fillStyle = 'rgba(180,156,255,.6)';
+                    g.strokeStyle = 'rgba(138,92,246,.16)';
+                    g.fillStyle = 'rgba(187,163,255,.6)';
                     g.font = '10px ui-monospace, monospace';
                     [50, 100, 500, 1000, 5000, 10000].forEach(function (fr) {
                         var xx = (Math.log10(fr / 20) / Math.log10(1000)) * w;
@@ -798,10 +798,10 @@
                     // The tuner, on the loudest bin, against 432.
                     if (peak.v > -70 && peak.f > 25) {
                         var nn = noteOf(peak.f);
-                        g.fillStyle = Math.abs(nn.cents) < 6 ? '#8ae04b' : '#d44fb0';
+                        g.fillStyle = Math.abs(nn.cents) < 6 ? '#2EC4B6' : '#E84393';
                         g.font = 'bold 15px ui-monospace, monospace';
                         g.fillText(nn.name + '  ' + (nn.cents >= 0 ? '+' : '') + nn.cents + ' ct', 10, 20);
-                        g.fillStyle = 'rgba(180,156,255,.7)';
+                        g.fillStyle = 'rgba(187,163,255,.7)';
                         g.font = '11px ui-monospace, monospace';
                         g.fillText(peak.f.toFixed(1) + ' Hz · A4=432', 10, 36);
                     }
@@ -914,12 +914,12 @@
                 draw: function (g, w, h) {
                     g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
                     var mid = h / 2;
-                    g.strokeStyle = 'rgba(155,123,255,.18)'; g.lineWidth = 1;
+                    g.strokeStyle = 'rgba(138,92,246,.18)'; g.lineWidth = 1;
                     g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
 
                     var peak = 0, n = take ? take.length : 0;
                     if (n) {
-                        g.strokeStyle = capturing ? '#d44fb0' : '#8ae04b';
+                        g.strokeStyle = capturing ? '#E84393' : '#2EC4B6';
                         g.lineWidth = 1;
                         g.beginPath();
                         var cols = Math.min(w, 420);
@@ -1123,7 +1123,7 @@
 
                     // sacred geometry, turning
                     g.save(); g.translate(cx, cy); g.rotate(t * (.12 + manic * .5));
-                    g.strokeStyle = 'rgba(155,123,255,.30)'; g.lineWidth = 1;
+                    g.strokeStyle = 'rgba(138,92,246,.30)'; g.lineWidth = 1;
                     for (var p = 0; p < 6; p++) {
                         g.beginPath();
                         g.arc(Math.cos(p / 6 * 6.2832) * R * .5, Math.sin(p / 6 * 6.2832) * R * .5, R * .78, 0, 6.2832);
@@ -1135,7 +1135,7 @@
                     var tilt = Math.sin(t * (.7 + manic)) * (.05 + manic * .18);
                     var squash = asleep ? .86 : 1 + Math.sin(t * 2.3) * .03 * (1 + manic);
                     g.save(); g.translate(cx, cy); g.rotate(tilt); g.scale(1, squash);
-                    g.fillStyle = '#2a1e46'; g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                    g.fillStyle = '#2a1e46'; g.strokeStyle = '#E84393'; g.lineWidth = 2;
                     g.beginPath(); g.ellipse(0, 0, R * .62, R * .55, 0, 0, 6.2832); g.fill(); g.stroke();
                     // ears: out when the filter is resonant, drooping asleep
                     var earOut = asleep ? -.5 : Math.min(1, st.cutoff / 6000);
@@ -1150,7 +1150,7 @@
                     for (e = -1; e <= 1; e += 2) {
                         var ex = e * R * .26, ey = -R * .06;
                         var er = R * (.13 + manic * .07);
-                        g.strokeStyle = '#8ae04b'; g.lineWidth = 2;
+                        g.strokeStyle = '#2EC4B6'; g.lineWidth = 2;
                         if (asleep) {
                             g.beginPath(); g.moveTo(ex - er, ey); g.lineTo(ex + er, ey); g.stroke();
                         } else {
@@ -1166,7 +1166,7 @@
                     }
                     // the jaw, and a tongue that lolls further the wetter the space
                     var jaw = asleep ? 2 : R * (.10 + st.space * .22) * (1 + Math.sin(t * 3.1) * .3);
-                    g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                    g.strokeStyle = '#E84393'; g.lineWidth = 2;
                     g.beginPath(); g.ellipse(0, R * .26, R * .20, jaw, 0, 0, 6.2832); g.stroke();
                     if (!asleep && st.space > .3) {
                         g.fillStyle = '#ff7ad1';
@@ -1175,7 +1175,7 @@
                     g.restore();
 
                     if (asleep) {
-                        g.fillStyle = 'rgba(155,123,255,.8)';
+                        g.fillStyle = 'rgba(138,92,246,.8)';
                         g.font = '600 13px ui-monospace, Menlo, monospace';
                         for (var z = 0; z < 3; z++) {
                             var zt = (t * .5 + z / 3) % 1;
@@ -1362,14 +1362,14 @@
                         var env = Math.max(0, Math.min(1, (bands[i].env || 0) * 3));
                         var bh = Math.max(2, env * (h - 52));
                         var x = pad + i * bw;
-                        g.fillStyle = 'rgba(155,123,255,.16)';
+                        g.fillStyle = 'rgba(138,92,246,.16)';
                         g.fillRect(x + 1, 30, bw - 2, h - 52);
-                        g.fillStyle = env > .55 ? '#ffd27a' : '#8ae04b';
+                        g.fillStyle = env > .55 ? '#ffd27a' : '#2EC4B6';
                         g.fillRect(x + 1, 30 + (h - 52) - bh, bw - 2, bh);
                     }
                     // LAG, which is what the speed has cost so far
                     var lag = (1 - st.slow) * Math.min(32, t % 32);
-                    g.fillStyle = '#6fe3e8';
+                    g.fillStyle = '#7EE8DD';
                     g.font = '600 13px ui-monospace, Menlo, monospace';
                     g.fillText('LAG ' + lag.toFixed(1) + ' s', 10, 19);
                     g.fillStyle = 'rgba(255,255,255,.5)';
@@ -1504,27 +1504,27 @@
                     g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
                     var pad = 28 * (w / 700);
                     var y = h * .55;
-                    g.strokeStyle = 'rgba(155,123,255,.4)'; g.lineWidth = 2;
+                    g.strokeStyle = 'rgba(138,92,246,.4)'; g.lineWidth = 2;
                     g.beginPath(); g.moveTo(pad, y); g.lineTo(w - pad, y); g.stroke();
                     g.font = (11 * (w / 700) + 7) + 'px ui-monospace, monospace';
                     for (var f = 88; f <= 108; f += 2) {
                         var x = pad + (f - 88) / 20 * (w - pad * 2);
-                        g.strokeStyle = 'rgba(155,123,255,.3)';
+                        g.strokeStyle = 'rgba(138,92,246,.3)';
                         g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x, y + 10); g.stroke();
-                        g.fillStyle = 'rgba(180,156,255,.65)';
+                        g.fillStyle = 'rgba(187,163,255,.65)';
                         g.fillText(String(f), x - 9, y + 28);
                     }
                     var sx = pad + (st.station - 88) / 20 * (w - pad * 2);
-                    g.fillStyle = 'rgba(138,224,75,' + (0.25 + strength * 0.75) + ')';
+                    g.fillStyle = 'rgba(46,196,182,' + (0.25 + strength * 0.75) + ')';
                     g.fillRect(sx - 3, y - 46, 6, 36);
-                    g.fillStyle = '#8ae04b';
+                    g.fillStyle = '#2EC4B6';
                     g.fillText('station', sx - 22, y - 52);
                     var dx = pad + (st.dial - 88) / 20 * (w - pad * 2);
-                    g.strokeStyle = '#d44fb0'; g.lineWidth = 3;
+                    g.strokeStyle = '#E84393'; g.lineWidth = 3;
                     g.beginPath(); g.moveTo(dx, y - 60); g.lineTo(dx, y + 18); g.stroke();
-                    g.fillStyle = '#d44fb0';
+                    g.fillStyle = '#E84393';
                     g.fillText(st.dial.toFixed(2) + ' MHz', 12, 24);
-                    g.fillStyle = strength > .7 ? '#8ae04b' : 'rgba(180,156,255,.8)';
+                    g.fillStyle = strength > .7 ? '#2EC4B6' : 'rgba(187,163,255,.8)';
                     g.fillText('signal ' + Math.round(strength * 100) + '%', 12, 44);
                 },
                 dispose: function () {
@@ -1669,11 +1669,11 @@
                     for (var i = 0; i < 32; i++) {
                         var cx = pad + (i % cols) * cw, cy = pad + Math.floor(i / cols) * ch;
                         var lit = playing && ((step - 1 + 32) % 32) === i;
-                        g.fillStyle = lit ? '#8ae04b' : (GATE[i] ? 'rgba(155,123,255,.5)' : 'rgba(155,123,255,.13)');
+                        g.fillStyle = lit ? '#2EC4B6' : (GATE[i] ? 'rgba(138,92,246,.5)' : 'rgba(138,92,246,.13)');
                         g.fillRect(cx + 2, cy + ch - 6 - (STEPS[i] / 15) * (ch - 16), cw - 5,
                                    6 + (STEPS[i] / 15) * (ch - 16));
-                        if (ACC[i]) { g.fillStyle = '#d44fb0'; g.fillRect(cx + 2, cy + 2, cw - 5, 3); }
-                        if (SLIDE[i]) { g.fillStyle = '#6fe3e8'; g.fillRect(cx + 2, cy + ch - 4, cw - 5, 2); }
+                        if (ACC[i]) { g.fillStyle = '#E84393'; g.fillRect(cx + 2, cy + 2, cw - 5, 3); }
+                        if (SLIDE[i]) { g.fillStyle = '#7EE8DD'; g.fillRect(cx + 2, cy + ch - 4, cw - 5, 2); }
                     }
                 },
                 dispose: function () { clearTimeout(timer); v.stopAll(); try { v.vca.disconnect(); } catch (e) {} }
@@ -1761,7 +1761,7 @@
                     g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
                     var pad = 12, colW = (w - pad * 2) / 3, top = 34;
 
-                    g.strokeStyle = 'rgba(155,123,255,.28)'; g.lineWidth = 1;
+                    g.strokeStyle = 'rgba(138,92,246,.28)'; g.lineWidth = 1;
                     g.strokeRect(pad, 8, w - pad * 2, h - 16);
                     g.fillStyle = '#b49cff';
                     g.font = '11px ui-monospace, Menlo, monospace';
@@ -1774,7 +1774,7 @@
                     // drifting is the detune you can hear
                     var iv = [0, 7, 12, -12][st.interval];
                     var offs = [0, st.detune / 100, (iv * 100 - st.detune) / 100];
-                    var cols = ['#d44fb0', '#8ae04b', '#6fe3e8'];
+                    var cols = ['#E84393', '#2EC4B6', '#7EE8DD'];
                     for (var o = 0; o < 3; o++) {
                         var x0 = pad + o * colW + 6, ww = colW - 12;
                         var yMid = top + (h - top - 46) / 2;
@@ -1988,7 +1988,7 @@
                            you start it there is nothing to plot. Draw the
                            instrument anyway: a black rectangle reads as a
                            broken demo, not as a scope waiting for a signal. */
-                        g.strokeStyle = 'rgba(155,123,255,.22)'; g.lineWidth = 1;
+                        g.strokeStyle = 'rgba(138,92,246,.22)'; g.lineWidth = 1;
                         g.strokeRect(8, 8, w - 16, h - 16);
                         g.fillStyle = 'rgba(255,255,255,.45)';
                         g.font = '11px ui-monospace, Menlo, monospace';
@@ -1997,7 +1997,7 @@
                         g.textAlign = 'left';
                         return;
                     }
-                    g.strokeStyle = 'rgba(138,224,75,.75)';
+                    g.strokeStyle = 'rgba(46,196,182,.75)';
                     g.lineWidth = 1.4;
                     g.beginPath();
                     for (var i = 0; i < trail.length; i++) {
@@ -2007,7 +2007,7 @@
                     }
                     g.stroke();
                     var last = trail[trail.length - 1];
-                    g.fillStyle = '#d44fb0';
+                    g.fillStyle = '#E84393';
                     g.beginPath();
                     g.arc(w / 2 + last[0] * (w / 60), h - (last[1] / 50) * h * .92, 4, 0, 6.3);
                     g.fill();
@@ -2124,12 +2124,12 @@
                 draw: function (g, w, h) {
                     g.fillStyle = '#07050f'; g.fillRect(0, 0, w, h);
                     var keys = ['kick', 'snare', 'hat', 'tone'];
-                    var cols = ['#d44fb0', '#8ae04b', '#6fe3e8', '#ffd27a'];
+                    var cols = ['#E84393', '#2EC4B6', '#7EE8DD', '#ffd27a'];
                     var cx = w / 2, cy = h / 2;
                     var rMax = Math.min(w, h) * .44;
                     keys.forEach(function (k, ki) {
                         var r = rMax * (1 - ki * .19);
-                        g.strokeStyle = 'rgba(155,123,255,.18)';
+                        g.strokeStyle = 'rgba(138,92,246,.18)';
                         g.lineWidth = 1;
                         g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); g.stroke();
                         for (var i = 0; i < st.len; i++) {
@@ -2272,11 +2272,11 @@
                     for (var f = 0; f < FRAMES; f++) {
                         var x = (f / FRAMES) * w;
                         var on = f === fr;
-                        g.fillStyle = on ? '#8ae04b' : 'rgba(155,123,255,' + (0.14 + (f % 4 === 0 ? .14 : 0)) + ')';
+                        g.fillStyle = on ? '#2EC4B6' : 'rgba(138,92,246,' + (0.14 + (f % 4 === 0 ? .14 : 0)) + ')';
                         var hh = h * (.2 + .6 * Math.abs(Math.sin(f * (st.table + 1) * .7)));
                         g.fillRect(x + 1, (h - hh) / 2, Math.max(2, w / FRAMES - 2), hh);
                     }
-                    g.fillStyle = 'rgba(180,156,255,.8)';
+                    g.fillStyle = 'rgba(187,163,255,.8)';
                     g.font = '11px ui-monospace, monospace';
                     g.fillText('frame ' + (fr + 1) + ' / ' + FRAMES, 10, 18);
                 },
@@ -2587,9 +2587,9 @@
                     g.font = Math.min(14, rh * .8) + 'px ui-monospace, monospace';
                     for (var i = 0; i < 16; i++) {
                         var lit = playing && ((row - 1 + 16) % 16) === i;
-                        g.fillStyle = lit ? 'rgba(138,224,75,.22)' : (i % 4 === 0 ? 'rgba(155,123,255,.09)' : 'transparent');
+                        g.fillStyle = lit ? 'rgba(46,196,182,.22)' : (i % 4 === 0 ? 'rgba(138,92,246,.09)' : 'transparent');
                         g.fillRect(0, i * rh, w, rh);
-                        g.fillStyle = lit ? '#d9ffb8' : 'rgba(180,156,255,.75)';
+                        g.fillStyle = lit ? '#d9ffb8' : 'rgba(187,163,255,.75)';
                         var n = rows[i];
                         var txt = (i < 10 ? '0' : '') + i + '   ' +
                             (n == null ? '---' : NAMES[n % 12] + (Math.floor(n / 12) - 1));
@@ -2851,7 +2851,7 @@
                     var cx = w / 2, cy = h / 2, R = Math.min(w * .17, h * .46);
 
                     // the head
-                    g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                    g.strokeStyle = '#7EE8DD'; g.lineWidth = 2;
                     g.beginPath();
                     g.moveTo(cx - R, cy - R * .9);
                     g.lineTo(cx + R, cy - R * .9);
@@ -2867,9 +2867,9 @@
                     // forehead LCD: the vowel it is shaping, which is the
                     // nearest this has to the words you would type there
                     var lw = R * 1.5, lh = R * .30;
-                    g.strokeStyle = 'rgba(138,224,75,.5)';
+                    g.strokeStyle = 'rgba(46,196,182,.5)';
                     g.strokeRect(cx - lw / 2, cy - R * .72, lw, lh);
-                    g.fillStyle = '#8ae04b';
+                    g.fillStyle = '#2EC4B6';
                     g.font = '600 ' + Math.round(lh * .72) + 'px ui-monospace, Menlo, monospace';
                     g.textAlign = 'center'; g.textBaseline = 'middle';
                     g.fillText(vowelName(st.vowel).toUpperCase(), cx, cy - R * .72 + lh / 2);
@@ -2879,13 +2879,13 @@
                     for (var e = -1; e <= 1; e += 2) {
                         var ex = cx + e * R * .44, ey = cy - R * .02;
                         var rr = R * (.14 + st.depth * .06);
-                        g.strokeStyle = '#d44fb0'; g.lineWidth = 2;
+                        g.strokeStyle = '#E84393'; g.lineWidth = 2;
                         g.beginPath(); g.arc(ex, ey, rr, 0, 6.2832); g.stroke();
                         var a0 = t * st.rate * 1.6 * e;
                         g.strokeStyle = '#ffd27a'; g.lineWidth = 3;
                         g.beginPath(); g.arc(ex, ey, rr * .62, a0, a0 + 2.2); g.stroke();
                         // eyebrow: angrier the more it screams
-                        g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                        g.strokeStyle = '#7EE8DD'; g.lineWidth = 2;
                         g.beginPath();
                         g.moveTo(ex - rr, ey - rr * 1.5 - st.scream * 6 * e * e);
                         g.lineTo(ex + rr, ey - rr * 1.5 - st.scream * 14);
@@ -2896,19 +2896,19 @@
                     // real tract, so the jaw follows F1.
                     var jaw = open * (6 + (tract[0] - 270) / 430 * R * .34);
                     var mw = R * .62;
-                    g.strokeStyle = '#6fe3e8'; g.lineWidth = 2;
+                    g.strokeStyle = '#7EE8DD'; g.lineWidth = 2;
                     g.beginPath();
                     g.rect(cx - mw / 2, cy + R * .30, mw, Math.max(4, jaw));
                     g.stroke();
                     // the teeth are the knobs
-                    g.strokeStyle = 'rgba(111,227,232,.55)'; g.lineWidth = 1;
+                    g.strokeStyle = 'rgba(126,232,221,.55)'; g.lineWidth = 1;
                     for (var k = 1; k < 5; k++) {
                         var tx = cx - mw / 2 + (mw / 5) * k;
                         g.beginPath(); g.moveTo(tx, cy + R * .30); g.lineTo(tx, cy + R * .30 + Math.max(4, jaw)); g.stroke();
                     }
                     // the tongue, sitting where the vowel puts it
                     if (jaw > 8) {
-                        g.fillStyle = '#d44fb0';
+                        g.fillStyle = '#E84393';
                         var tgx = cx - mw / 2 + mw * (0.15 + st.vowel * 0.7);
                         g.beginPath();
                         g.ellipse(tgx, cy + R * .30 + jaw * .62, mw * .18, jaw * .22, 0, 0, 6.2832);

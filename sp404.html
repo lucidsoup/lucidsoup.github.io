@@ -3,8 +3,8 @@
 <head>
     <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
-    <link rel="stylesheet" href="/lucid.css?v=20261125a">
-    <link rel="stylesheet" href="/stack.css?v=20261125a">
+    <link rel="stylesheet" href="/lucid.css?v=20261210a">
+    <link rel="stylesheet" href="/stack.css?v=20261210a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -29,19 +29,17 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SP-404 Converter — LucidSoup</title>
     <meta name="description" content="Convert audio to Roland SP-404SX, SP-404A and SP-404MKII sample format, strip the soundtrack off any video as a WAV, or read samples back off your card. All in your browser; nothing is uploaded.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: 'Arial', sans-serif; line-height: 1.6; color: #fff;
-            background: #0a0a0a; min-height: 100vh; overflow-x: hidden;
+            font-family: var(--lucid-sans); line-height: 1.6; color: #fff;
+            background: #23192D; min-height: 100vh; overflow-x: hidden;
         }
-        a { color: var(--lucid-accent, #8b6cf5); }
+        a { color: var(--lucid-accent, #8A5CF6); }
 
         .wrap { max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
 
@@ -51,12 +49,12 @@
         .back { display: inline-block; font-size: .75rem; letter-spacing: .15em;
                 text-transform: uppercase; color: rgba(255,255,255,.5);
                 text-decoration: none; margin-bottom: 1.5rem; }
-        .back:hover { color: var(--lucid-accent, #8b6cf5); }
+        .back:hover { color: var(--lucid-accent, #8A5CF6); }
         h1 {
-            font-family: 'Orbitron', monospace; font-weight: 900;
+            font-family: var(--lucid-display); font-weight: 900;
             font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .06em;
             text-transform: uppercase;
-            background: linear-gradient(90deg, var(--lucid-accent-3, #d44fb0), var(--lucid-accent, #8b6cf5), var(--lucid-accent-2, #8ae04b));
+            background: linear-gradient(90deg, var(--lucid-accent-3, #E84393), var(--lucid-accent, #8A5CF6), var(--lucid-accent-2, #2EC4B6));
             -webkit-background-clip: text; background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -83,16 +81,16 @@
             background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.1);
             transition: border-color .2s ease, background .2s ease;
         }
-        .model:hover { border-color: rgba(139, 108, 245,.4); }
+        .model:hover { border-color: rgba(138, 92, 246,.4); }
         .model input { position: absolute; opacity: 0; pointer-events: none; }
         .model.sel {
-            border-color: rgba(139, 108, 245,.75);
-            background: linear-gradient(135deg, rgba(139, 108, 245,.1), rgba(212, 79, 176,.08));
-            box-shadow: 0 0 20px rgba(139, 108, 245,.12);
+            border-color: rgba(138, 92, 246,.75);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.1), rgba(232, 67, 147,.08));
+            box-shadow: 0 0 20px rgba(138, 92, 246,.12);
         }
         .model-name { font-weight: bold; font-size: 1rem; }
         .model-spec { font-size: .76rem; color: rgba(255,255,255,.5); margin-top: .3rem; line-height: 1.5; }
-        .model-spec code { color: #8ae04b; font-size: .95em; }
+        .model-spec code { color: #2EC4B6; font-size: .95em; }
 
         /* ---- dropzone ---- */
         #drop, #stDrop {
@@ -100,20 +98,20 @@
             padding: 2.5rem 1.5rem; text-align: center; cursor: pointer;
             transition: border-color .2s ease, background .2s ease;
         }
-        #drop:hover, #drop.over, #stDrop:hover, #stDrop.over { border-color: rgba(139, 108, 245,.7); background: rgba(139, 108, 245,.04); }
+        #drop:hover, #drop.over, #stDrop:hover, #stDrop.over { border-color: rgba(138, 92, 246,.7); background: rgba(138, 92, 246,.04); }
         #drop .big, #stDrop .big { font-size: 1.05rem; margin-bottom: .4rem; }
         #drop .small, #stDrop .small { font-size: .8rem; color: var(--lucid-ink-faint); }
         .from-video {
             display: inline-block; margin-left: .5rem; padding: .1rem .4rem;
-            border: 1px solid rgba(139, 108, 245,.35); border-radius: 999px;
+            border: 1px solid rgba(138, 92, 246,.35); border-radius: 999px;
             font-size: .62rem; letter-spacing: .08em; text-transform: uppercase;
-            color: rgba(155, 123, 255,.9); vertical-align: middle; white-space: nowrap;
+            color: rgba(138, 92, 246,.9); vertical-align: middle; white-space: nowrap;
         }
 
         /* ---- options ---- */
         .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem 1.5rem; }
         .opt { display: flex; align-items: flex-start; gap: .6rem; }
-        .opt input[type=checkbox] { margin-top: .32rem; accent-color: var(--lucid-accent, #8b6cf5); width: 15px; height: 15px; flex: none; }
+        .opt input[type=checkbox] { margin-top: .32rem; accent-color: var(--lucid-accent, #8A5CF6); width: 15px; height: 15px; flex: none; }
         .opt-label { font-size: .85rem; }
         .opt-help { font-size: .72rem; color: var(--lucid-ink-faint); line-height: 1.45; }
         .field { display: flex; align-items: center; gap: .55rem; font-size: .85rem; }
@@ -122,7 +120,7 @@
             background: rgba(0,0,0,.6); color: #fff; border: 1px solid rgba(255,255,255,.18);
             border-radius: 6px; padding: .35rem .5rem; font-size: .85rem;
         }
-        select:focus { outline: none; border-color: rgba(139, 108, 245,.7); }
+        select:focus { outline: none; border-color: rgba(138, 92, 246,.7); }
 
         /* ---- file table ---- */
         .files { width: 100%; border-collapse: collapse; font-size: .84rem; }
@@ -133,7 +131,7 @@
         }
         .files td { padding: .55rem .6rem; border-bottom: 1px solid rgba(255,255,255,.05); vertical-align: middle; }
         .files tr:last-child td { border-bottom: none; }
-        .pad { font-weight: bold; color: var(--lucid-accent-2, #8ae04b); white-space: nowrap; }
+        .pad { font-weight: bold; color: var(--lucid-accent-2, #2EC4B6); white-space: nowrap; }
         .pad.over { color: #ff3b6b; }
         .fname { word-break: break-word; }
         .dest { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -145,18 +143,18 @@
             border-radius: 5px; cursor: pointer; font-size: .7rem; padding: .2rem .45rem;
             font-family: inherit; line-height: 1.4;
         }
-        .row-btn:hover:not(:disabled) { border-color: rgba(139, 108, 245,.7); color: #fff; }
+        .row-btn:hover:not(:disabled) { border-color: rgba(138, 92, 246,.7); color: #fff; }
         .row-btn:disabled { opacity: .45; cursor: default; }
         /* The WAV button carries a word rather than a glyph, because what it
            does is not guessable from an arrow. */
         .row-btn.wide {
             padding: .2rem .5rem; letter-spacing: .06em;
-            font-size: .62rem; color: rgba(155, 123, 255,.95);
-            border-color: rgba(139, 108, 245,.38);
+            font-size: .62rem; color: rgba(138, 92, 246,.95);
+            border-color: rgba(138, 92, 246,.38);
         }
-        .row-btn.wide:hover:not(:disabled) { background: rgba(139, 108, 245,.12); color: #fff; }
-        .row-btn.wide.on { background: rgba(139, 108, 245,.22); color: #fff;
-                           border-color: rgba(139, 108, 245,.8); }
+        .row-btn.wide:hover:not(:disabled) { background: rgba(138, 92, 246,.12); color: #fff; }
+        .row-btn.wide.on { background: rgba(138, 92, 246,.22); color: #fff;
+                           border-color: rgba(138, 92, 246,.8); }
         .build-note { margin-top: .7rem; font-size: .76rem; color: var(--lucid-ink-faint); }
         .from-web { margin-top: 1.1rem; }
         .fw-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .45rem; }
@@ -166,7 +164,7 @@
             border: 1px solid rgba(255,255,255,.18); border-radius: 7px;
             font-family: inherit; font-size: .84rem; padding: .55rem .7rem;
         }
-        .fw-row input[type=url]:focus { outline: none; border-color: rgba(139, 108, 245,.7); }
+        .fw-row input[type=url]:focus { outline: none; border-color: rgba(138, 92, 246,.7); }
         .fw-help { font-size: .74rem; color: var(--lucid-ink-faint); line-height: 1.5; margin: 0 0 .9rem; }
         /* Answers about a link belong beside the link box. They used to go to
            the status line in panel 3, which on a phone is several screens
@@ -174,7 +172,7 @@
         .fw-note {
             font-size: .8rem; line-height: 1.5; margin: 0 0 .9rem;
             padding: .55rem .7rem; border-radius: 7px;
-            border: 1px solid rgba(139, 108, 245,.35); background: rgba(139, 108, 245,.08);
+            border: 1px solid rgba(138, 92, 246,.35); background: rgba(138, 92, 246,.08);
             color: rgba(255,255,255,.82);
         }
         .fw-note.bad { border-color: rgba(255, 59, 107,.45); background: rgba(255, 59, 107,.08); }
@@ -190,17 +188,17 @@
         .svc .fw-row { margin-top: .6rem; }
         .svc input { flex: 1 1 14rem; }
         .svc input.key { flex: 0 1 11rem; }
-        .svc-on { color: rgba(138, 224, 75,.9); }
+        .svc-on { color: rgba(46, 196, 182,.9); }
         .svc-off { display: flex; align-items: center; gap: .45rem; font-size: .78rem;
                    color: rgba(255,255,255,.6); cursor: pointer; }
         .svc-off input { flex: 0 0 auto; }
         .files tr.fresh { animation: rowIn 1.4s ease; }
         @keyframes rowIn {
-            from { background: rgba(139, 108, 245,.22); }
+            from { background: rgba(138, 92, 246,.22); }
             to { background: transparent; }
         }
         .fw-row .fw-help { margin: 0; flex: 1 1 14rem; }
-        #stRecord.recording { border-color: rgba(212, 79, 176,.8); color: #ffb9e8; }
+        #stRecord.recording { border-color: rgba(232, 67, 147,.8); color: #FFB6D6; }
 
         .row-btns { display: flex; gap: .3rem; justify-content: flex-end; }
 
@@ -209,9 +207,9 @@
            once would mean two playheads and two selections to keep straight,
            and there is only one pair of ears. */
         .editor {
-            margin-top: 1.25rem; border: 1px solid rgba(139, 108, 245,.3);
+            margin-top: 1.25rem; border: 1px solid rgba(138, 92, 246,.3);
             border-radius: 10px; padding: .9rem 1rem 1rem;
-            background: rgba(139, 108, 245,.04);
+            background: rgba(138, 92, 246,.04);
         }
         .ed-head { display: flex; align-items: center; gap: .8rem; margin-bottom: .7rem; }
         .ed-name { flex: 1 1 auto; font-size: .8rem; color: rgba(255,255,255,.85); word-break: break-all; }
@@ -228,14 +226,14 @@
 
         /* ---- buttons / notices ---- */
         .btn {
-            background: linear-gradient(135deg, rgba(139, 108, 245,.14), rgba(212, 79, 176,.14));
-            border: 1px solid rgba(139, 108, 245,.45); color: #fff; padding: .8rem 1.6rem;
+            background: linear-gradient(135deg, rgba(138, 92, 246,.14), rgba(232, 67, 147,.14));
+            border: 1px solid rgba(138, 92, 246,.45); color: #fff; padding: .8rem 1.6rem;
             border-radius: 8px; font-size: .8rem; font-weight: bold; letter-spacing: .12em;
             text-transform: uppercase; cursor: pointer; font-family: inherit; transition: all .2s ease;
         }
         .btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, rgba(139, 108, 245,.3), rgba(212, 79, 176,.3));
-            border-color: rgba(139, 108, 245,.9); box-shadow: 0 0 18px rgba(139, 108, 245,.28);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.3), rgba(232, 67, 147,.3));
+            border-color: rgba(138, 92, 246,.9); box-shadow: 0 0 18px rgba(138, 92, 246,.28);
         }
         .btn:disabled { opacity: .35; cursor: not-allowed; }
         .actions { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
@@ -270,12 +268,12 @@
         .mode-btn:hover { color: #fff; }
         .mode-btn.active {
             color: #fff;
-            background: linear-gradient(135deg, rgba(139, 108, 245,.16), rgba(212, 79, 176,.14));
-            box-shadow: 0 0 14px rgba(139, 108, 245,.14);
+            background: linear-gradient(135deg, rgba(138, 92, 246,.16), rgba(232, 67, 147,.14));
+            box-shadow: 0 0 14px rgba(138, 92, 246,.14);
         }
 
         .srcinfo { font-size: .84rem; color: rgba(255,255,255,.6); line-height: 1.7; }
-        .srcinfo b { color: var(--lucid-accent-2, #8ae04b); }
+        .srcinfo b { color: var(--lucid-accent-2, #2EC4B6); }
         .srcinfo .warn { color: rgba(255,196,0,.9); }
         .pick-row { display: flex; gap: .6rem; justify-content: center; margin-top: 1rem; flex-wrap: wrap; }
         .pick-btn {
@@ -284,7 +282,7 @@
             font-size: .74rem; font-weight: bold; letter-spacing: .08em; text-transform: uppercase;
             cursor: pointer; font-family: inherit; transition: all .2s ease;
         }
-        .pick-btn:hover { border-color: rgba(139, 108, 245,.7); color: #fff; }
+        .pick-btn:hover { border-color: rgba(138, 92, 246,.7); color: #fff; }
 
         .hidden { display: none !important; }
         footer { text-align: center; font-size: .75rem; color: var(--lucid-ink-faint); margin-top: 3rem; }
@@ -308,6 +306,7 @@
             #sxOpts .field { flex-wrap: wrap; }
         }
     </style>
+    <link rel="stylesheet" href="/chroma.css?v=20261210a">
 </head>
 <body>
 <div class="wrap">
@@ -692,8 +691,8 @@
                     </label>
                 </div>
             </div>
-            <div class="note" style="border-left-color: rgba(139, 108, 245,.5); background: rgba(139, 108, 245,.04);">
-                <strong style="color:rgba(139, 108, 245,.95)">How this works.</strong>
+            <div class="note" style="border-left-color: rgba(138, 92, 246,.5); background: rgba(138, 92, 246,.04);">
+                <strong style="color:rgba(138, 92, 246,.95)">How this works.</strong>
                 An SX/A card holds plain WAVs, so they are read straight off it and the pad each one sits on
                 comes from <code>PAD_INFO.BIN</code>. The MKII keeps its samples in internal memory, so export
                 them to the card from the unit first (<code>EXPORT SAMPLE</code>) and this tool tidies up what
@@ -716,8 +715,8 @@
     </footer>
 </div>
 
-<script src="/sp404.js?v=20261127a"></script>
-<script src="/lucid.js?v=20261125a" defer></script>
+<script src="/sp404.js?v=20261210a"></script>
+<script src="/lucid.js?v=20261210a" defer></script>
 <script src="/stack.js?v=20261125a" defer></script>
 </body>
 </html>

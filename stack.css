@@ -36,10 +36,10 @@
     --ls-lvh: 310px;         /* one tier */
     --ls-pw: 258px;
     --ls-ph: 122px;
-    --ls-line: rgba(155, 123, 255, .34);
-    --ls-lit: var(--lucid-accent, #9b7bff);
-    --ls-hot: var(--lucid-accent-2, #8ae04b);
-    --ls-far: rgba(155, 123, 255, .14);
+    --ls-line: rgba(138, 92, 246, .34);
+    --ls-lit: var(--lucid-accent, #9A72FF);
+    --ls-hot: var(--lucid-accent-2, #2EC4B6);
+    --ls-far: rgba(138, 92, 246, .14);
 
     position: fixed; inset: 0;
     z-index: 2147483100;
@@ -48,9 +48,9 @@
        colour over their own far corners, so anything graded underneath them
        shows up as a hard-edged band where a plane starts. The haze that gives
        the void its depth is laid over the top instead, outside the 3D. */
-    background: #03030a;
+    background: #160F1D;
     font-family: var(--lucid-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-    color: var(--lucid-ink, #e8e8f0);
+    color: var(--lucid-ink, #F6F1FA);
     -webkit-user-select: none; user-select: none;
 }
 .lucid-stack.on { display: block; }
@@ -98,9 +98,9 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     /* Top layer is the distance fade. A mask would do it more cleanly and would
        also take the plane out of the 3D context, so it is painted instead. */
     background-image:
-        radial-gradient(closest-side, rgba(3,3,10,0) 14%, #03030a 62%),
-        repeating-linear-gradient(0deg,  rgba(165,135,255,.70) 0 1px, transparent 1px 110px),
-        repeating-linear-gradient(90deg, rgba(165,135,255,.70) 0 1px, transparent 1px 110px);
+        radial-gradient(closest-side, rgba(22,15,29,0) 14%, #160F1D 62%),
+        repeating-linear-gradient(0deg,  rgba(154,114,255,.70) 0 1px, transparent 1px 110px),
+        repeating-linear-gradient(90deg, rgba(154,114,255,.70) 0 1px, transparent 1px 110px);
     background-size: 100% 100%, auto, auto;
     pointer-events: none;
 }
@@ -121,8 +121,8 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 .ls-spine {
     position: absolute; left: -1px; width: 2px;
     background: linear-gradient(180deg, transparent,
-        rgba(155,123,255,.62) 6%, rgba(155,123,255,.62) 94%, transparent);
-    box-shadow: 0 0 14px rgba(155,123,255,.35);
+        rgba(138,92,246,.62) 6%, rgba(138,92,246,.62) 94%, transparent);
+    box-shadow: 0 0 14px rgba(138,92,246,.35);
     pointer-events: none;
 }
 
@@ -132,12 +132,12 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     position: absolute;
     left: calc(var(--ls-ring) * -1); top: calc(var(--ls-ring) * -1);
     width: calc(var(--ls-ring) * 2); height: calc(var(--ls-ring) * 2);
-    border: 1px solid rgba(155,123,255,.22);
+    border: 1px solid rgba(138,92,246,.22);
     border-radius: 50%;
     transform: rotateX(90deg) translateZ(calc(var(--ls-ph) / -2 - 34px));
     pointer-events: none;
 }
-.ls-level.here .ls-floorring { border-color: rgba(138,224,75,.42); }
+.ls-level.here .ls-floorring { border-color: rgba(46,196,182,.42); }
 
 /* ===== a tier ===== */
 .ls-level {
@@ -166,7 +166,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 .ls-tier i { font-style: normal; opacity: .55; margin-left: .7em; letter-spacing: .2em; }
 .ls-level.here .ls-tier {
     color: var(--ls-hot);
-    text-shadow: 0 0 18px rgba(138, 224, 75, .45);
+    text-shadow: 0 0 18px rgba(46, 196, 182, .45);
 }
 
 /* ===== a slot on the ring ===== */
@@ -213,12 +213,12 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     margin: 0; padding: 11px 13px;
     display: flex; flex-direction: column; justify-content: space-between;
     text-align: left;
-    font: inherit; color: var(--lucid-ink, #e8e8f0);
+    font: inherit; color: var(--lucid-ink, #F6F1FA);
     background:
-        linear-gradient(165deg, rgba(155,123,255,.16), rgba(10, 6, 26, .80) 62%),
+        linear-gradient(165deg, rgba(138,92,246,.16), rgba(10, 6, 26, .80) 62%),
         repeating-linear-gradient(0deg, rgba(0,0,0,.34) 0 1px, transparent 1px 3px);
     border: 1px solid var(--ls-line);
-    box-shadow: inset 0 0 26px rgba(155,123,255,.09);
+    box-shadow: inset 0 0 26px rgba(138,92,246,.09);
     backface-visibility: hidden;
     pointer-events: auto;            /* #lucid-stack-cam is none; see above */
     cursor: pointer;
@@ -232,7 +232,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 }
 .ls-plate .ls-tag {
     margin-left: auto; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase;
-    color: var(--lucid-dim, #7a7a8c);
+    color: var(--lucid-dim, #A99BB8);
 }
 .ls-plate .ls-name {
     font-family: var(--lucid-display, 'Orbitron', 'Arial Black', sans-serif);
@@ -240,7 +240,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 }
 .ls-plate .ls-foot {
     display: flex; align-items: center; gap: 8px;
-    font-size: 9px; letter-spacing: .18em; color: var(--lucid-dim, #7a7a8c);
+    font-size: 9px; letter-spacing: .18em; color: var(--lucid-dim, #A99BB8);
     text-transform: uppercase;
 }
 .ls-plate svg { width: 15px; height: 15px; flex: none; stroke: var(--ls-lit); fill: none; stroke-width: 1.1; opacity: .85; }
@@ -249,19 +249,19 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
    the leaf so the 3D above it stays unflattened. */
 .ls-plate.back { opacity: .20; pointer-events: none; }
 .ls-level:not(.here) .ls-plate { opacity: .34; }
-.ls-level:not(.here) .ls-plate .ls-name { color: var(--lucid-dim, #7a7a8c); }
+.ls-level:not(.here) .ls-plate .ls-name { color: var(--lucid-dim, #A99BB8); }
 
 .ls-plate:hover, .ls-plate.sel {
-    border-color: rgba(138, 224, 75, .85);
-    box-shadow: inset 0 0 30px rgba(138,224,75,.12), 0 0 36px rgba(138,224,75,.20);
+    border-color: rgba(46, 196, 182, .85);
+    box-shadow: inset 0 0 30px rgba(46,196,182,.12), 0 0 36px rgba(46,196,182,.20);
     background:
-        linear-gradient(165deg, rgba(138,224,75,.20), rgba(8, 18, 6, .84) 62%),
+        linear-gradient(165deg, rgba(46,196,182,.20), rgba(8, 18, 6, .84) 62%),
         repeating-linear-gradient(0deg, rgba(0,0,0,.34) 0 1px, transparent 1px 3px);
 }
 .ls-plate.sel .ls-id, .ls-plate:hover .ls-id { color: var(--ls-hot); opacity: 1; }
 .ls-plate.sel svg, .ls-plate:hover svg { stroke: var(--ls-hot); opacity: 1; }
 .ls-level.here .ls-plate.sel { opacity: 1; }
-.ls-slot.sel .ls-ghost { border-color: rgba(138, 224, 75, .5); }
+.ls-slot.sel .ls-ghost { border-color: rgba(46, 196, 182, .5); }
 
 /* Chosen: the panel comes off the ring and goes past you. */
 .ls-plate.go {
@@ -281,16 +281,16 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 .ls-hud {
     position: absolute; z-index: 4; pointer-events: none;
     font-size: 10px; letter-spacing: .22em; text-transform: uppercase;
-    color: var(--lucid-dim, #7a7a8c);
+    color: var(--lucid-dim, #A99BB8);
 }
 #ls-top {
     top: 0; left: 0; right: 0; padding: 14px 112px 14px 16px;
     display: flex; align-items: flex-start; gap: 14px;
-    background: linear-gradient(rgba(3,3,10,.9), transparent);
+    background: linear-gradient(rgba(22,15,29,.9), transparent);
 }
 #ls-title { color: var(--ls-lit); letter-spacing: .3em; }
 #ls-sector { margin-left: auto; text-align: right; line-height: 1.8; white-space: nowrap; }
-#ls-sector b { color: var(--lucid-ink, #e8e8f0); font-weight: normal; }
+#ls-sector b { color: var(--lucid-ink, #F6F1FA); font-weight: normal; }
 
 /* The hex. It is not decoration for its own sake: it is the depth, the tier
    and the node you are on, written the way the reference wrote everything. */
@@ -310,27 +310,27 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 #ls-bottom {
     bottom: 0; left: 0; right: 0;
     padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-    background: linear-gradient(transparent, rgba(3,3,10,.92));
+    background: linear-gradient(transparent, rgba(22,15,29,.92));
     display: flex; align-items: flex-end; gap: 14px;
 }
 #ls-sel { flex: 1 1 auto; min-width: 0; }
 #ls-sel .n {
     display: block;
     font-family: var(--lucid-display, 'Orbitron', 'Arial Black', sans-serif);
-    font-size: 15px; letter-spacing: .16em; color: var(--lucid-ink, #e8e8f0);
+    font-size: 15px; letter-spacing: .16em; color: var(--lucid-ink, #F6F1FA);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #ls-sel .w { display: block; margin-top: 5px; color: var(--lucid-ink-label); letter-spacing: .14em; }
 #ls-keys { text-align: right; line-height: 1.9; white-space: nowrap; }
 #ls-keys kbd {
     font: inherit; color: var(--ls-lit);
-    border: 1px solid rgba(155,123,255,.3); border-radius: 2px; padding: 1px 5px; margin-right: 3px;
+    border: 1px solid rgba(138,92,246,.3); border-radius: 2px; padding: 1px 5px; margin-right: 3px;
 }
 
 /* Controls that are real buttons, so the thing is usable with a thumb. */
 .ls-btn {
     position: absolute; z-index: 5; pointer-events: auto;
-    background: rgba(3,3,10,.7); border: 1px solid var(--ls-line);
+    background: rgba(22,15,29,.7); border: 1px solid var(--ls-line);
     color: var(--ls-lit); font: inherit; font-size: 10px; letter-spacing: .2em;
     text-transform: uppercase; border-radius: 2px; cursor: pointer;
     min-width: 44px; min-height: 40px;
@@ -338,8 +338,8 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     transition: border-color .2s, color .2s, background .2s;
 }
 .ls-btn:hover, .ls-btn:focus-visible {
-    color: var(--ls-hot); border-color: rgba(138,224,75,.7);
-    background: rgba(138,224,75,.12); outline: none;
+    color: var(--ls-hot); border-color: rgba(46,196,182,.7);
+    background: rgba(46,196,182,.12); outline: none;
 }
 #ls-close { top: 12px; right: 14px; }
 .ls-nav { bottom: 76px; }
@@ -354,9 +354,9 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     bottom: 88px; display: flex; gap: 7px; pointer-events: none;
 }
 #ls-dots span {
-    width: 5px; height: 5px; border: 1px solid rgba(155,123,255,.45); border-radius: 50%;
+    width: 5px; height: 5px; border: 1px solid rgba(138,92,246,.45); border-radius: 50%;
 }
-#ls-dots span.at { background: var(--ls-hot); border-color: var(--ls-hot); box-shadow: 0 0 9px rgba(138,224,75,.7); }
+#ls-dots span.at { background: var(--ls-hot); border-color: var(--ls-hot); box-shadow: 0 0 9px rgba(46,196,182,.7); }
 
 /* ===== opening ===== */
 .ls-sweep {
@@ -373,7 +373,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 }
 .ls-flash {
     position: absolute; inset: 0; z-index: 7; pointer-events: none;
-    background: rgba(138,224,75,.14); opacity: 0;
+    background: rgba(46,196,182,.14); opacity: 0;
 }
 .ls-flash.on { animation: lsFlash .3s linear 1; }
 @keyframes lsFlash { from { opacity: 1; } to { opacity: 0; } }
