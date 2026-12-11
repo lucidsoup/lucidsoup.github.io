@@ -788,7 +788,7 @@
                     // Octave rules, so the picture has a scale.
                     g.strokeStyle = 'rgba(138,92,246,.16)';
                     g.fillStyle = 'rgba(187,163,255,.6)';
-                    g.font = '10px ui-monospace, monospace';
+                    g.font = '10px "Lucid Sinew Mono", ui-monospace, monospace';
                     [50, 100, 500, 1000, 5000, 10000].forEach(function (fr) {
                         var xx = (Math.log10(fr / 20) / Math.log10(1000)) * w;
                         g.beginPath(); g.moveTo(xx, 0); g.lineTo(xx, topH); g.stroke();
@@ -799,10 +799,10 @@
                     if (peak.v > -70 && peak.f > 25) {
                         var nn = noteOf(peak.f);
                         g.fillStyle = Math.abs(nn.cents) < 6 ? '#2EC4B6' : '#E84393';
-                        g.font = 'bold 15px ui-monospace, monospace';
+                        g.font = 'bold 15px "Lucid Sinew Mono", ui-monospace, monospace';
                         g.fillText(nn.name + '  ' + (nn.cents >= 0 ? '+' : '') + nn.cents + ' ct', 10, 20);
                         g.fillStyle = 'rgba(187,163,255,.7)';
-                        g.font = '11px ui-monospace, monospace';
+                        g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                         g.fillText(peak.f.toFixed(1) + ' Hz · A4=432', 10, 36);
                     }
 
@@ -935,7 +935,7 @@
                     }
                     if (peak < 0.0008) {
                         g.fillStyle = '#ffd27a';
-                        g.font = '600 13px ui-monospace, Menlo, monospace';
+                        g.font = '600 13px "Lucid Sinew Mono", ui-monospace, monospace';
                         g.textAlign = 'center';
                         g.fillText('NO INPUT SIGNAL', w / 2, mid - 14);
                         g.textAlign = 'left';
@@ -947,7 +947,7 @@
                         g.beginPath(); g.moveTo(lx, 4); g.lineTo(lx, h - 4); g.stroke();
                     }
                     g.fillStyle = 'rgba(255,255,255,.55)';
-                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.fillText(capturing ? 'TAKING' : ('REPEAT ' + (rep + 1) + ' / ' + st.reps), 8, 15);
                 },
                 input: inp,
@@ -1176,7 +1176,7 @@
 
                     if (asleep) {
                         g.fillStyle = 'rgba(138,92,246,.8)';
-                        g.font = '600 13px ui-monospace, Menlo, monospace';
+                        g.font = '600 13px "Lucid Sinew Mono", ui-monospace, monospace';
                         for (var z = 0; z < 3; z++) {
                             var zt = (t * .5 + z / 3) % 1;
                             g.globalAlpha = 1 - zt;
@@ -1370,10 +1370,10 @@
                     // LAG, which is what the speed has cost so far
                     var lag = (1 - st.slow) * Math.min(32, t % 32);
                     g.fillStyle = '#7EE8DD';
-                    g.font = '600 13px ui-monospace, Menlo, monospace';
+                    g.font = '600 13px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.fillText('LAG ' + lag.toFixed(1) + ' s', 10, 19);
                     g.fillStyle = 'rgba(255,255,255,.5)';
-                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.textAlign = 'right';
                     g.fillText(n + ' BANDS · ' + Math.round(st.slow * 100) + '% SPEED', w - 10, 19);
                     g.textAlign = 'left';
@@ -1764,7 +1764,7 @@
                     g.strokeStyle = 'rgba(138,92,246,.28)'; g.lineWidth = 1;
                     g.strokeRect(pad, 8, w - pad * 2, h - 16);
                     g.fillStyle = '#b49cff';
-                    g.font = '11px ui-monospace, Menlo, monospace';
+                    g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.fillText('OSC 1 · OSC 2 · OSC 3', pad + 8, 24);
                     g.textAlign = 'right';
                     g.fillText(held ? 'PLAYING' : 'IDLE', w - pad - 8, 24);
@@ -1803,7 +1803,7 @@
                     g.lineTo(w - pad - 6, by);
                     g.stroke();
                     g.fillStyle = '#ffd27a';
-                    g.font = '10px ui-monospace, Menlo, monospace';
+                    g.font = '10px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.fillText(Math.round(st.cutoff) + ' Hz', pad + 8, by + 16);
                     g.textAlign = 'right';
                     g.fillText('DRIVE ' + Math.round(st.drive * 100) + '%', w - pad - 8, by + 16);
@@ -1991,7 +1991,7 @@
                         g.strokeStyle = 'rgba(138,92,246,.22)'; g.lineWidth = 1;
                         g.strokeRect(8, 8, w - 16, h - 16);
                         g.fillStyle = 'rgba(255,255,255,.45)';
-                        g.font = '11px ui-monospace, Menlo, monospace';
+                        g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                         g.textAlign = 'center';
                         g.fillText('LORENZ \u00b7 PRESS START', w / 2, h / 2);
                         g.textAlign = 'left';
@@ -2277,7 +2277,7 @@
                         g.fillRect(x + 1, (h - hh) / 2, Math.max(2, w / FRAMES - 2), hh);
                     }
                     g.fillStyle = 'rgba(187,163,255,.8)';
-                    g.font = '11px ui-monospace, monospace';
+                    g.font = '11px "Lucid Sinew Mono", ui-monospace, monospace';
                     g.fillText('frame ' + (fr + 1) + ' / ' + FRAMES, 10, 18);
                 },
                 dispose: function () {

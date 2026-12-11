@@ -25,26 +25,27 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BlackBox Probe</title>
 <style>
   :root { --bg: #0d0716; --panel: #1b1129; --fg: #eee6ff; --dim: #a796c4; --rule: #3a2a55; --neon: #ff4fd8; --acid: #9dff4f; --warn: #ffcf4f; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 "Lucid Sinew", system-ui, sans-serif; }
   main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
   h1 { margin: 0 0 6px; font-size: 26px; }
   h2 { margin: 28px 0 8px; font-size: 17px; letter-spacing: .04em; }
   p { margin: 8px 0; color: var(--dim); }
   .safe { border: 1px solid var(--acid); border-radius: 10px; padding: 10px 14px; color: var(--fg); background: #13221a; }
   .warn { color: var(--warn); }
-  button { font: 600 15px system-ui, sans-serif; color: #1a0b22; background: var(--neon); border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; margin: 4px 8px 4px 0; }
+  button { font: 600 15px "Lucid Sinew", system-ui, sans-serif; color: #1a0b22; background: var(--neon); border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; margin: 4px 8px 4px 0; }
   button.quiet { background: var(--panel); color: var(--fg); border: 1px solid var(--rule); }
   button:disabled { opacity: .45; cursor: default; }
-  select { font: 15px system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; margin: 4px 8px 4px 0; max-width: 100%; }
-  pre { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; overflow: auto; max-height: 340px; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  select { font: 15px "Lucid Sinew", system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; margin: 4px 8px 4px 0; max-width: 100%; }
+  pre { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; overflow: auto; max-height: 340px; font: 12.5px/1.45 "Lucid Sinew Mono", ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-  code { font: 13px ui-monospace, Menlo, monospace; }
+  code { font: 13px "Lucid Sinew Mono", ui-monospace, monospace; }
 </style>
+<link rel="stylesheet" href="/fonts.css?v=20261211a">
 </head>
 <body>
 <main>

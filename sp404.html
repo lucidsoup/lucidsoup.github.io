@@ -3,8 +3,8 @@
 <head>
     <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
-    <link rel="stylesheet" href="/lucid.css?v=20261210a">
-    <link rel="stylesheet" href="/stack.css?v=20261210a">
+    <link rel="stylesheet" href="/lucid.css?v=20261211a">
+    <link rel="stylesheet" href="/stack.css?v=20261211a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -134,7 +134,7 @@
         .pad { font-weight: bold; color: var(--lucid-accent-2, #2EC4B6); white-space: nowrap; }
         .pad.over { color: #ff3b6b; }
         .fname { word-break: break-word; }
-        .dest { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        .dest { font-family: var(--lucid-mono);
                 font-size: .76rem; color: var(--lucid-ink-label); white-space: nowrap; }
         .meta { color: var(--lucid-ink-faint); font-size: .76rem; white-space: nowrap; }
         .err { color: #ff3b6b; font-size: .76rem; }
@@ -219,7 +219,7 @@
         }
         .ed-bar { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; margin-top: .7rem; }
         .ed-read {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-family: var(--lucid-mono);
             font-size: .72rem; color: rgba(255,255,255,.5); margin-left: .25rem;
         }
         @media (max-width: 620px) { .ed-canvas { height: 118px; } }
@@ -246,7 +246,7 @@
         }
         .note strong { color: rgba(255,196,0,.95); }
         .note code, .steps code {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-family: var(--lucid-mono);
             font-size: .92em; color: var(--lucid-ink-label);
         }
         .steps { font-size: .84rem; color: rgba(255,255,255,.65); line-height: 1.8; padding-left: 1.2rem; }
@@ -306,7 +306,8 @@
             #sxOpts .field { flex-wrap: wrap; }
         }
     </style>
-    <link rel="stylesheet" href="/chroma.css?v=20261210a">
+    <link rel="stylesheet" href="/chroma.css?v=20261211a">
+<script src="/spine.js?v=20261211a" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -716,7 +717,7 @@
 </div>
 
 <script src="/sp404.js?v=20261210a"></script>
-<script src="/lucid.js?v=20261210a" defer></script>
+<script src="/lucid.js?v=20261211a" defer></script>
 <script src="/stack.js?v=20261125a" defer></script>
 </body>
 </html>

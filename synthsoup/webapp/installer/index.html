@@ -3,8 +3,8 @@
      Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments -->
 <html lang="ja">
 <head>
-    <link rel="stylesheet" href="/lucid.css?v=20261210a">
-    <link rel="stylesheet" href="/stack.css?v=20261210a">
+    <link rel="stylesheet" href="/lucid.css?v=20261211a">
+    <link rel="stylesheet" href="/stack.css?v=20261211a">
 <meta charset="utf-8">
 <script src="/secure.js?v=20261127a"></script>
 <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
@@ -29,7 +29,7 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SynthSoup installer</title>
 <style>
@@ -39,7 +39,7 @@
   }
   :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
   body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+         font: 16px/1.6 "Lucid Sinew", system-ui, sans-serif; }
   main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
   h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
   .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
@@ -53,6 +53,7 @@
   pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
   #log { max-height: 240px; overflow: auto; }
 </style>
+<link rel="stylesheet" href="/fonts.css?v=20261211a">
 </head>
 <body>
 <main>
@@ -87,7 +88,7 @@
     <span data-t="license"></span> <a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener" style="color:inherit">github.com/hugelton/Felucca</a></p>
 </main>
 <script type="module" src="/synthsoup/webapp/installer/index.js?v=20261127a"></script>
-<script src="/lucid.js?v=20261210a" defer></script>
+<script src="/lucid.js?v=20261211a" defer></script>
 <script src="/stack.js?v=20261125a" defer></script>
 </body>
 </html>

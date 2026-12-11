@@ -37,7 +37,7 @@ function el(tag, attrs, parent = svg) {
   parent.appendChild(e);
   return e;
 }
-const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", DOT = "'DotGothic16', " + SANS;
+const SANS = "'Lucid Sinew', system-ui, sans-serif", DOT = "'Lucid Sinew Mono', " + SANS;
 function label(parent, x, y, s, size, font = SANS, ink = "var(--label)") {
   const t = el("text", { x, y, "text-anchor": "middle", "font-family": font,
                          "font-size": size, "font-weight": 600, fill: ink, "letter-spacing": ".04em" }, parent);
@@ -251,7 +251,7 @@ build(tall.matches ? "tall" : "wide");
 document.querySelectorAll(".console fieldset").forEach((f, i) => window.SoupSplat.splatBox(f, 101 + i, { fill: "var(--tray)", stroke: "var(--rule)", amp: 12, drip: 30, splash: 6 }));
 window.SoupSplat.splatBox(document.getElementById("notice"), 120, { fill: "var(--tray)", stroke: "var(--neon)", amp: 7, drip: 16 });
 tall.addEventListener("change", () => build(tall.matches ? "tall" : "wide"));
-document.fonts?.load("16px DotGothic16").then(() => build(layout), () => {});   // the labels' width: the hit areas
+document.fonts?.load("16px 'Lucid Sinew Mono'").then(() => build(layout), () => {});   // the labels' width: the hit areas
 
 // the computer keyboard, every key one control: F3..A#4 on the Z (white) and A (black) rows, B4..G5 on Q..O
 // in semitones, the twelve buttons on the number row in the panel's order (held while the key is), [ ] OCT

@@ -1,0 +1,284 @@
+@import url("/fonts.css?v=20261211a");
+/* ===========================================================================
+   chroma.css — the LucidSoup look: writhing spines, feedback, custom type.
+
+   Purpose
+     This file gives every themed page the same unique look:
+     - the custom faces Lucid Vertebra, Lucid Sinew and Lucid Sinew Mono
+       (fonts.css, drawn for this site only);
+     - a living backdrop of chrome spines in a video-feedback loop
+       (spine.js draws it on a <canvas id="lucid-spine">);
+     - pane frames with chamfered corners, rivets and a chain of vertebrae
+       on each edge;
+     - chamfered capsule buttons, a custom pointer, custom scroll bars,
+       focus rings and text selection;
+     - fluid page changes (view transitions) and panes that rise into view.
+     The palette is the Chroma Vein palette: ground #23192D, violet #8A5CF6,
+     teal #2EC4B6, magenta #E84393, focal #7EE8DD.
+
+   How it loads
+     Each themed page links this file as its LAST stylesheet, after the
+     page's own <style> block, and loads /spine.js. The rules here win
+     without !important, except where a page sets a background in an inline
+     style.
+
+   Rules for this file
+     1. Do not use a third-party host. All images are inline SVG (data: URI)
+        and all fonts are in /fonts.
+     2. Do not put a filter, mask, transform or opacity on an ancestor of the
+        Stack (#lucid-stack-*). That flattens its 3D.
+     3. Keep text contrast at 4.5:1 or more. The panes are almost opaque, and
+        spine.js keeps the middle of the window darker.
+     4. Respect "reduce motion": no view transition, no rise, still backdrop.
+     5. A page that draws its own full-screen picture sets
+        data-lucid-no-broth on <body>. That page gets no backdrop.
+
+   To change the drawings (frames, buttons, pointer, static backdrop), edit
+   tools/theme/build_chroma.py and run:
+       python3 tools/theme/build_chroma.py tools/theme/chroma.template.css chroma.css
+   =========================================================================== */
+
+:root {
+    --chroma-ground:  #23192D;
+    --chroma-deep:    #1D1526;
+    --chroma-void:    #160F1D;
+    --chroma-violet:  #8A5CF6;
+    --chroma-teal:    #2EC4B6;
+    --chroma-magenta: #E84393;
+    --chroma-focal:   #7EE8DD;
+    --chroma-ink:     #F6F1FA;
+    --chroma-grain:   .10;
+    --chroma-iris:    linear-gradient(135deg, rgba(138,92,246,.85), rgba(46,196,182,.65) 50%, rgba(232,67,147,.85));
+    --chroma-chrome:  linear-gradient(180deg, #F6F1FA 0%, #D9CCEB 38%, #3A2C48 50%, #9A72FF 56%, #7EE8DD 100%);
+    --chroma-frame:   @@FRAME@@;
+    --chroma-btn:     @@BTN@@;
+    --chroma-btn-hot: @@BTN_HOT@@;
+
+    --lucid-pane:        rgba(31, 22, 40, .90);
+    --lucid-pane-edge:   rgba(138, 92, 246, .45);
+    --lucid-pane-lit:    rgba(46, 196, 182, .6);
+    --lucid-pane-radius: 0px;
+    --lucid-pane-glow:   none;
+    color-scheme: dark;
+    scrollbar-color: #8A5CF6 #160F1D;
+    accent-color: #8A5CF6;
+    caret-color: #7EE8DD;
+}
+
+/* ===== type ===== */
+body { font-family: var(--lucid-sans); font-synthesis-weight: none; }
+h1, h2, h3, .lucid-display {
+    font-family: var(--lucid-display);
+    font-synthesis: none;
+    letter-spacing: .07em;
+    line-height: 1.12;
+}
+h4, h5, h6, th, legend, label, button, select, input, textarea { font-family: var(--lucid-sans); }
+code, kbd, samp, pre, .mono { font-family: var(--lucid-mono); }
+::selection      { background: rgba(232, 67, 147, .45); color: #fff; }
+::-moz-selection { background: rgba(232, 67, 147, .45); color: #fff; }
+
+/* ===== ground and the living backdrop ===== */
+html { background-color: var(--chroma-ground); }
+html.lucid-spine-on body { background: transparent; }
+#lucid-spine {
+    position: fixed; left: 0; top: 0;
+    width: 100vw; height: 100vh; height: 100lvh;
+    z-index: -1;
+    pointer-events: none;
+    display: block;
+    view-transition-name: lucid-spine;
+}
+/* The home page has its own audio-reactive picture. It mixes over the
+   spines in screen mode, so both show. */
+html.lucid-spine-on #visual-canvas { mix-blend-mode: screen; opacity: .5; }
+
+/* The static backdrop: only when spine.js cannot run (no WebGL, script off). */
+html:not(.lucid-spine-on)::before {
+    content: '';
+    position: fixed; inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    opacity: .30;
+    background:
+        @@SPINE@@ left -38px top 0 / 120px 66px repeat-y,
+        @@SPINE@@ right -38px top 33px / 120px 66px repeat-y,
+        @@CABLES@@ center / cover no-repeat,
+        @@VEINS@@ center / cover no-repeat;
+}
+html:has(body[data-lucid-no-broth])::before { content: none; }
+@media (max-width: 700px) {
+    html:not(.lucid-spine-on)::before {
+        opacity: .24;
+        background-position: left -62px top 0, right -62px top 33px, center, center;
+    }
+}
+
+/* ===== film grain, over everything but the Stack ===== */
+html::after {
+    content: '';
+    position: fixed; inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+    opacity: var(--chroma-grain);
+    mix-blend-mode: overlay;
+    background-image:
+        radial-gradient(rgba(255, 245, 252, .30) .65px, transparent .65px),
+        radial-gradient(rgba(46, 196, 182, .18) .55px, transparent .55px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1.5px 2px;
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    html::after { content: none; }
+    html:not(.lucid-spine-on)::before { opacity: .12; }
+    #lucid-spine { opacity: .45; }
+}
+
+/* ===== pane frames =====
+   A border-image draws the frame: chamfered corners with rivets, an
+   iridescent edge, a chrome rail and a chain of vertebrae on each edge.
+   'round' repeats the bones a whole number of times on any size of pane.
+   The frame paints the pane fill too ('fill'), so the old background goes. */
+.panel, .about, .contact, .lucid-liquid-pane, .card {
+    border: 1px solid transparent;
+    border-radius: 0;
+    border-image: var(--chroma-frame) 30 fill / 30px / 0 round;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+}
+.panel, .about, .contact, .lucid-liquid-pane { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.lucid-liquid-pane::after, .panel::after, .about::after, .contact::after { border-radius: 0; opacity: .35; }
+@media (forced-colors: active) {
+    .panel, .about, .contact, .lucid-liquid-pane, .card { border-image: none; border: 1px solid CanvasText; }
+}
+
+/* Small cards inside a section: a quieter frame with a cut corner. */
+.doing-card {
+    background: linear-gradient(135deg, rgba(42, 31, 54, .78), rgba(29, 21, 38, .78));
+    border-radius: 0;
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+    box-shadow: inset 0 0 0 1px rgba(138, 92, 246, .35);
+    transition: transform .35s cubic-bezier(.2, .8, .2, 1), background .35s ease;
+}
+.doing-card:hover, .doing-card:focus-within {
+    background: linear-gradient(135deg, rgba(64, 42, 92, .85), rgba(46, 28, 58, .85));
+    transform: translateY(-4px) rotate(-.4deg);
+}
+
+/* ===== the wordmark and page titles: chrome ===== */
+.logo-container { font-family: var(--lucid-display); }
+.logo-text {
+    background: var(--chroma-chrome);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 10px rgba(138, 92, 246, .75)) drop-shadow(0 0 26px rgba(232, 67, 147, .35));
+}
+.logo-text::before, .logo-text::after { -webkit-text-fill-color: currentColor; }
+.wrap > header > h1 {
+    background: var(--chroma-chrome);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 8px rgba(138, 92, 246, .55));
+}
+@media (forced-colors: active) {
+    .logo-text, .wrap > header > h1 { -webkit-text-fill-color: currentColor; background: none; filter: none; }
+}
+
+/* ===== buttons: chamfered capsules with grips =====
+   The look changes on hover and on press. Each press also sends a ripple
+   through the backdrop (spine.js listens for pointerdown). */
+.contact-link, .btn, button.lucid-btn, a.button {
+    border: 1px solid transparent;
+    border-radius: 0;
+    border-image: var(--chroma-btn) 12 fill / 12px / 0 stretch;
+    background: transparent;
+    box-shadow: none;
+    font-family: var(--lucid-sans);
+    font-weight: 700;
+    letter-spacing: .08em;
+    transition: transform .25s cubic-bezier(.2, .9, .2, 1.3), filter .25s ease;
+}
+.contact-link:hover, .contact-link:focus-visible,
+.btn:hover, .btn:focus-visible, a.button:hover, a.button:focus-visible {
+    border-image-source: var(--chroma-btn-hot);
+    background: transparent;
+    box-shadow: none;
+    transform: translateY(-2px) scale(1.03);
+}
+.contact-link:active, .btn:active, a.button:active { transform: scale(.95); filter: brightness(1.25) hue-rotate(25deg); }
+@media (forced-colors: active) {
+    .contact-link, .btn, a.button { border-image: none; border: 1px solid ButtonText; }
+}
+
+/* ===== home page: sections step along the page like vertebrae =====
+   On a wide window each text section sits to the left or to the right in
+   turn. The heading follows its pane. */
+@media (min-width: 1100px) {
+    #main > section:has(> .contact) { max-width: 1200px; }
+    #main > section:has(> .contact) > .contact { max-width: 860px; text-align: left; }
+    #main > section:has(> .contact) > .contact .contact-links { justify-content: flex-start; }
+    #main > section:has(> .contact):nth-of-type(odd)  > h2 { text-align: left;  padding-left: 4%; }
+    #main > section:has(> .contact):nth-of-type(odd)  > .contact { margin-left: 4%; margin-right: auto; }
+    #main > section:has(> .contact):nth-of-type(even) > h2 { text-align: right; padding-right: 4%; }
+    #main > section:has(> .contact):nth-of-type(even) > .contact { margin-left: auto; margin-right: 4%; }
+}
+
+/* ===== pointer, scroll bars, focus ===== */
+@media (hover: hover) and (pointer: fine) {
+    html { cursor: @@CURSOR@@ 2 2, auto; }
+    a[href], button, [role="button"], summary, select, label[for], input[type="checkbox"], input[type="radio"],
+    input[type="range"], input[type="submit"], input[type="button"], input[type="file"] {
+        cursor: @@CURSOR_HOT@@ 2 2, pointer;
+    }
+    input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"],
+    input[type="password"], input[type="number"], input[type="tel"], textarea, [contenteditable="true"] { cursor: text; }
+    button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+}
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: #160F1D; }
+::-webkit-scrollbar-thumb {
+    background: repeating-linear-gradient(180deg, #9A72FF 0 7px, #3A2C48 7px 9px),
+                linear-gradient(90deg, #2EC4B6, #E84393);
+    background-blend-mode: multiply;
+    border: 3px solid #160F1D;
+    border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover { background: repeating-linear-gradient(180deg, #E84393 0 7px, #3A2C48 7px 9px); }
+:focus-visible {
+    outline: 2px solid #7EE8DD;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px rgba(232, 67, 147, .35);
+}
+
+/* ===== fluid page changes =====
+   Browsers with cross-document view transitions melt one page into the
+   next. The backdrop has its own name, so it cross-fades and does not
+   jump. Other browsers change page as before. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: lucid-melt-out .42s cubic-bezier(.4, 0, .2, 1) both; }
+::view-transition-new(root) { animation: lucid-melt-in .52s cubic-bezier(.2, .8, .2, 1) both; }
+::view-transition-group(lucid-spine) { animation-duration: .5s; }
+@keyframes lucid-melt-out { to { opacity: 0; filter: blur(10px) hue-rotate(40deg); transform: scale(1.035); } }
+@keyframes lucid-melt-in  { from { opacity: 0; filter: blur(12px) hue-rotate(-40deg); transform: scale(.97); } }
+
+/* ===== panes rise into view as they scroll in ===== */
+@supports (animation-timeline: view()) {
+    .panel, .about, .contact, .card, .doing-card, #main > section > h2 {
+        animation: lucid-rise linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 35%;
+    }
+}
+@keyframes lucid-rise {
+    from { opacity: 0; translate: 0 36px; filter: blur(5px); }
+    to   { opacity: 1; translate: none; filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+    .panel, .about, .contact, .card, .doing-card, #main > section > h2 { animation: none; }
+    .contact-link, .btn, a.button, .doing-card { transition: none; }
+}

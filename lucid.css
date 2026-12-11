@@ -1,4 +1,4 @@
-@import url("/fonts.css?v=20261210a");
+@import url("/fonts.css?v=20261211a");
 @import url("/lucid-chrome.css?v=20261210a");
 /* ===========================================================================
    lucid.css — the one thing every page on this site shares.
@@ -52,12 +52,12 @@
     --lucid-green:     var(--lucid-accent-2);
 
     /* Type */
-    /* Chroma Vein theme (2026-12): retro-futuristic faces, self-hosted.
+    /* Custom faces drawn for this site (2026-12), self-hosted.
        fonts.css (imported above) declares them. The fallbacks stay, so a
        slow font file never hides the text. */
-    --lucid-display:   'Audiowide', 'Arial Black', sans-serif;
-    --lucid-mono:      'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace;
-    --lucid-sans:      'Exo 2', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --lucid-display:   'Lucid Vertebra', 'Lucid Sinew', sans-serif;
+    --lucid-mono:      'Lucid Sinew Mono', ui-monospace, monospace;
+    --lucid-sans:      'Lucid Sinew', system-ui, sans-serif;
 
     /* Rhythm */
     --lucid-radius:    3px;

@@ -13,11 +13,11 @@
 <!-- The rest of the site's chrome: the way back and the menu. Only the chrome,
      not lucid.css — this page is its own design system. -->
 <link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
-<script src="/lucid.js?v=20261210a" defer></script>
+<script src="/lucid.js?v=20261211a" defer></script>
 <!-- The simulations: the real signal path of every plugin, in Web Audio,
      in this page. Mounted on demand from the specimen sheet. -->
 <link rel="stylesheet" href="/demos.css?v=20261210a">
-<script src="/demos.js?v=20261210a" defer></script>
+<script src="/demos.js?v=20261211a" defer></script>
 <script src="config.js" defer></script>
 <script src="app.js" defer></script>
 <style>
@@ -36,8 +36,8 @@
   --danger: #ff2255;
   --text: #ebe8ff;
   --dim: #8d86b8;
-  --mono: "Share Tech Mono", "SF Mono", Menlo, Consolas, monospace;
-  --drip: "Rubik Wet Paint", "Share Tech Mono", monospace;
+  --mono: var(--lucid-mono);
+  --drip: var(--lucid-display);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -302,7 +302,8 @@ footer .copy { margin-left: auto; }
   .drips { display: none; }
 }
 </style>
-    <link rel="stylesheet" href="/chroma.css?v=20261210a">
+    <link rel="stylesheet" href="/chroma.css?v=20261211a">
+<script src="/spine.js?v=20261211a" defer></script>
 </head>
 <body>
 <header>
