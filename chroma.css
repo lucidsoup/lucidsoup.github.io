@@ -10,7 +10,8 @@
        (spine.js draws it on a <canvas id="lucid-spine">);
      - pane frames with chamfered corners, rivets and a chain of vertebrae
        on each edge;
-     - chamfered capsule buttons, a custom pointer, custom scroll bars,
+     - dark wet button bodies (splat.css adds the soup-splatter outline),
+       a custom pointer, custom scroll bars,
        focus rings and text selection;
      - fluid page changes (view transitions) and panes that rise into view.
      The palette is the Chroma Vein palette: ground #23192D, violet #8A5CF6,
@@ -33,7 +34,7 @@
      5. A page that draws its own full-screen picture sets
         data-lucid-no-broth on <body>. That page gets no backdrop.
 
-   To change the drawings (frames, buttons, pointer, static backdrop), edit
+   To change the drawings (frames, pointer, static backdrop), edit
    tools/theme/build_chroma.py and run:
        python3 tools/theme/build_chroma.py tools/theme/chroma.template.css chroma.css
    =========================================================================== */
@@ -51,8 +52,6 @@
     --chroma-iris:    linear-gradient(135deg, rgba(138,92,246,.85), rgba(46,196,182,.65) 50%, rgba(232,67,147,.85));
     --chroma-chrome:  linear-gradient(180deg, #F6F1FA 0%, #D9CCEB 38%, #3A2C48 50%, #9A72FF 56%, #7EE8DD 100%);
     --chroma-frame:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='i' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238a5cf6'/%3E%3Cstop offset='.5' stop-color='%232ec4b6'/%3E%3Cstop offset='1' stop-color='%23e84393'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f6f1fa'/%3E%3Cstop offset='.5' stop-color='%239a72ff'/%3E%3Cstop offset='1' stop-color='%233a2c48'/%3E%3C/linearGradient%3E%3ClinearGradient id='bv' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23f6f1fa'/%3E%3Cstop offset='.5' stop-color='%239a72ff'/%3E%3Cstop offset='1' stop-color='%233a2c48'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M12 0H84L96 12V84L84 96H12L0 84V12Z' fill='%231f1628' fill-opacity='.9'/%3E%3Cpath d='M12.6 .75H83.4L95.25 12.6V83.4L83.4 95.25H12.6L.75 83.4V12.6Z' fill='none' stroke='url(%23i)' stroke-width='1.5'/%3E%3Cpath d='M15 7H81L89 15V81L81 89H15L7 81V15Z' fill='none' stroke='%23c4a8ff' stroke-opacity='.28' stroke-width='.8'/%3E%3Crect x='32' y='4.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='44' y='4.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='56' y='4.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='32' y='86.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='44' y='86.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='56' y='86.5' width='8' height='5' rx='2.2' fill='url(%23b)'/%3E%3Crect x='4.5' y='32' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Crect x='4.5' y='44' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Crect x='4.5' y='56' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Crect x='86.5' y='32' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Crect x='86.5' y='44' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Crect x='86.5' y='56' width='5' height='8' rx='2.2' fill='url(%23bv)'/%3E%3Cg fill='%2323192d' stroke='%232ec4b6' stroke-width='1.2'%3E%3Ccircle cx='15' cy='15' r='3.6'/%3E%3Ccircle cx='81' cy='15' r='3.6'/%3E%3Ccircle cx='15' cy='81' r='3.6'/%3E%3Ccircle cx='81' cy='81' r='3.6'/%3E%3C/g%3E%3Cg fill='%23e84393'%3E%3Ccircle cx='15' cy='15' r='1.3'/%3E%3Ccircle cx='81' cy='15' r='1.3'/%3E%3Ccircle cx='15' cy='81' r='1.3'/%3E%3Ccircle cx='81' cy='81' r='1.3'/%3E%3C/g%3E%3C/svg%3E");
-    --chroma-btn:     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40' viewBox='0 0 60 40'%3E%3Cdefs%3E%3ClinearGradient id='f' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%232a1f36'/%3E%3Cstop offset='1' stop-color='%2323192d'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238a5cf6'/%3E%3Cstop offset='.5' stop-color='%232ec4b6'/%3E%3Cstop offset='1' stop-color='%23e84393'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 0H50L60 10V30L50 40H10L0 30V10Z' fill='url(%23f)' fill-opacity='.85'/%3E%3Cpath d='M10.4 .75H49.6L59.25 10.4V29.6L49.6 39.25H10.4L.75 29.6V10.4Z' fill='none' stroke='url(%23s)' stroke-width='1.5'/%3E%3Cpath d='M4 14V26M56 14V26' stroke='%23f6f1fa' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
-    --chroma-btn-hot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40' viewBox='0 0 60 40'%3E%3Cdefs%3E%3ClinearGradient id='f' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%238a5cf6'/%3E%3Cstop offset='1' stop-color='%23e84393'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238a5cf6'/%3E%3Cstop offset='.5' stop-color='%237ee8dd'/%3E%3Cstop offset='1' stop-color='%23e84393'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M10 0H50L60 10V30L50 40H10L0 30V10Z' fill='url(%23f)' fill-opacity='.62'/%3E%3Cpath d='M10.4 .75H49.6L59.25 10.4V29.6L49.6 39.25H10.4L.75 29.6V10.4Z' fill='none' stroke='url(%23s)' stroke-width='1.5'/%3E%3Cpath d='M4 14V26M56 14V26' stroke='%23f6f1fa' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
 
     --lucid-pane:        rgba(31, 22, 40, .90);
     --lucid-pane-edge:   rgba(138, 92, 246, .45);
@@ -186,30 +185,29 @@ html::after {
     .logo-text, .wrap > header > h1 { -webkit-text-fill-color: currentColor; background: none; filter: none; }
 }
 
-/* ===== buttons: chamfered capsules with grips =====
-   The look changes on hover and on press. Each press also sends a ripple
-   through the backdrop (spine.js listens for pointerdown). */
+/* ===== buttons: dark wet bodies =====
+   The soup-splatter outline comes from splat.css. This file only gives the
+   button body. The look changes on hover and on press. Each press also
+   sends a ripple through the backdrop (spine.js listens for pointerdown). */
 .contact-link, .btn, button.lucid-btn, a.button {
     border: 1px solid transparent;
-    border-radius: 0;
-    border-image: var(--chroma-btn) 12 fill / 12px / 0 stretch;
-    background: transparent;
-    box-shadow: none;
+    border-radius: 14px 18px 12px 16px / 16px 12px 18px 14px;
+    background: rgba(31, 22, 40, .82);
+    box-shadow: inset 0 0 18px rgba(138, 92, 246, .22);
     font-family: var(--lucid-sans);
     font-weight: 700;
     letter-spacing: .08em;
-    transition: transform .25s cubic-bezier(.2, .9, .2, 1.3), filter .25s ease;
+    transition: transform .25s cubic-bezier(.2, .9, .2, 1.3), filter .25s ease, background .25s ease;
 }
 .contact-link:hover, .contact-link:focus-visible,
 .btn:hover, .btn:focus-visible, a.button:hover, a.button:focus-visible {
-    border-image-source: var(--chroma-btn-hot);
-    background: transparent;
-    box-shadow: none;
+    background: rgba(58, 34, 72, .9);
+    box-shadow: inset 0 0 22px rgba(232, 67, 147, .35);
     transform: translateY(-2px) scale(1.03);
 }
 .contact-link:active, .btn:active, a.button:active { transform: scale(.95); filter: brightness(1.25) hue-rotate(25deg); }
 @media (forced-colors: active) {
-    .contact-link, .btn, a.button { border-image: none; border: 1px solid ButtonText; }
+    .contact-link, .btn, a.button { border: 1px solid ButtonText; }
 }
 
 /* ===== home page: sections step along the page like vertebrae =====

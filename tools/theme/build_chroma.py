@@ -72,16 +72,6 @@ FRAME = ("<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox
          "<g fill='#e84393'><circle cx='15' cy='15' r='1.3'/><circle cx='81' cy='15' r='1.3'/><circle cx='15' cy='81' r='1.3'/><circle cx='81' cy='81' r='1.3'/></g>"
          "</svg>")
 
-def button(fill_a, fill_b, fill_op, stroke):
-    return ("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='40' viewBox='0 0 60 40'>"
-            "<defs><linearGradient id='f' x1='0' x2='1'><stop offset='0' stop-color='" + fill_a + "'/><stop offset='1' stop-color='" + fill_b + "'/></linearGradient>"
-            "<linearGradient id='s' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#8a5cf6'/><stop offset='.5' stop-color='" + stroke + "'/><stop offset='1' stop-color='#e84393'/></linearGradient></defs>"
-            "<path d='M10 0H50L60 10V30L50 40H10L0 30V10Z' fill='url(#f)' fill-opacity='" + fill_op + "'/>"
-            "<path d='M10.4 .75H49.6L59.25 10.4V29.6L49.6 39.25H10.4L.75 29.6V10.4Z' fill='none' stroke='url(#s)' stroke-width='1.5'/>"
-            "<path d='M4 14V26M56 14V26' stroke='#f6f1fa' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round'/>"
-            "</svg>")
-BTN = button('#2a1f36', '#23192d', '.85', '#2ec4b6')
-BTN_HOT = button('#8a5cf6', '#e84393', '.62', '#7ee8dd')
 
 def cursor(body, edge):
     return ("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>"
@@ -94,7 +84,7 @@ CURSOR_HOT = cursor('#e84393', '#f6f1fa')
 css = open(sys.argv[1]).read()
 css = (css.replace('@@SPINE@@', uri(SPINE)).replace('@@CABLES@@', uri(CABLES))
           .replace('@@VEINS@@', uri(VEINS)).replace('@@RIBS@@', uri(RIBS))
-          .replace('@@FRAME@@', uri(FRAME)).replace('@@BTN_HOT@@', uri(BTN_HOT)).replace('@@BTN@@', uri(BTN))
+          .replace('@@FRAME@@', uri(FRAME))
           .replace('@@CURSOR_HOT@@', uri(CURSOR_HOT)).replace('@@CURSOR@@', uri(CURSOR)))
 open(sys.argv[2], 'w').write(css)
 print(len(css), 'bytes')
