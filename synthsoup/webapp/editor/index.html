@@ -30,7 +30,7 @@
          localhost. wss: is listed separately because an `https:` source does
      NOT admit a wss: socket in Chrome — DrumSeek's peer connection was
      blocked until it was added, which a page load alone never showed. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Felucca Editor</title>
 <style>
@@ -44,7 +44,7 @@
   :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; --line: #444; }
   html { color-scheme: light dark; }
   body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+         font: 13px/1.4 "Lucid Sinew", system-ui, sans-serif;
          font-variant-numeric: tabular-nums; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
@@ -177,6 +177,7 @@
   #sysinfo th { padding-right: 16px; }
   [hidden] { display: none !important; }
 </style>
+<link rel="stylesheet" href="/fonts.css?v=20261211a">
 </head>
 <body>
 <main>

@@ -1,7 +1,9 @@
-# Chroma Vein theme (biomechanical cut)
+# LucidSoup look: writhing spines, feedback and custom type
 
-This document tells you how the site theme works and how to change it.
+This document tells you how the site look works and how to change it.
 It is written in ASD-STE100 Simplified Technical English.
+
+Rule: the site does not use default layouts, default themes or default fonts. All faces, frames, buttons and backdrops are made for this site.
 
 ## Palette
 
@@ -21,45 +23,77 @@ The contrast values are against the ground colour (WCAG 2.x).
 
 ## Fonts
 
-All fonts are on this site, in `/fonts`. No page sends a request to a font service.
+The faces were drawn for this site. They are not from a font library. All font files are in `/fonts`. No page sends a request to a font service.
 
-| Token             | Face            | Use                          |
-|-------------------|-----------------|------------------------------|
-| `--lucid-display` | Audiowide       | Headings and the wordmark.   |
-| `--lucid-sans`    | Exo 2           | Body text.                   |
-| `--lucid-mono`    | Share Tech Mono | Labels, readouts and code.   |
-| (store only)      | Rubik Wet Paint | The Soup Lab drip headings.  |
+| Token             | Face             | Use                                                        |
+|-------------------|------------------|------------------------------------------------------------|
+| `--lucid-display` | Lucid Vertebra   | Headings and the wordmark. Wide capitals. Each stem is a stack of vertebrae with serrated joints. |
+| `--lucid-sans`    | Lucid Sinew      | Body text. Squared monoline. Weights 400 and 700.          |
+| `--lucid-mono`    | Lucid Sinew Mono | Labels, readouts and code. Fixed width.                    |
 
-The licence of each face is the SIL Open Font License 1.1. The licence texts are in `/fonts/OFL-*.txt`.
+To change a letter:
+
+1. Edit the stroke data in `tools/type/glyphs.py`. Each glyph is a set of centre lines. A third value on a point gives a rounded corner.
+2. Install the tools: `python3 -m pip install fonttools brotli shapely`.
+3. Run `python3 tools/type/build_fonts.py fonts`.
+4. Delete the `.ttf` files that the script also writes. The site uses the `.woff2` files only.
+5. Increase the `?v=` value in `fonts.css`.
+
+## The living backdrop (`spine.js`)
+
+`spine.js` draws chrome spines on a full-window canvas with WebGL. Each frame goes into a video-feedback loop. The last frame is zoomed, turned, warped and shifted in hue. Then the spines are drawn on top.
+
+- The pointer makes the feedback swirl.
+- A tap or a click sends a ripple.
+- The spines move with the scroll position.
+- The animation clock is kept in `sessionStorage`. The next page continues from the same moment. Thus the change between pages has no seam.
+
+The script does not run:
+
+- in a frame,
+- on a page that has `data-lucid-no-broth` on `<body>`,
+- when WebGL is not available.
+
+In these cases the static backdrop in `chroma.css` stays.
+
+With "reduce motion" on, the script draws one still frame and stops. When the tab is hidden, the script stops. When the device is slow, the script lowers its resolution.
 
 ## Files
 
 - `lucid.css` holds the palette tokens and imports `fonts.css`.
-- `fonts.css` declares the self-hosted faces.
-- `chroma.css` holds the biomechanical layer:
-  - a vertebral column on the left and right sides of the window,
-  - ribbed cables and organic veins behind the content,
-  - film grain over the content,
-  - an iridescent chrome edge and a ribbed strip on each pane,
-  - a chrome fill on the wordmark and page titles.
+- `fonts.css` declares the custom faces.
+- `spine.js` draws the living backdrop.
+- `chroma.css` holds:
+  - the pane frames: chamfered corners, rivets and a chain of vertebrae on each edge (a `border-image`),
+  - the chamfered capsule buttons,
+  - the custom pointer, scroll bars, focus rings and text selection,
+  - the fluid page changes (cross-document view transitions),
+  - the rise of each pane as it scrolls into view,
+  - the static backdrop for browsers without WebGL,
+  - the film grain.
+- `tools/theme/build_chroma.py` and `tools/theme/chroma.template.css` make `chroma.css`. The drawings are SVG in `build_chroma.py`.
 
-Each themed page links `chroma.css` as its last stylesheet. Thus its rules win over the page's own `<style>` block.
+Each themed page links `chroma.css` as its last stylesheet and loads `spine.js`. Thus the rules in `chroma.css` win over the page's own `<style>` block.
 
 ## Pages
 
-These pages use the full theme: `index.html`, `gallery.html`, `playground.html`, `plugins.html`, `sp404.html`, `watch.html`, `drumseek.html`, `admin.html`, `store/index.html` and `store/admin.html`.
+These pages use the full look: `index.html`, `gallery.html`, `playground.html`, `plugins.html`, `sp404.html`, `watch.html`, `drumseek.html`, `admin.html`, `store/index.html` and `store/admin.html`.
 
-SynthSoup, BlackboxFX and the video synth keep their own interiors. They get the new palette only in the shared chrome (menu and Stack).
+`gallery.html` and `playground.html` draw their own full-window pictures. They get the frames, buttons and fonts, but not the spine backdrop.
 
-## How to change the theme
+SynthSoup, BlackboxFX, the plugin host page and the video synth keep their own layouts. They use the custom faces.
 
-1. To change a colour, change the token in `lucid.css` and the `--chroma-*` token in `chroma.css`.
+## How to change the look
+
+1. To change a colour, change the token in `lucid.css` and the `--chroma-*` token in `tools/theme/chroma.template.css`.
 2. Do a contrast check of each text colour against `#23192D`. Keep 4.5:1 or more.
-3. To change a texture, edit the SVG in `chroma.css`. Encode `#` as `%23` in a data URI.
-4. Increase the `?v=` value on each link to a stylesheet that you change. This removes the old copy from browser caches.
+3. To change a frame, button, pointer or texture, edit the SVG in `tools/theme/build_chroma.py`.
+4. Run `python3 tools/theme/build_chroma.py tools/theme/chroma.template.css chroma.css`.
+5. Increase the `?v=` value on each link to a file that you change. This removes the old copy from browser caches.
 
 ## Security and privacy
 
 - Do not load a font, image or script from a third-party host.
-- The page CSP allows fonts from `'self'` only. Do not add a font host to it.
-- The textures are inline SVG (data URIs). The CSP allows `data:` for images.
+- The page CSP allows fonts and scripts from `'self'` only. Do not add a host to it.
+- The textures, frames and pointers are inline SVG (data URIs). The CSP allows `data:` for images.
+- `spine.js` sends no request. It keeps only its clock value, in `sessionStorage`. It reads no data about the visitor.

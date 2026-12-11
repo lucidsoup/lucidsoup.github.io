@@ -7,7 +7,7 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0a0710; font-family: -apple-system, Helvetica, Arial, sans-serif; color: #e9e2f5; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #0a0710; font-family: "Lucid Sinew", system-ui, sans-serif; color: #e9e2f5; overflow: hidden; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #panel {
     position: fixed; left: 16px; bottom: 16px; width: 320px; max-height: 90vh; overflow-y: auto;
@@ -17,7 +17,7 @@
   #panel.hidden { opacity: 0; transform: translateY(20px); pointer-events: none; }
   h1 { font-size: 15px; margin: 0 0 10px; letter-spacing: .14em; color: #d58cff; font-weight: 600; }
   .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
-  .row label { width: 92px; font-size: 11px; font-family: ui-monospace, Menlo, monospace; color: #cfc6e0; }
+  .row label { width: 92px; font-size: 11px; font-family: "Lucid Sinew Mono", ui-monospace, monospace; color: #cfc6e0; }
   .row input[type=range] { flex: 1; accent-color: #d558c8; }
   .row .val { width: 34px; text-align: right; font-size: 10px; color: #8a7fa5; font-variant-numeric: tabular-nums; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -29,6 +29,7 @@
   .hint { font-size: 10px; color: #7a7390; margin-top: 10px; line-height: 1.5; }
   select { background:#2a1540; color:#e9e2f5; border:1px solid #4a2f70; border-radius:7px; padding:4px; font-size:11px; }
 </style>
+<link rel="stylesheet" href="/fonts.css?v=20261211a">
 </head>
 <body>
 <canvas id="gl"></canvas>

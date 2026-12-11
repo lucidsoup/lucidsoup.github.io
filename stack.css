@@ -235,7 +235,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
     color: var(--lucid-dim, #A99BB8);
 }
 .ls-plate .ls-name {
-    font-family: var(--lucid-display, 'Orbitron', 'Arial Black', sans-serif);
+    font-family: var(--lucid-display);
     font-size: 14px; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2;
 }
 .ls-plate .ls-foot {
@@ -316,7 +316,7 @@ html.lucid-stack-open, body.lucid-stack-open { overflow: hidden; }
 #ls-sel { flex: 1 1 auto; min-width: 0; }
 #ls-sel .n {
     display: block;
-    font-family: var(--lucid-display, 'Orbitron', 'Arial Black', sans-serif);
+    font-family: var(--lucid-display);
     font-size: 15px; letter-spacing: .16em; color: var(--lucid-ink, #F6F1FA);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
