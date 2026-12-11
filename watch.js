@@ -4,6 +4,7 @@
     var LANES = ['craft', 'psych', 'process'];
     var KINDS = ['film', 'series', 'short', 'doc'];
     var KIND_LABEL = { film: 'Film', series: 'Series', short: 'Short', doc: 'Documentary' };
+    var LANE_LABEL = { craft: 'Visual craft', psych: 'Psychedelic lineage', process: 'Process' };
 
     var data = null, items = [];
     var state = { q: '', lanes: [], kinds: [], sort: 'year-desc' };
@@ -62,7 +63,7 @@
             '<p class="meta">' +
               '<span class="kind">' + esc(KIND_LABEL[it.kind] || it.kind) + '</span>' +
               (it.lanes || []).map(function (l) {
-                  return '<span class="lane ' + esc(l) + '">' + esc(l) + '</span>'; }).join('') +
+                  return '<span class="lane ' + esc(l) + '">' + esc(LANE_LABEL[l] || l) + '</span>'; }).join('') +
               (it.tags || []).map(function (t) {
                   return '<button type="button" class="tag btn" data-tag="' + esc(t) + '">' + hilite(t) + '</button>'; }).join('') +
             '</p></article>';
@@ -83,9 +84,9 @@
 
         elList.innerHTML = found.length
             ? found.map(card).join('')
-            : '<div class="empty"><b>Nothing matches that.</b><br>' +
-              'Try a director, a technique, or a word from a note &mdash; ' +
-              '<em>slit-scan</em>, <em>technicolor</em>, <em>stop-motion</em>.</div>';
+            : '<div class="empty"><b>No titles match this search.</b><br>' +
+              'The search reads titles, people, tags and notes, for example ' +
+              '<em>slit-scan</em>, <em>technicolor</em> or <em>stop-motion</em>.</div>';
 
         // Deep-linkable, so a search can be sent to someone.
         var p = new URLSearchParams();
@@ -114,7 +115,7 @@
     function buildChips() {
         var lanes = document.getElementById('lanes');
         LANES.forEach(function (l) {
-            lanes.appendChild(chip((data.lanes && data.lanes[l] ? l : l), 'lane-' + l,
+            lanes.appendChild(chip(LANE_LABEL[l] || l, 'lane-' + l,
                 state.lanes.indexOf(l) >= 0, function () {
                     var i = state.lanes.indexOf(l);
                     if (i >= 0) state.lanes.splice(i, 1); else state.lanes.push(l);
@@ -178,7 +179,7 @@
             render();
         })
         .catch(function (e) {
-            elList.innerHTML = '<div class="empty"><b>The list would not load.</b><br>' +
+            elList.innerHTML = '<div class="empty"><b>The list did not load.</b><br>' +
                 esc(String(e.message || e)) + '</div>';
         });
 })();
