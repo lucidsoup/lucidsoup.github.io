@@ -37,7 +37,7 @@ To change a letter:
 2. Install the tools: `python3 -m pip install fonttools brotli shapely`.
 3. Run `python3 tools/type/build_fonts.py fonts`.
 4. Delete the `.ttf` files that the script also writes. The site uses the `.woff2` files only.
-5. Increase the `?v=` value in `fonts.css`.
+6. Increase the `?v=` value in `fonts.css`.
 
 ## The living backdrop (`spine.js`)
 
@@ -65,15 +65,19 @@ With "reduce motion" on, the script draws one still frame and stops. When the ta
 - `spine.js` draws the living backdrop.
 - `chroma.css` holds:
   - the pane frames: chamfered corners, rivets and a chain of vertebrae on each edge (a `border-image`),
-  - the chamfered capsule buttons,
+  - the dark bodies of the main buttons,
   - the custom pointer, scroll bars, focus rings and text selection,
   - the fluid page changes (cross-document view transitions),
   - the rise of each pane as it scrolls into view,
   - the static backdrop for browsers without WebGL,
   - the film grain.
 - `tools/theme/build_chroma.py` and `tools/theme/chroma.template.css` make `chroma.css`. The drawings are SVG in `build_chroma.py`.
+- `splat.css` puts a soup-splatter outline on every button: a wet, wavy rim with lumps, drips and a spray of drops. The outline breathes slowly. On hover and focus it turns hot. On press it squashes. It covers `<button>`, `[role="button"]`, `a.button`, `.btn`, `.contact-link`, `.reach`, `.lucid-return`, the store tiles and `<input>` of type submit, button and reset.
+- `tools/theme/build_splat.py` and `tools/theme/splat.template.css` make `splat.css`. The drawing is a 9-slice SVG that the script makes with `shapely`.
 
-Each themed page links `chroma.css` as its last stylesheet and loads `spine.js`. Thus the rules in `chroma.css` win over the page's own `<style>` block.
+Each themed page links `chroma.css` after its own `<style>` block and loads `spine.js`. Thus the rules in `chroma.css` win over the page's own `<style>` block.
+
+Each page (themed or not) links `splat.css` as the last stylesheet in `<head>`.
 
 ## Pages
 
@@ -81,19 +85,20 @@ These pages use the full look: `index.html`, `gallery.html`, `playground.html`, 
 
 `gallery.html` and `playground.html` draw their own full-window pictures. They get the frames, buttons and fonts, but not the spine backdrop.
 
-SynthSoup, BlackboxFX, the plugin host page and the video synth keep their own layouts. They use the custom faces.
+SynthSoup, BlackboxFX, the plugin host page and the video synth keep their own layouts. They use the custom faces and the soup-splatter buttons.
 
 ## How to change the look
 
 1. To change a colour, change the token in `lucid.css` and the `--chroma-*` token in `tools/theme/chroma.template.css`.
 2. Do a contrast check of each text colour against `#23192D`. Keep 4.5:1 or more.
-3. To change a frame, button, pointer or texture, edit the SVG in `tools/theme/build_chroma.py`.
+3. To change a frame, pointer or texture, edit the SVG in `tools/theme/build_chroma.py`.
 4. Run `python3 tools/theme/build_chroma.py tools/theme/chroma.template.css chroma.css`.
-5. Increase the `?v=` value on each link to a file that you change. This removes the old copy from browser caches.
+5. To change the button outline, edit `tools/theme/build_splat.py` and run `python3 tools/theme/build_splat.py tools/theme/splat.template.css > splat.css`.
+6. Increase the `?v=` value on each link to a file that you change. This removes the old copy from browser caches.
 
 ## Security and privacy
 
 - Do not load a font, image or script from a third-party host.
 - The page CSP allows fonts and scripts from `'self'` only. Do not add a host to it.
-- The textures, frames and pointers are inline SVG (data URIs). The CSP allows `data:` for images.
+- The textures, frames, button outlines and pointers are inline SVG (data URIs). The CSP allows `data:` for images.
 - `spine.js` sends no request. It keeps only its clock value, in `sessionStorage`. It reads no data about the visitor.

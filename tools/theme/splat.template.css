@@ -1,0 +1,93 @@
+/* ===========================================================================
+   splat.css — a soup-splatter outline on every button of lucidsoup.com.
+
+   Purpose
+     Every button gets a ring of splashed soup: a wet, wavy rim with lumps,
+     drips that hang below and a spray of drops. The ring is one drawing
+     (a 9-slice SVG, inline as a data: URI), so it fits a button of any size.
+
+   What it covers
+     <button>, [role="button"], a.button, .btn, .contact-link,
+     .lucid-return, .reach, and <input> of type submit, button and reset.
+
+   How it works
+     1. The ring is on a ::before box that is 9px larger than the button on
+        each side. The box does not take clicks (pointer-events: none).
+     2. Some buttons already use ::before for a badge. Those buttons
+        (.reach, .lucid-return, gallery chips with a number) get the ring on
+        ::after. Store tiles (.el) use both, so they get the ring as their
+        border image.
+     3. An <input> cannot have ::before or ::after, so it gets the ring as
+        its border image.
+     4. The ring breathes slowly. On hover and focus it turns hot (hue and
+        brightness change) and swells. On press it squashes.
+     5. "Reduce motion" stops the breathing. Forced colours removes the ring.
+
+   How it loads
+     Each page links this file as the LAST stylesheet in <head>. The rules
+     use :where(), so a page rule that sets position on a button still wins.
+
+   To change the drawing, edit tools/theme/build_splat.py and run:
+       python3 tools/theme/build_splat.py tools/theme/splat.template.css > splat.css
+   =========================================================================== */
+
+:root { --splat: @@SPLAT@@; }
+
+:where(button, [role="button"], a.button, .btn, .contact-link) { position: relative; }
+
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return)::before,
+:where(.reach, .lucid-return, .exit-chip[data-i])::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    z-index: 0;
+    pointer-events: none;
+    border: 18px solid transparent;
+    border-image: var(--splat) 36 / 18px / 0 round;
+    transform-origin: 50% 50%;
+    animation: splat-breathe 5.4s ease-in-out infinite alternate;
+    transition: filter .3s ease, transform .35s cubic-bezier(.2, .9, .2, 1.4);
+}
+:where(button, [role="button"], a.button, .btn, .contact-link):nth-of-type(3n+1)::before { animation-delay: -1.8s; }
+:where(button, [role="button"], a.button, .btn, .contact-link):nth-of-type(3n+2)::before { animation-delay: -3.6s; animation-direction: alternate-reverse; }
+
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return):is(:hover, :focus-visible)::before,
+:where(.reach, .lucid-return, .exit-chip[data-i]):is(:hover, :focus-visible)::after {
+    filter: hue-rotate(-70deg) brightness(1.35) saturate(1.3) drop-shadow(0 0 5px rgba(232, 67, 147, .65));
+    transform: scale(1.04, 1.08);
+}
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return):active::before,
+:where(.reach, .lucid-return, .exit-chip[data-i]):active::after {
+    transform: scale(1.09, .9);
+    filter: hue-rotate(60deg) brightness(1.5);
+}
+:where(button, input):disabled::before { filter: grayscale(1) brightness(.6); animation: none; }
+
+/* Store tiles and form inputs: the ring is the border image. */
+:where(.el, input[type="submit"], input[type="button"], input[type="reset"]) {
+    border-style: solid;
+    border-image: var(--splat) 36 / 18px / 9px round;
+}
+:where(.el, input[type="submit"], input[type="button"], input[type="reset"]):is(:hover, :focus-visible) {
+    filter: hue-rotate(-70deg) brightness(1.2);
+}
+
+@keyframes splat-breathe {
+    0%   { transform: scale(1, 1) rotate(0deg); }
+    35%  { transform: scale(1.012, .985) rotate(-.4deg); }
+    70%  { transform: scale(.992, 1.02) rotate(.3deg); }
+    100% { transform: scale(1.006, 1.004) rotate(-.15deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :where(button, [role="button"], a.button, .btn, .contact-link)::before,
+    :where(.reach, .lucid-return, .exit-chip[data-i])::after { animation: none; transition: none; }
+    /* stack.css lays the Stack flat here and makes the plates static.
+       The ring needs its button to be the containing block. */
+    .lucid-stack .ls-plate { position: relative; }
+}
+@media (forced-colors: active), print {
+    :where(button, [role="button"], a.button, .btn, .contact-link)::before,
+    :where(.reach, .lucid-return, .exit-chip[data-i])::after { content: none; }
+    :where(.el, input[type="submit"], input[type="button"], input[type="reset"]) { border-image: none; }
+}
