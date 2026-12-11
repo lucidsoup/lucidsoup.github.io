@@ -10,6 +10,10 @@
      <button>, [role="button"], a.button, .btn, .contact-link,
      .lucid-return, .reach, and <input> of type submit, button and reset.
 
+   What it does not cover
+     The items that float in the soup bowl on the home page (button.bit).
+     They are soup, so they get no ring.
+
    How it works
      1. The ring is on a ::before box that is 9px larger than the button on
         each side. The box does not take clicks (pointer-events: none).
@@ -35,7 +39,7 @@
 
 :where(button, [role="button"], a.button, .btn, .contact-link) { position: relative; }
 
-:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return)::before,
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return, .bit)::before,
 :where(.reach, .lucid-return, .exit-chip[data-i])::after {
     content: "";
     position: absolute;
@@ -51,12 +55,12 @@
 :where(button, [role="button"], a.button, .btn, .contact-link):nth-of-type(3n+1)::before { animation-delay: -1.8s; }
 :where(button, [role="button"], a.button, .btn, .contact-link):nth-of-type(3n+2)::before { animation-delay: -3.6s; animation-direction: alternate-reverse; }
 
-:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return):is(:hover, :focus-visible)::before,
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return, .bit):is(:hover, :focus-visible)::before,
 :where(.reach, .lucid-return, .exit-chip[data-i]):is(:hover, :focus-visible)::after {
     filter: hue-rotate(-70deg) brightness(1.35) saturate(1.3) drop-shadow(0 0 5px rgba(232, 67, 147, .65));
     transform: scale(1.04, 1.08);
 }
-:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return):active::before,
+:where(button, [role="button"], a.button, .btn, .contact-link):not(.exit-chip[data-i], .el, .reach, .lucid-return, .bit):active::before,
 :where(.reach, .lucid-return, .exit-chip[data-i]):active::after {
     transform: scale(1.09, .9);
     filter: hue-rotate(60deg) brightness(1.5);

@@ -72,7 +72,7 @@ With "reduce motion" on, the script draws one still frame and stops. When the ta
   - the static backdrop for browsers without WebGL,
   - the film grain.
 - `tools/theme/build_chroma.py` and `tools/theme/chroma.template.css` make `chroma.css`. The drawings are SVG in `build_chroma.py`.
-- `splat.css` puts a soup-splatter outline on every button: a wet, wavy rim with lumps, drips and a spray of drops. The outline breathes slowly. On hover and focus it turns hot. On press it squashes. It covers `<button>`, `[role="button"]`, `a.button`, `.btn`, `.contact-link`, `.reach`, `.lucid-return`, the store tiles and `<input>` of type submit, button and reset.
+- `splat.css` puts a soup-splatter outline on every button: a wet, wavy rim with lumps, drips and a spray of drops. The outline breathes slowly. On hover and focus it turns hot. On press it squashes. It covers `<button>`, `[role="button"]`, `a.button`, `.btn`, `.contact-link`, `.reach`, `.lucid-return`, the store tiles and `<input>` of type submit, button and reset. The items that float in the soup bowl on the home page (`button.bit`) do not get the outline.
 - `tools/theme/build_splat.py` and `tools/theme/splat.template.css` make `splat.css`. The drawing is a 9-slice SVG that the script makes with `shapely`.
 
 Each themed page links `chroma.css` after its own `<style>` block and loads `spine.js`. Thus the rules in `chroma.css` win over the page's own `<style>` block.
