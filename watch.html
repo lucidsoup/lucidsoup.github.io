@@ -174,17 +174,17 @@
     <header>
         <h1>Watchlist</h1>
         <p class="tagline">
-            Films, series and shorts worth an artist's time &mdash; what to take from each one
-            rather than whether it is good. Three lanes: how a thing was made to look that way,
-            the psychedelic lineage this place comes out of, and people making things.
-            <strong>Search it, filter it, argue with it.</strong>
+            A reference list of films, series and shorts for visual artists. Each entry
+            names the technique, look or idea that makes it worth study, not a rating.
+            The list has three lanes: visual craft, the psychedelic lineage, and process.
+            <strong>Search by title, person, tag or note, and filter by lane and kind.</strong>
         </p>
     </header>
 
     <div class="controls">
         <div class="searchrow">
             <input id="q" type="search" autocomplete="off" spellcheck="false"
-                   placeholder="Search titles, people, tags, notes&hellip;  (press /)"
+                   placeholder="Search titles, people, tags and notes (press /)"
                    aria-label="Search the watchlist">
             <select id="sort" aria-label="Sort order">
                 <option value="year-desc">Newest first</option>
@@ -201,21 +201,20 @@
         <div class="list" id="list"></div>
     </main>
 
+    <!-- The list is watch.json, and this page reads no other file. To add,
+         cut or change an entry, edit watch.json only. -->
     <div class="panel" style="margin-top:2rem">
         <h2>About this list</h2>
         <p id="note"></p>
         <p style="margin-top:.9rem">
-            It lives in <code>watch.json</code> and the page reads nothing else, so adding to it is
-            editing one file. Every entry is a title, year and director stated with confidence;
-            where a cinematographer or a credit was uncertain the field was left out rather than
-            guessed at. There are no posters and no third-party requests &mdash; nothing here
-            phones anywhere.
+            The page shows no posters and sends no requests to other sites.
+            Searches and filters stay in the browser, and nothing is tracked.
         </p>
     </div>
 </div>
 
 <script src="/lucid.js?v=20261211a"></script>
 <script src="/stack.js?v=20261125a"></script>
-<script src="/watch.js?v=20261127a"></script>
+<script src="/watch.js?v=20261211c"></script>
 </body>
 </html>
