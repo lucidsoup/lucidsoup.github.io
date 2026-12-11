@@ -7,7 +7,7 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0a0710; font-family: "Lucid Sinew", system-ui, sans-serif; color: #e9e2f5; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #0a0710; font-family: -apple-system, Helvetica, Arial, sans-serif; color: #e9e2f5; overflow: hidden; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #panel {
     position: fixed; left: 16px; bottom: 16px; width: 320px; max-height: 90vh; overflow-y: auto;
@@ -17,7 +17,7 @@
   #panel.hidden { opacity: 0; transform: translateY(20px); pointer-events: none; }
   h1 { font-size: 15px; margin: 0 0 10px; letter-spacing: .14em; color: #d58cff; font-weight: 600; }
   .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
-  .row label { width: 92px; font-size: 11px; font-family: "Lucid Sinew Mono", ui-monospace, monospace; color: #cfc6e0; }
+  .row label { width: 92px; font-size: 11px; font-family: ui-monospace, Menlo, monospace; color: #cfc6e0; }
   .row input[type=range] { flex: 1; accent-color: #d558c8; }
   .row .val { width: 34px; text-align: right; font-size: 10px; color: #8a7fa5; font-variant-numeric: tabular-nums; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -29,8 +29,6 @@
   .hint { font-size: 10px; color: #7a7390; margin-top: 10px; line-height: 1.5; }
   select { background:#2a1540; color:#e9e2f5; border:1px solid #4a2f70; border-radius:7px; padding:4px; font-size:11px; }
 </style>
-<link rel="stylesheet" href="/fonts.css?v=20261211a">
-    <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -45,6 +43,10 @@
   <div class="row"><label>Feedback</label><input id="feedback" type="range" min="0" max="6" step="1" value="3"><span class="val"></span></div>
   <div class="row"><label>Kaleido</label><input id="kaleido" type="range" min="0" max="16" step="1" value="0"><span class="val"></span></div>
   <div class="row"><label>Hue</label><input id="hue" type="range" min="0" max="1" step="0.01" value="0"><span class="val"></span></div>
+  <div class="row"><label>Sat</label><input id="sat" type="range" min="0" max="1" step="0.01" value="0.9"><span class="val"></span></div>
+  <div class="row"><label>Glow</label><input id="glow" type="range" min="0" max="1" step="0.01" value="0.3"><span class="val"></span></div>
+  <div class="row"><label>Zoom</label><input id="zoom" type="range" min="0.25" max="4" step="0.01" value="1"><span class="val"></span></div>
+  <div class="row"><label>Drift</label><input id="drift" type="range" min="0" max="2" step="0.01" value="0"><span class="val"></span></div>
   <div class="row"><label>Scanlines</label><input id="scan" type="range" min="0" max="1" step="0.01" value="0.3"><span class="val"></span></div>
   <div class="row"><label>Speed</label><input id="speed" type="range" min="0" max="4" step="0.01" value="1"><span class="val"></span></div>
   <div class="row"><label>Mode</label><input id="mode" type="range" min="0" max="3" step="0.01" value="0"><span class="val"></span></div>
@@ -62,6 +64,7 @@
 precision highp float;
 out vec4 fragColor;
 uniform vec2 uRes; uniform float uTime, uShader, uOscA, uOscB, uWarp, uFeedback, uKaleido, uHue, uScan, uSpeed, uMode, uHasVideo;
+uniform float uSat, uGlow, uZoom, uDrift;
 uniform sampler2D uPrev, uVideo;
 
 vec3 palette(float t, float hue){ vec3 a=vec3(0.5),b=vec3(0.5),c=vec3(1.0); vec3 d=vec3(0.0,0.33,0.67)+hue; return a+b*cos(6.28318*(c*t+d)); }
@@ -95,6 +98,9 @@ void main(){
   vec2 pos=gl_FragCoord.xy; vec2 baseUV=pos/uRes;
   vec2 uv=(pos-0.5*uRes)/min(uRes.x,uRes.y);
   float time=uTime*uSpeed;
+  uv/=max(uZoom,0.01);
+  float dr=uDrift*time*0.1, cs=cos(dr), sn=sin(dr);
+  uv=vec2(uv.x*cs-uv.y*sn, uv.x*sn+uv.y*cs);
   vec2 kuv=uv;
   if(uKaleido>=2.0){ float r=length(kuv),a=atan(kuv.y,kuv.x),wedge=6.28318/uKaleido;
     a=mod(abs(a)+time*0.1,wedge); a=abs(a-wedge*0.5); kuv=r*vec2(cos(a),sin(a)); }
@@ -127,6 +133,9 @@ void main(){
   vec2 flow=0.004*vec2(sin(time+uv.y*4.0),cos(time-uv.x*4.0))*(1.0+uWarp);
   vec3 prev=texture(uPrev, clamp(baseUV+flow,0.0,1.0)).rgb*(0.80+0.03*uFeedback);
   col=max(col,prev);
+  float lum2=dot(col,vec3(0.299,0.587,0.114));
+  col=mix(vec3(lum2),col,uSat);
+  col+=uGlow*pow(max(max(col.r,col.g),col.b),3.0)*col;
   float line=0.5+0.5*sin(pos.y*3.14159); col*=1.0-uScan*(1.0-line);
   fragColor=vec4(col,1.0);
 }</script>
@@ -177,7 +186,7 @@ function uploadVideo(){ if(vid.readyState>=2){ gl.bindTexture(gl.TEXTURE_2D,vtex
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,vid); hasVideo=true; } }
 
 const el = id => document.getElementById(id);
-const ctrls = ['shader','oscA','oscB','warp','feedback','kaleido','hue','scan','speed','mode'];
+const ctrls = ['shader','oscA','oscB','warp','feedback','kaleido','hue','sat','glow','zoom','drift','scan','speed','mode'];
 function syncVals(){ document.querySelectorAll('.row').forEach(r=>{ const i=r.querySelector('input[type=range]'), v=r.querySelector('.val'); if(i&&v) v.textContent=(+i.value).toFixed(2); }); }
 ctrls.forEach(c=>{ const e=el(c); if(e) e.addEventListener('input',syncVals); }); syncVals();
 
@@ -204,6 +213,8 @@ function frame(){
   gl.uniform1f(U('uKaleido'),+el('kaleido').value); gl.uniform1f(U('uHue'),+el('hue').value);
   gl.uniform1f(U('uScan'),+el('scan').value); gl.uniform1f(U('uSpeed'),+el('speed').value);
   gl.uniform1f(U('uMode'),+el('mode').value); gl.uniform1f(U('uHasVideo'),hasVideo?1:0);
+  gl.uniform1f(U('uSat'),+el('sat').value); gl.uniform1f(U('uGlow'),+el('glow').value);
+  gl.uniform1f(U('uZoom'),+el('zoom').value); gl.uniform1f(U('uDrift'),+el('drift').value);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texA); gl.uniform1i(U('uPrev'),0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,vtex); gl.uniform1i(U('uVideo'),1);
   gl.drawArrays(gl.TRIANGLES,0,3);
