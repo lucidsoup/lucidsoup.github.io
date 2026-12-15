@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ShermBabyShuffle — Galaxy Tab Update</title>
+<meta name="description" content="Download and update ShermBabyShuffle (808, 303, TR-8S Mixer, Effects Rack & Sample Sequencer) for Samsung Galaxy Tab.">
+<style>
+  :root {
+    --bg: #121214;
+    --panel: #1a1a1f;
+    --cell: #25252d;
+    --line: #32323c;
+    --txt: #ece8df;
+    --dim: #9494a0;
+    --red: #e8542f;
+    --orange: #f28c28;
+    --yellow: #f2c230;
+    --cream: #efe9d8;
+    --cyan: #45d0c4;
+    --magenta: #d65be6;
+    --green: #86db5a;
+    --blue: #5c8dff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .stripe {
+    height: 6px;
+    background: linear-gradient(90deg,
+      var(--red) 0 25%,
+      var(--orange) 25% 50%,
+      var(--yellow) 50% 75%,
+      var(--cream) 75% 100%);
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 28px 18px 56px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 22px;
+    font-size: 14px;
+  }
+  .topbar a {
+    color: var(--dim);
+    text-decoration: none;
+  }
+  .topbar a:hover { color: var(--txt); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(134, 219, 90, 0.14);
+    border: 1px solid rgba(134, 219, 90, 0.45);
+    color: var(--green);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.03em;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 26px 24px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font-size: clamp(28px, 6vw, 40px);
+    letter-spacing: -0.02em;
+    color: var(--cream);
+  }
+  .subtitle {
+    margin: 0 0 20px;
+    color: var(--dim);
+    font-size: 16px;
+  }
+  .meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 18px 0 22px;
+  }
+  .stat {
+    background: var(--cell);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat .k {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+  }
+  .stat .v {
+    margin-top: 2px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--txt);
+  }
+  .cta-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px 26px;
+    border-radius: 14px;
+    font-size: 18px;
+    font-weight: 800;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.08s ease, filter 0.12s ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--red);
+    color: #111;
+    flex: 1 1 260px;
+    box-shadow: 0 8px 28px rgba(232, 84, 47, 0.35);
+  }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.secondary {
+    background: var(--cell);
+    color: var(--txt);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    padding: 12px 16px;
+  }
+  .notes {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(69, 208, 196, 0.08);
+    border: 1px solid rgba(69, 208, 196, 0.25);
+    color: var(--cyan);
+    font-size: 14px;
+    white-space: pre-wrap;
+    display: none;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--orange);
+  }
+  .features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .features li {
+    background: var(--cell);
+    border-radius: 12px;
+    padding: 12px 14px;
+    border-left: 3px solid var(--red);
+  }
+  .features li:nth-child(2) { border-left-color: var(--orange); }
+  .features li:nth-child(3) { border-left-color: var(--blue); }
+  .features li:nth-child(4) { border-left-color: var(--magenta); }
+  .features strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+  .features span {
+    font-size: 13px;
+    color: var(--dim);
+  }
+  ol {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--dim);
+    display: grid;
+    gap: 8px;
+    font-size: 15px;
+  }
+  ol strong { color: var(--txt); }
+  .url-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  code {
+    display: block;
+    flex: 1;
+    padding: 10px 12px;
+    background: #0d0d10;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--cyan);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    word-break: break-all;
+  }
+  .sha {
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--dim);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+<div class="stripe"></div>
+<main>
+  <div class="topbar">
+    <a href="/">← LucidSoup</a>
+    <span class="pill" id="badge">Checking latest build…</span>
+  </div>
+
+  <section class="card">
+    <h1>ShermBabyShuffle</h1>
+    <p class="subtitle">Galaxy Tab 808 + 303 + Sample Sequencer + TR-8S Mixer + Effects Rack</p>
+
+    <div class="meta">
+      <div class="stat"><div class="k">Version</div><div class="v" id="ver">—</div></div>
+      <div class="stat"><div class="k">Build</div><div class="v" id="build">—</div></div>
+      <div class="stat"><div class="k">APK Size</div><div class="v" id="size">—</div></div>
+      <div class="stat"><div class="k">Updated</div><div class="v" id="date">—</div></div>
+    </div>
+
+    <div class="cta-wrap">
+      <a class="btn primary" id="dlBtn" href="ShermBabyShuffle.apk" download="ShermBabyShuffle.apk">
+        ⬇ Download &amp; Install APK
+      </a>
+      <button class="btn secondary" id="refreshBtn" type="button">↻ Refresh</button>
+    </div>
+
+    <div class="notes" id="notes"></div>
+    <div class="sha" id="sha"></div>
+  </section>
+
+  <section class="card">
+    <h2>What's Inside</h2>
+    <ul class="features">
+      <li>
+        <strong>808 &amp; 303 Engines</strong>
+        <span>11 analog-modeled 808 drum voices (with per-voice sample swap) plus a squelchy acid 303 synth &amp; 3 LFOs.</span>
+      </li>
+      <li>
+        <strong>TR-8S Performance Mixer</strong>
+        <span>Vertical faders with live LED meters, Pan / Delay / Reverb sends, tap-to-audition headers, Mute &amp; Solo.</span>
+      </li>
+      <li>
+        <strong>Modular Effects Rack</strong>
+        <span>Ping-Pong Delay, Hall Reverb, Stereo Chorus, DJ Filter, Drive/Tape, Bitcrush &amp; Glue Comp / Kick Pump with bypasses.</span>
+      </li>
+      <li>
+        <strong>Sample Sequencer</strong>
+        <span>8 pads with waveform trim, Reverse, Loop, Choke, Slice→8, Live quantized REC SEQ, plus Step Pitch &amp; Accent locks.</span>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Update on Galaxy Tab</h2>
+    <ol>
+      <li>Tap <strong>Download &amp; Install APK</strong> above right in Chrome on the Galaxy Tab.</li>
+      <li>Tap <strong>Open</strong> on the download bar (or open <em>My Files → Downloads → ShermBabyShuffle.apk</em>) and tap <strong>Update</strong>.</li>
+      <li>Once v1.2+ is installed, you can also tap the <strong>UPDATE</strong> button inside the app — it checks this page automatically over the internet.</li>
+    </ol>
+    <div class="url-box">
+      <code id="manifestUrl">https://lucidsoup.github.io/shermbaby/update.json</code>
+      <button class="btn secondary" id="copyBtn" type="button">Copy URL</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const manifestLink = new URL("update.json", window.location.href).href;
+  $("manifestUrl").textContent = manifestLink;
+
+  async function load() {
+    $("badge").textContent = "Checking latest build…";
+    try {
+      const res = await fetch("update.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const m = await res.json();
+      const ver = "v" + (m.versionName || "?");
+      const code = "#" + (m.versionCode || "?");
+      $("ver").textContent = ver;
+      $("build").textContent = code;
+      $("size").textContent = m.size ? Math.round(m.size / 1024) + " KB" : "—";
+      $("date").textContent = m.builtAt ? new Date(m.builtAt).toLocaleDateString() : "—";
+      $("badge").textContent = "Latest: " + ver + " (" + code + ")";
+      const apkFile = m.apk || "ShermBabyShuffle.apk";
+      $("dlBtn").href = apkFile + "?v=" + encodeURIComponent(m.versionCode || Date.now());
+      $("dlBtn").textContent = "⬇ Download & Install " + ver;
+      if (m.notes && m.notes.trim()) {
+        $("notes").style.display = "block";
+        $("notes").textContent = "Release notes: " + m.notes.trim();
+      } else {
+        $("notes").style.display = "none";
+      }
+      if (m.sha256) {
+        $("sha").textContent = "SHA-256: " + m.sha256;
+      }
+    } catch (err) {
+      $("badge").textContent = "APK Ready (offline metadata)";
+      $("ver").textContent = "Latest";
+      $("build").textContent = "APK";
+    }
+  }
+
+  $("refreshBtn").addEventListener("click", load);
+  $("copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(manifestLink);
+      $("copyBtn").textContent = "Copied!";
+      setTimeout(() => { $("copyBtn").textContent = "Copy URL"; }, 1800);
+    } catch (_) {
+      $("copyBtn").textContent = "Select & Copy";
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>
