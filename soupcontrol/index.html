@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/svg+xml" href="/icons/soup.svg">
+    <link rel="apple-touch-icon" href="/icons/soup-180.png">
+    <link rel="stylesheet" href="/lucid.css?v=20261211a">
+    <link rel="stylesheet" href="/stack.css?v=20261211a">
+    <meta charset="UTF-8">
+    <script src="/secure.js?v=20261127a"></script>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SoupControl — LucidSoup</title>
+    <meta name="description" content="SoupControl for Windows: read-aloud toolbar, dwell clicking, OCR, PDF reader, and game mode. Download or update directly from lucidsoup.github.io.">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: var(--lucid-sans); line-height: 1.6; color: #fff;
+            background: #23192D; min-height: 100vh; overflow-x: hidden;
+        }
+        a { color: var(--lucid-accent-2, #2EC4B6); }
+
+        .wrap { max-width: 960px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
+
+        header { text-align: center; margin-bottom: 2.5rem; }
+        @media (max-width: 640px) { header { padding-top: var(--lucid-chrome-clear, 41px); } }
+        h1 {
+            font-family: var(--lucid-display); font-weight: 900;
+            font-size: clamp(1.6rem, 5vw, 2.6rem); letter-spacing: .06em;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--lucid-accent-3, #E84393), var(--lucid-accent, #8A5CF6), var(--lucid-accent-2, #2EC4B6));
+            -webkit-background-clip: text; background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .tagline { color: rgba(255,255,255,.68); font-size: .95rem; margin-top: .75rem; max-width: 640px; margin-left: auto; margin-right: auto; }
+
+        .panel {
+            background: rgba(29,21,38,.78);
+            border: 1px solid rgba(138,92,246,.32);
+            border-radius: 6px;
+            padding: 1.5rem 1.6rem;
+            margin-bottom: 1.4rem;
+            backdrop-filter: blur(8px);
+        }
+        .panel h2 {
+            font-family: var(--lucid-display); font-size: 1.05rem; letter-spacing: .08em;
+            text-transform: uppercase; color: var(--lucid-accent-2, #2EC4B6);
+            margin-bottom: .9rem;
+        }
+        .panel p { color: rgba(246,241,250,.88); margin-bottom: .85rem; }
+        .panel p:last-child { margin-bottom: 0; }
+        .panel ul, .panel ol { margin: .4rem 0 .9rem 1.35rem; color: rgba(246,241,250,.88); }
+        .panel li { margin-bottom: .45rem; }
+
+        .meta-row {
+            display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.1rem;
+        }
+        .pill {
+            font-family: var(--lucid-mono); font-size: .78rem; letter-spacing: .05em;
+            padding: .3rem .65rem; border-radius: 4px;
+            background: rgba(138,92,246,.16); border: 1px solid rgba(138,92,246,.38);
+            color: #F6F1FA;
+        }
+        .pill strong { color: var(--lucid-accent-2, #2EC4B6); font-weight: 700; }
+
+        .actions {
+            display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: 1.1rem 0;
+        }
+        .btn-primary {
+            display: inline-block; text-decoration: none;
+            font-family: var(--lucid-mono); font-size: .88rem; letter-spacing: .08em;
+            text-transform: uppercase; font-weight: 700;
+            padding: .8rem 1.35rem; border-radius: 4px;
+            background: linear-gradient(135deg, #8A5CF6, #E84393);
+            color: #fff; border: 1px solid rgba(255,255,255,.22);
+            transition: transform .12s ease, opacity .12s ease;
+        }
+        .btn-primary:hover { transform: translateY(-1px); opacity: .94; }
+        .btn-primary[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+
+        .btn-secondary, .copy {
+            font-family: var(--lucid-mono); font-size: .78rem; letter-spacing: .06em;
+            text-transform: uppercase; cursor: pointer;
+            padding: .55rem .9rem; border-radius: 4px;
+            background: rgba(22,15,29,.85); color: #7EE8DD;
+            border: 1px solid rgba(46,196,182,.42);
+            text-decoration: none;
+        }
+        .btn-secondary:hover, .copy:hover { border-color: #7EE8DD; background: rgba(46,196,182,.14); }
+
+        .notes-box {
+            font-family: var(--lucid-sans); font-size: .92rem;
+            white-space: pre-wrap;
+            background: rgba(22,15,29,.75);
+            border: 1px solid rgba(138,92,246,.24);
+            border-radius: 4px; padding: .9rem 1rem;
+            color: rgba(246,241,250,.9); margin: .8rem 0 1rem;
+        }
+
+        .cmd-row {
+            display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+            background: rgba(22,15,29,.88);
+            border: 1px solid rgba(138,92,246,.3);
+            border-radius: 4px; padding: .75rem .9rem; margin: .7rem 0;
+        }
+        .cmd-row code {
+            font-family: var(--lucid-mono); font-size: .82rem; color: #7EE8DD;
+            word-break: break-all; flex: 1 1 280px;
+        }
+        code {
+            font-family: var(--lucid-mono); font-size: .86em; color: #7EE8DD;
+        }
+        .sha-line {
+            font-family: var(--lucid-mono); font-size: .75rem; color: rgba(246,241,250,.68);
+            word-break: break-all; margin-top: .5rem;
+        }
+        .status-msg {
+            font-family: var(--lucid-mono); font-size: .8rem; color: #E84393; margin-top: .5rem;
+        }
+    </style>
+</head>
+<body>
+<div class="wrap" id="lucid-main">
+    <header>
+        <h1>SoupControl</h1>
+        <p class="tagline">
+            Windows read-aloud toolbar, dwell clicking, OCR, PDF reader, and game mode &mdash;
+            download or update directly from <code>lucidsoup.github.io</code>.
+        </p>
+    </header>
+
+    <div class="panel">
+        <h2>Latest Windows Release</h2>
+        <div class="meta-row">
+            <span class="pill">Version <strong id="sc-version">loading&hellip;</strong></span>
+            <span class="pill">Published <strong id="sc-date">&mdash;</strong></span>
+            <span class="pill">Size <strong id="sc-size">&mdash;</strong></span>
+            <span class="pill">Platform <strong>Windows 10 / 11 (x64)</strong></span>
+        </div>
+
+        <div class="actions">
+            <a id="sc-download" class="btn-primary" href="#" aria-disabled="true">Download SoupControl.exe</a>
+            <a class="btn-secondary" href="./latest.json">latest.json</a>
+            <a class="btn-secondary" href="./update.ps1">update.ps1</a>
+        </div>
+
+        <div id="sc-notes" class="notes-box" hidden></div>
+
+        <div class="cmd-row" id="sc-sha-row" hidden>
+            <code id="sc-sha"></code>
+            <button type="button" class="copy" id="sc-copy-sha" data-copy="">Copy SHA-256</button>
+        </div>
+        <p id="sc-status" class="status-msg" hidden></p>
+    </div>
+
+    <div class="panel">
+        <h2>Update on a Windows Computer</h2>
+        <p><strong>Option 1 &mdash; Inside SoupControl (v1.0.1 and later)</strong></p>
+        <p>
+            SoupControl checks <code>https://lucidsoup.github.io/soupcontrol/latest.json</code> automatically
+            when it opens (you can turn this on or off in <strong>Settings &rarr; Updates</strong>). When a newer
+            build is published, an <strong>Update</strong> button appears on the toolbar &mdash; or open
+            <strong>Settings &rarr; Check for updates&hellip;</strong> anytime. It downloads the new
+            <code>SoupControl.exe</code>, verifies the SHA-256 checksum, replaces the running file
+            (including the sign-in screen copy in <code>Program Files</code> if enabled), and restarts SoupControl.
+        </p>
+
+        <p><strong>Option 2 &mdash; One-line PowerShell updater (works on any Windows PC, including older v1.0.0 copies)</strong></p>
+        <p>Open PowerShell on Windows and run:</p>
+        <div class="cmd-row">
+            <code>irm https://lucidsoup.github.io/soupcontrol/update.ps1 | iex</code>
+            <button type="button" class="copy" data-copy="irm https://lucidsoup.github.io/soupcontrol/update.ps1 | iex">Copy</button>
+        </div>
+        <p>
+            The script reads <code>latest.json</code>, locates your existing <code>SoupControl.exe</code>
+            (or installs to <code>%LocalAppData%\SoupControl\SoupControl.exe</code>), checks the SHA-256 hash,
+            updates it cleanly, and relaunches SoupControl.
+        </p>
+    </div>
+
+    <div class="panel">
+        <h2>Portable Mode &amp; Privacy</h2>
+        <ul>
+            <li>Single self-contained <code>SoupControl.exe</code> &mdash; no .NET runtime install required.</li>
+            <li>Copy <code>SoupControl.exe</code> onto a USB stick for portable mode; settings stay on the stick and updates replace the copy on the stick in place.</li>
+            <li>Update checks fetch only <code>latest.json</code> (no account, telemetry, or personal data sent).</li>
+        </ul>
+    </div>
+</div>
+
+<script src="./soupcontrol.js?v=20261215a"></script>
+<script src="/lucid.js?v=20261211a" defer></script>
+<script src="/stack.js?v=20261125a" defer></script>
+</body>
+</html>
