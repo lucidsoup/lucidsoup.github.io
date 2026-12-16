@@ -1658,20 +1658,52 @@
      */
     var SERVICE_BUILT_IN = 'https://vst-library.fly.dev';
 
-    function svcCfg() {
-        var own = { url: '', key: '' };
+    /*
+     * A saved address is used only when it is a whole address: https:// and a
+     * host, or http:// on this computer. Before, a saved address with no
+     * https:// (or with a typo) was fetched as a page of this site, GitHub
+     * answered 404, and every link failed with "HTTP 404". Now such an address
+     * is set aside, the summary line says so, and the built-in service is used.
+     * Returns the clean address, '' when nothing is saved, or null when what is
+     * saved is not an address.
+     */
+    function svcAddr(raw) {
+        var str = String(raw || '').trim().replace(/\/+$/, '');
+        if (!str) return '';
         try {
-            own.url = (localStorage.getItem('lucid.svc.url') || '').trim().replace(/\/+$/, '');
-            own.key = localStorage.getItem('lucid.svc.key') || '';
+            var u = new URL(str);
+            var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+            if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) {
+                return (u.origin + u.pathname).replace(/\/+$/, '');
+            }
         } catch (e) {}
-        if (own.url) return { url: own.url, key: own.key, mine: true };
+        return null;
+    }
+    function svcCfg() {
+        var raw = '', key = '';
+        try {
+            raw = localStorage.getItem('lucid.svc.url') || '';
+            key = localStorage.getItem('lucid.svc.key') || '';
+        } catch (e) {}
+        var addr = svcAddr(raw);
+        if (addr) return { url: addr, key: key, mine: true };
+        var ignored = addr === null ? raw.trim() : '';
         // Opting out of the built-in one sends nothing anywhere, and puts the
         // older ways back: links the browser can read still work, and a tab
         // can still be recorded where the browser allows it.
         var off = false;
         try { off = localStorage.getItem('lucid.svc.off') === '1'; } catch (e) {}
-        if (off) return { url: '', key: '', mine: false, off: true };
-        return { url: SERVICE_BUILT_IN, key: '', mine: false };
+        if (off) return { url: '', key: '', mine: false, off: true, ignored: ignored };
+        // The key belongs to the address that was set aside, so it is not sent.
+        return { url: SERVICE_BUILT_IN, key: '', mine: false, ignored: ignored };
+    }
+    /** Says which address gave a bad answer, and what a 404 from it means. */
+    function svcFail(cfg, status, said) {
+        if (said) return said;
+        var who = (cfg.mine ? 'Your service at ' : 'The audio service at ') + cfg.url.replace(/^https?:\/\//, '');
+        return who + ' answered HTTP ' + status + (status === 404
+            ? ', so that address is not an audio service. Open Audio service below and clear the address.'
+            : '.');
     }
     function haveService() { return !!svcCfg().url; }
 
@@ -1723,7 +1755,7 @@
         return ask().then(function (r) {
             if (!r.ok) {
                 return r.json().catch(function () { return {}; }).then(function (j) {
-                    throw new Error(j.error || 'Your service answered HTTP ' + r.status + '.');
+                    throw new Error(svcFail(cfg, r.status, j && j.error));
                 });
             }
             var title = '';
@@ -1781,6 +1813,7 @@
         // as a setting someone has to approve.
         urlIn.placeholder = SERVICE_BUILT_IN + '  (built in — leave empty to use it)';
         if (cfg.mine) { urlIn.value = cfg.url; keyIn.value = cfg.key; }
+        else if (cfg.ignored) urlIn.value = cfg.ignored;   // shown, so it can be cleared
         svcSummary();
         function save() {
             try {
@@ -1811,22 +1844,37 @@
         stShowRecordRow();
     }
     function svcSummary() {
+        // Built from text nodes: the saved address is shown as typed, so it
+        // must never be read as markup.
         var cfg = svcCfg(), el = $('stSvcSummary');
-        el.innerHTML = cfg.mine
-            ? 'Audio service \u2014 <span class="svc-on">yours</span>, at ' +
-              cfg.url.replace(/^https?:\/\//, '')
-            : cfg.off
-                ? 'Audio service \u2014 off'
-                : 'Audio service \u2014 <span class="svc-on">built in</span>, nothing to set up';
+        var on = document.createElement('span');
+        on.className = 'svc-on';
+        el.textContent = 'Audio service \u2014 ';
+        if (cfg.mine) {
+            on.textContent = 'yours';
+            el.append(on, ', at ' + cfg.url.replace(/^https?:\/\//, ''));
+        } else if (cfg.off) {
+            el.append('off');
+        } else {
+            on.textContent = 'built in';
+            el.append(on, cfg.ignored
+                ? ' (the saved address \u201c' + cfg.ignored + '\u201d is not a full https:// address, so it is not used)'
+                : ', nothing to set up');
+        }
     }
     function svcCheck() {
         var cfg = svcCfg();
-        if (!cfg.url) { stSay('Put your service\u2019s address in first.', true); return; }
+        if (cfg.ignored) {
+            stSay('\u201c' + cfg.ignored + '\u201d is not a full address. It must start with https://. ' +
+                'Leave the box empty to use the built-in service.', true);
+            return;
+        }
+        if (!cfg.url) { stSay('The audio service is switched off. Untick the box to use it again.', true); return; }
         stSay('Checking ' + cfg.url + '\u2026');
         var opts = { headers: {} };
         if (cfg.key) opts.headers.authorization = 'Bearer ' + cfg.key;
         fetch(cfg.url + '/health', opts).then(function (r) {
-            if (!r.ok) throw new Error('It answered HTTP ' + r.status + '.');
+            if (!r.ok) throw new Error(svcFail(cfg, r.status, ''));
             return r.json();
         }).then(function (h) {
             if (!h || !h.ok) throw new Error('It answered, but yt-dlp or ffmpeg is missing there.');
@@ -1834,12 +1882,15 @@
                 stSay('Your service is running, but that key is not the one it wants.', true);
                 return;
             }
-            stSay('Your service is up \u2014 yt-dlp ' + (h.ytdlp || '?') + ', up to ' +
+            stSay((cfg.mine ? 'Your service is up' : 'The built-in audio service is up') + ' \u2014 yt-dlp ' + (h.ytdlp || '?') + ', up to ' +
                 Math.round((h.maxSeconds || 0) / 60) + ' minutes a clip. Links this browser cannot ' +
                 'read will go to it from now on.');
         }).catch(function (err) {
-            stSay('Could not reach your service. ' + ((err && err.message) || '') +
-                ' Check the address, that it is running, and that it allows this site as an origin.', true);
+            stSay(cfg.mine
+                ? 'Could not reach your service. ' + ((err && err.message) || '') +
+                  ' Check the address, that it is running, and that it allows this site as an origin.'
+                : 'Could not reach the built-in audio service. ' + ((err && err.message) || '') +
+                  ' It may be asleep: press Check again in a minute.', true);
         });
     }
 
