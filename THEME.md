@@ -72,7 +72,7 @@ With "reduce motion" on, the script draws one still frame and stops. When the ta
   - the static backdrop for browsers without WebGL,
   - the film grain.
 - `tools/theme/build_chroma.py` and `tools/theme/chroma.template.css` make `chroma.css`. The drawings are SVG in `build_chroma.py`.
-- `splat.css` puts a soup-splatter outline on every button: a wet, wavy rim with lumps, drips and a spray of drops. The outline breathes slowly. On hover and focus it turns hot. On press it squashes. It covers `<button>`, `[role="button"]`, `a.button`, `.btn`, `.contact-link`, `.reach`, `.lucid-return`, the store tiles and `<input>` of type submit, button and reset. The items that float in the soup bowl on the home page (`button.bit`) do not get the outline.
+- `splat.css` puts a soup-splatter outline on every button: a wet, wavy rim with lumps, drips and a spray of drops. The outline breathes slowly. On hover and focus it turns hot. On press it squashes. It covers `<button>`, `[role="button"]`, `a.button`, `.btn`, `.contact-link`, `.reach`, `.lucid-return` and `<input>` of type submit, button and reset. The items that float in the soup bowl on the home page (`button.bit`) do not get the outline. The spice jars in the store (`.el`) do not get the outline. The store sets `border-image: none` on them, because each jar stands on a shelf and has no box.
 - `tools/theme/build_splat.py` and `tools/theme/splat.template.css` make `splat.css`. The drawing is a 9-slice SVG that the script makes with `shapely`.
 
 Each themed page links `chroma.css` after its own `<style>` block and loads `spine.js`. Thus the rules in `chroma.css` win over the page's own `<style>` block.
@@ -102,3 +102,14 @@ SynthSoup, BlackboxFX, the plugin host page and the video synth keep their own l
 - The page CSP allows fonts and scripts from `'self'` only. Do not add a host to it.
 - The textures, frames, button outlines and pointers are inline SVG (data URIs). The CSP allows `data:` for images.
 - `spine.js` sends no request. It keeps only its clock value, in `sessionStorage`. It reads no data about the visitor.
+
+## The store: Soup Pantry
+
+The store (`store/`) is the Soup Pantry. It shows each product as a spice jar on a spice rack.
+
+- Each shelf is one category. The shelf has the color of its category.
+- Each jar holds one soup ingredient (for example Saffron, Star Anise or Black Pepper). The jar gets its ingredient from the position of the product in the catalog. The list of ingredients is `PANTRY` in `store/app.js`.
+- The label on the jar shows the symbol of the product and the name of the ingredient.
+- The lid of the jar has the color of the category.
+- The top of the page shows a spice rack over a pot of soup. A ladle drips into the pot. A dial shows the heat.
+- Do not change the category names in the database. The page shows "Pantry" where a category name has the word "Lab" (for example "Hardware Lab" shows as "Hardware Pantry").

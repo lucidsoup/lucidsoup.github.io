@@ -4,7 +4,7 @@
    belong to one simulation each (the OSC log, the file lab).
 
    These rules were inline in a page that no longer exists. They are a file
-   now because two different pages mount the simulations — the Soup Lab store
+   now because two different pages mount the simulations — the Soup Pantry store
    and the plugin pages — and the styling has to be the same in both.
 
    Every colour is a var(--lucid-*) with a literal fallback, so this works on

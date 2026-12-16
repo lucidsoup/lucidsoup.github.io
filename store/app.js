@@ -1,5 +1,5 @@
 "use strict";
-// Soup Lab storefront. Plain DOM, no framework. Every piece of data is put on
+// Soup Pantry storefront. Plain DOM, no framework. Every piece of data is put on
 // the page as text (never innerHTML), so catalog content can't inject markup.
 
 const CFG = Object.assign({
@@ -123,128 +123,177 @@ async function loadCatalog() {
   })).sort((a, b) => classOrder(a.category) - classOrder(b.category) || a.sort - b.sort);
 }
 
-// ---------------------------------------------------------------- the apparatus: flask, drips, gears that really mesh
-// Gears share one tooth size (pitch radius = 2 × teeth), so any pair meshes. A
-// driven gear turns at -N1/N2 the speed of its driver, phased so a tooth of one
-// sits in a gap of the other along the line between their centres.
-function gearPath(teeth) {
-  const r = teeth * 2, ra = r + 4, rd = r - 5, step = (Math.PI * 2) / teeth, pts = [];
-  for (let i = 0; i < teeth; i++) {
-    const a = i * step;
-    for (const [ang, rad] of [[a - step * 0.5, rd], [a - step * 0.28, rd], [a - step * 0.16, ra], [a + step * 0.16, ra], [a + step * 0.28, rd]]) {
-      pts.push(`${(Math.cos(ang) * rad).toFixed(2)},${(Math.sin(ang) * rad).toFixed(2)}`);
+// ---------------------------------------------------------------- the pantry: spice jars and soup ingredients
+// Every product sits in a spice jar on the rack. Each jar holds one soup
+// ingredient, picked by the product's place in the catalogue, so a jar keeps
+// its ingredient between visits and no two jars on a short rack hold the same.
+const PANTRY = [
+  ["Saffron", "threads", "#ff9a1f"], ["Star Anise", "star", "#d0693c"], ["Black Pepper", "corns", "#7a6a8c"],
+  ["Bay Leaf", "leaf", "#7fcf52"], ["Garlic", "clove", "#f3e6c8"], ["Chili Flakes", "chili", "#ff2d55"],
+  ["Cumin", "seed", "#d0913f"], ["Turmeric", "powder", "#ffc21a"], ["Smoked Paprika", "powder", "#ec4a32"],
+  ["Thyme", "leaf", "#8fe09a"], ["Rosemary", "needle", "#6fc28c"], ["Ginger", "chunk", "#f0c070"],
+  ["Cardamom", "pod", "#a6dd70"], ["Fennel Seed", "seed", "#c2dc70"], ["Coriander", "corns", "#e0bb80"],
+  ["Sea Salt", "crystal", "#e8f4ff"], ["Lemongrass", "needle", "#dcf57e"], ["Dried Mushroom", "chunk", "#b08868"],
+  ["Kombu", "leaf", "#38b089"], ["Clove", "pod", "#a0553a"], ["Nutmeg", "corns", "#b8703f"],
+  ["Sumac", "powder", "#c8304a"], ["Dill", "needle", "#9ef08a"], ["Miso", "powder", "#e0a452"],
+];
+const ingredientAt = (i) => PANTRY[((i % PANTRY.length) + PANTRY.length) % PANTRY.length];
+const ingredientOf = (p) => ingredientAt(Math.max(0, PRODUCTS.indexOf(p)));
+// Category names are catalogue data and stay as they are; only the shelf
+// sign changes where a name still says "lab".
+const shelfName = (c) => String(c || "").replace(/\bLab\b/g, "Pantry");
+
+// A small seeded random, so the bits in a jar sit in the same place each visit.
+function seeded(seed) {
+  let x = (seed * 2654435761) >>> 0 || 1;
+  return () => ((x = (x ^ (x << 13)) >>> 0, x = (x ^ (x >>> 17)) >>> 0, x = (x ^ (x << 5)) >>> 0) % 10000) / 10000;
+}
+// The bits of one ingredient, drawn into the jar's contents (jar units: 100 x 130).
+function ingredientBits(kind, col, seed, n = 14) {
+  const r = seeded(seed + 7), g = s("g", {});
+  const dark = "rgba(10,4,18,.45)", lite = "rgba(255,255,255,.55)";
+  for (let i = 0; i < n; i++) {
+    const x = 20 + r() * 60, y = 64 + r() * 54, a = Math.round(r() * 360);
+    const t = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a})`;
+    switch (kind) {
+      case "corns": g.append(s("g", { transform: t }, s("circle", { r: 2.6 + r() * 1.2, fill: col, stroke: dark, "stroke-width": ".8" }), s("circle", { cx: "-.8", cy: "-.9", r: ".8", fill: lite }))); break;
+      case "seed": g.append(s("ellipse", { transform: t, rx: "1.5", ry: "3.6", fill: col, stroke: dark, "stroke-width": ".7" })); break;
+      case "leaf": g.append(s("path", { transform: t, d: "M-7 0 Q 0 -5 7 0 Q 0 5 -7 0 Z M-6 0 H 6", fill: col, stroke: dark, "stroke-width": ".7" })); break;
+      case "needle": g.append(s("line", { transform: t, x1: "-5", x2: "5", y1: "0", y2: "0", stroke: col, "stroke-width": "1.6", "stroke-linecap": "round" })); break;
+      case "threads": g.append(s("path", { transform: t, d: "M-6 2 Q -2 -3 2 1 T 7 -1", fill: "none", stroke: col, "stroke-width": "1.3", "stroke-linecap": "round" })); break;
+      case "star": if (i % 2) break; g.append(s("path", { transform: t, d: starPath(6.5, 2.4, 8), fill: col, stroke: dark, "stroke-width": ".8" })); break;
+      case "clove": if (i % 2) break; g.append(s("path", { transform: t, d: "M0 -6 C 4 -4, 5 3, 0 6 C -5 3, -4 -4, 0 -6 Z", fill: col, stroke: dark, "stroke-width": ".8" })); break;
+      case "chili": g.append(s("path", { transform: t, d: "M-5 -2 Q 0 4 6 -1", fill: "none", stroke: col, "stroke-width": "2.6", "stroke-linecap": "round" })); break;
+      case "pod": g.append(s("g", { transform: t }, s("ellipse", { rx: "5", ry: "2.4", fill: col, stroke: dark, "stroke-width": ".7" }), s("line", { x1: "-4", x2: "4", y1: "0", y2: "0", stroke: dark, "stroke-width": ".5" }))); break;
+      case "chunk": g.append(s("path", { transform: t, d: "M-4 -3 L 3 -4 L 5 1 L 1 4 L -4 2 Z", fill: col, stroke: dark, "stroke-width": ".7" })); break;
+      case "crystal": g.append(s("rect", { transform: t, x: "-2", y: "-2", width: "4", height: "4", fill: col, opacity: ".85", stroke: "rgba(160,220,255,.6)", "stroke-width": ".5" })); break;
+      default: /* powder */
+        for (let k = 0; k < 4; k++) g.append(s("circle", { cx: (x + (r() - .5) * 10).toFixed(1), cy: (y + (r() - .5) * 8).toFixed(1), r: ".9", fill: i % 3 ? lite : dark, opacity: ".6" }));
     }
+  }
+  return g;
+}
+function starPath(ro, ri, n) {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = (i * Math.PI) / n - Math.PI / 2, rad = i % 2 ? ri : ro;
+    pts.push(`${(Math.cos(a) * rad).toFixed(2)},${(Math.sin(a) * rad).toFixed(2)}`);
   }
   return `M${pts.join("L")}Z`;
 }
-function buildApparatus() {
+// One spice jar as SVG elements in jar units (100 x 130): lid, glass, contents.
+let jarSeq = 0;
+const JAR_BODY = "M24 30 H 76 Q 88 32 88 46 V 114 Q 88 127 74 127 H 26 Q 12 127 12 114 V 46 Q 12 32 24 30 Z";
+function jarParts(ing, lidCol, seed, fill = 0.68) {
+  const [, kind, col] = ing, id = `jar${++jarSeq}`;
+  const top = 127 - 97 * fill;
+  const surface = `M10 ${top} Q 30 ${top - 3} 50 ${top} T 90 ${top} V 130 H 10 Z`;
+  return [
+    s("defs", {},
+      s("clipPath", { id: id + "c" }, s("path", { d: JAR_BODY })),
+      s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "0", y2: "1" },
+        s("stop", { offset: "0", "stop-color": col, "stop-opacity": ".95" }), s("stop", { offset: "1", "stop-color": col, "stop-opacity": ".55" }))),
+    s("path", { class: "jar-back", d: JAR_BODY }),
+    s("g", { "clip-path": `url(#${id}c)` },
+      s("path", { class: "jar-fill", d: surface, fill: `url(#${id}g)` }),
+      ingredientBits(kind, col, seed)),
+    s("path", { class: "jar-glass", d: JAR_BODY }),
+    s("path", { class: "jar-shine", d: "M20 50 Q 18 80 21 108" }),
+    s("rect", { class: "jar-neck", x: "27", y: "22", width: "46", height: "9", rx: "2" }),
+    s("rect", { class: "jar-lid", x: "20", y: "4", width: "60", height: "19", rx: "5", fill: lidCol }),
+    s("path", { class: "jar-ridges", d: "M28 8 V 19 M36 8 V 19 M44 8 V 19 M52 8 V 19 M60 8 V 19 M68 8 V 19" }),
+  ];
+}
+function jarSvg(ing, lidCol, seed) {
+  return s("svg", { class: "jar", viewBox: "0 0 100 130", "aria-hidden": "true", focusable: "false" }, ...jarParts(ing, lidCol, seed));
+}
+
+// ---------------------------------------------------------------- the hero: a spice rack over a simmering pot
+function buildPantry() {
   const svgEl = $("#apparatus");
   const defs = s("defs", {},
     s("linearGradient", { id: "soupGrad", x1: "0", y1: "0", x2: "1", y2: "1" },
       s("stop", { offset: "0", "stop-color": "#E84393" }), s("stop", { offset: ".45", "stop-color": "#8A5CF6" }),
       s("stop", { offset: ".75", "stop-color": "#2EC4B6" }), s("stop", { offset: "1", "stop-color": "#2EC4B6" })),
+    s("linearGradient", { id: "plankGrad", x1: "0", y1: "0", x2: "0", y2: "1" },
+      s("stop", { offset: "0", "stop-color": "#6b3f5e" }), s("stop", { offset: "1", "stop-color": "#24132a" })),
+    s("linearGradient", { id: "potGrad", x1: "0", y1: "0", x2: "1", y2: "0" },
+      s("stop", { offset: "0", "stop-color": "#1a0f24" }), s("stop", { offset: ".35", "stop-color": "#4a2c5c" }), s("stop", { offset: "1", "stop-color": "#120a1a" })),
     s("filter", { id: "swirl", x: "-10%", y: "-10%", width: "120%", height: "120%" },
-      s("feTurbulence", { type: "fractalNoise", baseFrequency: "0.018", numOctaves: "2", seed: "7", result: "n" },
-        REDUCED ? null : s("animate", { attributeName: "baseFrequency", dur: "18s", values: "0.018;0.032;0.018", repeatCount: "indefinite" })),
-      s("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "26" })),
+      s("feTurbulence", { type: "fractalNoise", baseFrequency: "0.03", numOctaves: "2", seed: "7", result: "n" },
+        REDUCED ? null : s("animate", { attributeName: "baseFrequency", dur: "18s", values: "0.03;0.05;0.03", repeatCount: "indefinite" })),
+      s("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "18" })),
     s("filter", { id: "goo" },
       s("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "4", result: "b" }),
       s("feColorMatrix", { in: "b", values: "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" })),
-    s("clipPath", { id: "flaskClip" }, s("path", { d: flaskPath() })));
+    s("clipPath", { id: "potClip" }, s("ellipse", { cx: "130", cy: "246", rx: "98", ry: "20" })));
 
-  // measurement scale on the left
-  const scale = s("g", {});
-  for (let i = 0; i <= 20; i++) {
-    const y = 60 + i * 13;
-    scale.append(s("line", { class: "tick", x1: "14", x2: i % 5 ? "22" : "30", y1: y, y2: y }));
-    if (i % 5 === 0) scale.append(s("text", { x: "34", y: y + 3 }, `${(20 - i) * 25}ml`));
-  }
-
-  // the flask: swirling soup with bubbles, and a spout that drips into a beaker
-  const bubbles = s("g", {});
-  for (let i = 0; i < 9; i++) {
-    bubbles.append(s("circle", { class: "bubble", cx: 112 + ((i * 37) % 96), cy: 300 - (i % 3) * 8, r: 3 + (i % 4),
-      fill: "rgba(255,255,255,.55)", style: { "--t": `${2.4 + (i % 5) * 0.5}s`, "--d": `${(i * 0.37).toFixed(2)}s` } }));
-  }
-  const wave = s("path", { d: "M60 196 Q 100 186 140 196 T 220 196 T 300 196 V 340 H 60 Z", fill: "url(#soupGrad)", filter: "url(#swirl)" },
-    REDUCED ? null : s("animate", { attributeName: "d", dur: "4s", repeatCount: "indefinite",
-      values: "M60 196 Q 100 186 140 196 T 220 196 T 300 196 V 340 H 60 Z;M60 196 Q 100 206 140 196 T 220 196 T 300 196 V 340 H 60 Z;M60 196 Q 100 186 140 196 T 220 196 T 300 196 V 340 H 60 Z" }));
-  const flask = s("g", {},
-    s("g", { "clip-path": "url(#flaskClip)" }, s("g", { class: "liquid" }, wave, bubbles)),
-    s("path", { class: "glass", d: flaskPath() }),
-    s("path", { d: "M150 78 H 214", stroke: "rgba(200,255,250,.6)", "stroke-width": "3" }),
-    s("text", { x: "120", y: "360" }, "SPECIMEN Nº 432 · SOUP"));
-
-  // spout: a bent tube from the flask neck to a beaker, with goo drips falling
-  const spout = s("path", { d: "M200 96 C 250 70, 300 70, 330 100 L 352 128", fill: "none", stroke: "rgba(200,255,250,.55)", "stroke-width": "7", "stroke-linecap": "round" });
-  const falling = s("g", { filter: "url(#goo)" },
-    s("rect", { x: "346", y: "124", width: "14", height: "8", rx: "3", fill: "#E84393" }),
-    ...[0, 0.65, 1.3].map((d) => s("ellipse", { class: "fall", cx: "353", cy: "134", rx: "5", ry: "7", fill: "#E84393", style: { "--d": `${d}s` } })));
-  const beaker = s("g", {},
-    s("rect", { x: "322", y: "226", width: "64", height: "8", fill: "url(#soupGrad)", opacity: ".9" }),
-    s("path", { class: "glass", d: "M318 196 V 290 Q 318 300 328 300 H 380 Q 390 300 390 290 V 196" }),
-    s("rect", { x: "321", y: "234", width: "66", height: "64", rx: "6", fill: "url(#soupGrad)", opacity: ".55", class: "liquid" }));
-
-  // gear train
-  const train = [
-    { teeth: 14, x: 452, y: 96, cls: "gear" },
-    { teeth: 9, cls: "gear alt", angle: 2.2 },
-    { teeth: 20, cls: "gear acid", angle: 1.15 },
-    { teeth: 8, cls: "gear", angle: 2.7 },
-  ];
-  for (let i = 1; i < train.length; i++) {
-    const p = train[i - 1], g = train[i], dist = (p.teeth + g.teeth) * 2;
-    g.x = p.x + Math.cos(g.angle) * dist;
-    g.y = p.y + Math.sin(g.angle) * dist;
-  }
-  const gearEls = train.map((g) => {
-    const body = s("g", {},
-      s("path", { class: g.cls, d: gearPath(g.teeth) }),
-      s("circle", { r: Math.max(4, g.teeth * 0.6), fill: "none", stroke: "rgba(255,255,255,.35)" }),
-      s("circle", { r: "2.5", fill: "#fff" }),
-      ...[0, 1, 2].map((k) => s("line", { x1: "0", y1: "0", x2: (Math.cos(k * 2.094) * g.teeth * 1.4).toFixed(1), y2: (Math.sin(k * 2.094) * g.teeth * 1.4).toFixed(1), stroke: "rgba(255,255,255,.18)" })));
-    return { ...g, el: s("g", { transform: `translate(${g.x.toFixed(1)} ${g.y.toFixed(1)})` }, body), body };
+  // the rack: two side rails and two shelves of jars
+  const lids = ["#E84393", "#2EC4B6", "#8A5CF6", "#ffb000", "#00e676"];
+  const rack = s("g", {},
+    s("rect", { class: "rail", x: "238", y: "14", width: "8", height: "236", rx: "3" }),
+    s("rect", { class: "rail", x: "504", y: "14", width: "8", height: "236", rx: "3" }));
+  [[118, 0], [236, 5]].forEach(([y, off]) => {
+    for (let i = 0; i < 5; i++) {
+      const ing = ingredientAt(off + i * 3 + (off ? 1 : 0));
+      const wob = REDUCED ? null : s("animateTransform", { attributeName: "transform", type: "rotate", values: "0 50 130;1.6 50 130;0 50 130;-1.2 50 130;0 50 130", dur: `${5 + i}s`, repeatCount: "indefinite", begin: `${(i * .7).toFixed(1)}s` });
+      rack.append(s("g", { transform: `translate(${252 + i * 50} ${y - 64}) scale(.48)` },
+        s("g", {}, ...jarParts(ing, lids[(i + off) % lids.length], off * 10 + i, .55 + (i % 3) * .12), wob)));
+    }
+    rack.append(s("rect", { class: "plank", x: "232", y: y, width: "286", height: "12", rx: "3", fill: "url(#plankGrad)" }));
   });
 
-  // pressure gauge
-  const needle = s("line", { x1: "0", y1: "0", x2: "0", y2: "-26", stroke: "#2EC4B6", "stroke-width": "2", "stroke-linecap": "round" });
-  const gauge = s("g", { transform: "translate(472 300)" },
-    s("circle", { r: "34", fill: "rgba(0,0,0,.6)", stroke: "rgba(200,255,250,.55)", "stroke-width": "2" }),
+  // the pot: dark enamel, swirling soup, bubbles, steam
+  const bubbles = s("g", {});
+  for (let i = 0; i < 9; i++) {
+    bubbles.append(s("circle", { class: "bubble", cx: 52 + ((i * 41) % 156), cy: 252 + (i % 3) * 4, r: 2.5 + (i % 4),
+      fill: "rgba(255,255,255,.55)", style: { "--t": `${1.8 + (i % 5) * .4}s`, "--d": `${(i * .37).toFixed(2)}s` } }));
+  }
+  const steam = s("g", { class: "steam-wrap" }, ...[70, 125, 180].map((x, i) =>
+    s("path", { class: "steam", d: `M${x} 220 C ${x - 14} 196, ${x + 14} 176, ${x} 150 C ${x - 12} 130, ${x + 10} 112, ${x} 92`, style: { "--d": `${(i * 1.3).toFixed(1)}s` } })));
+  const pot = s("g", {},
+    s("path", { class: "handle", d: "M30 262 Q 6 262 8 282 Q 10 296 34 292" }),
+    s("path", { class: "handle", d: "M230 262 Q 254 262 252 282 Q 250 296 226 292" }),
+    s("path", { d: "M32 246 V 330 Q 32 352 60 352 H 200 Q 228 352 228 330 V 246 Z", fill: "url(#potGrad)", stroke: "rgba(232,67,147,.55)", "stroke-width": "2" }),
+    s("g", { "clip-path": "url(#potClip)" },
+      s("rect", { x: "30", y: "224", width: "200", height: "44", fill: "url(#soupGrad)", filter: "url(#swirl)", class: "liquid" }), bubbles),
+    s("ellipse", { cx: "130", cy: "246", rx: "98", ry: "20", fill: "none", stroke: "rgba(200,255,250,.55)", "stroke-width": "2.5" }),
+    s("text", { x: "68", y: "372" }, "POT Nº 432 · SOUP OF THE DAY"));
+
+  // the ladle: dips into the pot and drips back
+  const ladle = s("g", { class: "ladle" },
+    s("path", { d: "M214 30 L 176 176", stroke: "#c7b8e8", "stroke-width": "5", "stroke-linecap": "round", fill: "none" }),
+    s("path", { d: "M152 172 Q 152 200 176 200 Q 200 200 200 172 Z", fill: "#2A1F36", stroke: "#c7b8e8", "stroke-width": "2.5" }),
+    s("rect", { x: "155", y: "174", width: "42", height: "8", rx: "3", fill: "url(#soupGrad)" }));
+  const falling = s("g", { filter: "url(#goo)" },
+    ...[0, .65, 1.3].map((d) => s("ellipse", { class: "fall", cx: "176", cy: "202", rx: "4.5", ry: "6.5", fill: "#E84393", style: { "--d": `${d}s` } })));
+
+  // the simmer dial
+  const needle = s("line", { x1: "0", y1: "0", x2: "0", y2: "-24", stroke: "#2EC4B6", "stroke-width": "2", "stroke-linecap": "round" });
+  const dial = s("g", { transform: "translate(470 312)" },
+    s("circle", { r: "32", fill: "rgba(0,0,0,.6)", stroke: "rgba(200,255,250,.55)", "stroke-width": "2" }),
     ...Array.from({ length: 11 }, (_, i) => {
       const a = (-135 + i * 27) * Math.PI / 180;
-      return s("line", { class: "tick", x1: (Math.sin(a) * 26).toFixed(1), y1: (-Math.cos(a) * 26).toFixed(1), x2: (Math.sin(a) * 31).toFixed(1), y2: (-Math.cos(a) * 31).toFixed(1) });
+      return s("line", { class: "tick", x1: (Math.sin(a) * 24).toFixed(1), y1: (-Math.cos(a) * 24).toFixed(1), x2: (Math.sin(a) * 29).toFixed(1), y2: (-Math.cos(a) * 29).toFixed(1) });
     }),
     needle, s("circle", { r: "3", fill: "#fff" }),
-    s("text", { x: "-16", y: "20" }, "PSI·FX"));
+    s("text", { x: "-17", y: "19" }, "SIMMER"));
+  const sign = s("text", { x: "300", y: "300" }, "SPICE RACK · 432Hz");
 
-  svgEl.replaceChildren(defs, scale, spout, falling, beaker, flask, ...gearEls.map((g) => g.el), gauge);
+  svgEl.replaceChildren(defs, rack, steam, pot, falling, ladle, dial, sign);
 
-  // drive the gears and the gauge
-  let speed = 0.55; // radians per second for the first gear
-  svgEl.addEventListener("pointerenter", () => { speed = 1.6; });
-  svgEl.addEventListener("pointerleave", () => { speed = 0.55; });
-  let a0 = 0, last = performance.now();
+  let speed = 1;
+  svgEl.addEventListener("pointerenter", () => { speed = 2.4; });
+  svgEl.addEventListener("pointerleave", () => { speed = 1; });
+  let t = 0, last = performance.now();
   function frame(now) {
-    a0 += speed * Math.min(0.05, (now - last) / 1000);
+    t += speed * Math.min(0.05, (now - last) / 1000);
     last = now;
-    let prevAngle = a0;
-    gearEls.forEach((g, i) => {
-      let ang = a0;
-      if (i > 0) {
-        const p = gearEls[i - 1], theta = Math.atan2(g.y - p.y, g.x - p.x);
-        ang = theta + Math.PI - Math.PI / g.teeth - (prevAngle - theta) * (p.teeth / g.teeth);
-      }
-      prevAngle = ang;
-      g.body.setAttribute("transform", `rotate(${(ang * 180 / Math.PI).toFixed(2)})`);
-    });
-    needle.setAttribute("transform", `rotate(${(Math.sin(now / 900) * 38 + Math.sin(now / 237) * 6).toFixed(1)})`);
+    needle.setAttribute("transform", `rotate(${(Math.sin(t * 1.1) * 30 + Math.sin(t * 4.2) * 6 + 20).toFixed(1)})`);
+    ladle.setAttribute("transform", `rotate(${(Math.sin(t * .8) * 4).toFixed(2)} 214 30)`);
     if (!REDUCED) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-}
-function flaskPath() {
-  // a round-bottom flask with a long neck
-  return "M150 70 H 214 V 150 C 214 168, 300 180, 300 250 C 300 310, 250 340, 182 340 C 114 340, 60 310, 60 250 C 60 180, 150 168, 150 150 Z";
 }
 
 function buildDrips() {
@@ -285,7 +334,7 @@ function renderLegend() {
   if (PRODUCTS.some((p) => !buyable(p)) && PRODUCTS.some(buyable)) opts.push(["Available now", "#2EC4B6"]);
   $("#legend").replaceChildren(...opts.map(([c, col]) =>
     h("button", { class: "chip", style: col ? { "--c": col } : null, "aria-pressed": String(c === filter), onclick: () => { filter = c; renderLegend(); renderTable(); } },
-      col ? h("i", { "aria-hidden": "true" }) : null, c)));
+      col ? h("i", { "aria-hidden": "true" }) : null, shelfName(c))));
 }
 function shown(p) {
   return filter === "All" || p.category === filter || (filter === "Free" && isFree(p)) || (filter === "Available now" && buyable(p));
@@ -293,15 +342,19 @@ function shown(p) {
 function element(p) {
   const c = classColor(p.category);
   const v = p.variants[0];
-  const tile = h("button", { class: "el", "aria-label": `${p.title}, ${p.category || KIND[p.kind] || ""}, ${v.price_cents ? money(v.price_cents) : "free"}${saving(v) ? `, down from ${money(v.compare_at_cents)}` : ""}${buyable(p) ? "" : ", in the lab"}`,
+  const ing = ingredientOf(p);
+  const tile = h("button", { class: "el", style: { "--ing": ing[2] }, "aria-label": `${p.title}, ${shelfName(p.category) || KIND[p.kind] || ""}, ${v.price_cents ? money(v.price_cents) : "free"}${saving(v) ? `, down from ${money(v.compare_at_cents)}` : ""}${buyable(p) ? "" : ", still simmering"}`,
     onclick: () => openProduct(p.slug, true) },
-    h("div", { class: "el-top" }, h("span", {}, atomic(p)),
+    h("div", { class: "el-top" }, h("span", {}, `Nº ${atomic(p)}`),
       h("b", {}, saving(v) ? h("s", { class: "was" }, money(v.compare_at_cents)) : null, v.price_cents ? money(v.price_cents) : "FREE")),
-    h("div", { class: "el-sym", "aria-hidden": "true" }, symbolOf(p)),
+    h("div", { class: "jarbox", "aria-hidden": "true" }, jarSvg(ing, c, PRODUCTS.indexOf(p) + 1),
+      h("div", { class: "jar-label" },
+        h("div", { class: "el-sym" }, symbolOf(p)),
+        h("div", { class: "el-ing" }, ing[0]))),
     h("div", { class: "el-name" }, p.title),
     h("div", { class: "el-sub" }, h("span", {}, KIND[p.kind] || ""),
       h("span", {}, (p.formats || []).filter((f) => f !== KIND[p.kind]).slice(0, 2).join(" · "))),
-    buyable(p) ? null : h("span", { class: "stamp" }, "IN THE LAB"),
+    buyable(p) ? null : h("span", { class: "stamp" }, "STILL SIMMERING"),
     h("span", { class: "goo" }), h("span", { class: "goo" }));
   return h("div", { class: "cell", style: { "--c": c, "--tilt": `${tiltOf(p.slug).toFixed(2)}deg` } }, tile,
     p.preview_url ? h("button", { class: "play", "aria-pressed": "false", "aria-label": `Play preview of ${p.title}`, onclick: (e) => togglePreview(p, e.currentTarget) }, "▶") : null);
@@ -315,18 +368,18 @@ function renderTable() {
     groups.get(k).push(p);
   }
   $("#table").replaceChildren(...(list.length ? [...groups].map(([name, items]) =>
-    h("section", { class: "group", style: { "--c": classColor(name), "--n": String(Math.min(items.length, 3)) }, "aria-label": name },
-      h("h3", {}, `${name} · ${items.length}`),
+    h("section", { class: "group", style: { "--c": classColor(name), "--n": String(Math.min(items.length, 3)) }, "aria-label": `${shelfName(name)} shelf` },
+      h("h3", {}, `${shelfName(name)} · ${items.length}`),
       h("div", { class: "elements" }, items.map(element))))
-    : [h("div", { class: "empty" }, "Nothing in this class yet. The lab is brewing ✦")]));
+    : [h("div", { class: "empty" }, "Nothing on this shelf yet. The pot is still simmering ✦")]));
   const live = PRODUCTS.filter(buyable).length;
-  $("#table-meta").textContent = `${PRODUCTS.length} specimens · ${live} available now`;
+  $("#table-meta").textContent = `${PRODUCTS.length} jars · ${live} on sale now`;
   $("#r-count").textContent = String(PRODUCTS.length).padStart(2, "0");
   $("#r-classes").textContent = String(new Set(PRODUCTS.map((p) => p.category)).size).padStart(2, "0");
   $("#r-free").textContent = String(PRODUCTS.filter(isFree).length).padStart(2, "0");
 }
 
-// ---------------------------------------------------------------- specimen sheet (deep-linkable: ?p=slug)
+// ---------------------------------------------------------------- jar sheet (deep-linkable: ?p=slug)
 const baseTitle = document.title;
 function setSeo(p) {
   document.title = p ? `${p.title} — ${CFG.brand}` : baseTitle;
@@ -346,11 +399,11 @@ function freeForm(p) {
   const email = h("input", { type: "email", required: true, placeholder: "Your email", autocomplete: "email", "aria-label": "Email" });
   const consent = h("input", { type: "checkbox" });
   const out = h("div", { role: "status", class: "small" });
-  const go = h("button", { class: "btn primary", type: "submit" }, "Extract it free →");
+  const go = h("button", { class: "btn primary", type: "submit" }, "Scoop it free →");
   return h("form", { class: "free", onsubmit: async (e) => {
     e.preventDefault();
     if (!LIVE) { out.textContent = "Demo mode — connect Supabase in config.js to give packs away."; return; }
-    go.disabled = true; out.textContent = "Distilling…";
+    go.disabled = true; out.textContent = "Scooping…";
     try {
       const r = await api("claim-free", { method: "POST", body: JSON.stringify({ product_id: p.id, email: email.value, consent: consent.checked }) });
       if (r.token) { $("#pdp").close(); openDownloads({ token: r.token }); return; }
@@ -358,7 +411,7 @@ function freeForm(p) {
     } catch (err) {
       out.textContent = err.message; go.disabled = false;
     }
-  } }, email, h("label", { class: "chk" }, consent, "Email me about new specimens. Unsubscribe any time."), go, out);
+  } }, email, h("label", { class: "chk" }, consent, "Email me when new jars arrive. Unsubscribe any time."), go, out);
 }
 
 function openProduct(slug, push) {
@@ -384,8 +437,8 @@ function openProduct(slug, push) {
       // files do not exist while naming two of them reads as a shop that does
       // not know what it has.
       action = h("div", { class: "notice" }, p.product_files?.length
-        ? "◉ IN THE LAB — the build is finished and listed below; this specimen just isn't on sale yet. Check back soon."
-        : "◉ IN THE LAB — this specimen is catalogued but its files aren't released yet. Check back soon.");
+        ? "◉ STILL SIMMERING — the build is finished and listed below; this jar just isn't on sale yet. Check back soon."
+        : "◉ STILL SIMMERING — this jar is on the shelf but its files aren't released yet. Check back soon.");
     } else if (free) {
       action = freeForm(p);
     } else {
@@ -394,10 +447,12 @@ function openProduct(slug, push) {
         inCart ? h("button", { class: "btn", onclick: () => { dlg.close(); openCart(); } }, "Go to cart") : null);
     }
     dlg.replaceChildren(
-      head(`Specimen ${symbolOf(p)}-${atomic(p)} · ${p.category || KIND[p.kind] || ""} · ${buyable(p) ? "stable" : "in the lab"}`, dlg),
+      head(`Jar Nº ${atomic(p)} · ${ingredientOf(p)[0]} · ${shelfName(p.category) || KIND[p.kind] || ""} · ${buyable(p) ? "ready" : "still simmering"}`, dlg),
       h("div", { class: "dlg-body sheet" },
         h("div", {},
-          h("div", { class: "big" }, h("small", {}, atomic(p)), h("em", {}, KIND[p.kind] || ""), h("span", { "aria-hidden": "true" }, symbolOf(p))),
+          h("div", { class: "big", style: { "--ing": ingredientOf(p)[2] } }, jarSvg(ingredientOf(p), c, PRODUCTS.indexOf(p) + 1),
+            h("div", { class: "jar-label" }, h("small", {}, `Nº ${atomic(p)}`), h("span", { "aria-hidden": "true" }, symbolOf(p)), h("em", {}, ingredientOf(p)[0])),
+            h("em", { class: "kind" }, KIND[p.kind] || "")),
           ...(p.images || []).slice(0, 3).map((src) => h("img", { src, alt: p.title, loading: "lazy" })),
           p.preview_url ? h("audio", { controls: true, preload: "none", src: p.preview_url, "aria-label": "Preview" }) : null),
         h("div", {},
@@ -414,7 +469,7 @@ function openProduct(slug, push) {
           buyable(p) ? h("p", { class: "small" }, free ? "Free download · no account needed" : "Instant download after payment · yours to keep") : null,
           simulation(p),
           liveDevice(p),
-          specs.length ? h("table", { class: "labdata" }, h("caption", {}, "Lab data"),
+          specs.length ? h("table", { class: "labdata" }, h("caption", {}, "Recipe card"),
             h("tbody", {}, specs.map(([k, val]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, String(val)))))) : null,
           p.product_files?.length ? [h("div", { class: "cap" }, "Contents"), h("ul", { class: "files" }, p.product_files.map((f) =>
             h("li", {}, h("span", {}, fileLabel(f)), h("span", { class: "sz" }, size(f.bytes)))))] : null,
@@ -432,7 +487,7 @@ const BENCH = ["spectraeye", "looprepeat", "syrupvox", "grainstorm", "mischief",
 
 /* A few products do not need simulating because the real thing already runs
    in a browser. SynthSoup is the instrument's own firmware compiled to
-   WebAssembly — not a model of it, the code off the device — so the lab
+   WebAssembly — not a model of it, the code off the device — so the pantry
    frames that rather than pretending to be it. Same origin, which is why
    frame-src 'self' is enough. */
 const LIVE_DEVICE = {
@@ -447,12 +502,12 @@ const LIVE_DEVICE = {
 // ---------------------------------------------------------------- the simulation
 /* Every plugin in here has a simulation built in demos.js: the real signal
    path, in Web Audio, in the page — not a video of one. It is wired by name
-   (lucidDemos.find), so a specimen only offers one if a simulation for it
+   (lucidDemos.find), so a jar only offers one if a simulation for it
    actually exists.
 
    It mounts on a click rather than with the sheet. Two reasons: an AudioContext
    started without a gesture is suspended by every browser, and opening a
-   specimen sheet should not start making noise at somebody. */
+   jar sheet should not start making noise at somebody. */
 /* Whatever is playing, anywhere on the page. A simulation holds an oscillator
    bank and a requestAnimationFrame loop; hiding the dialog it lives in stops
    neither, so closing a sheet with a running simulation left it playing to an
@@ -466,7 +521,7 @@ function stopSimulation() {
 
 /* The real device, framed. Mounted on a click like the simulations: it is a
    megabyte of WebAssembly and it makes noise, and neither should happen
-   because somebody opened a specimen sheet. */
+   because somebody opened a jar sheet. */
 function liveDevice(p) {
   const d = LIVE_DEVICE[p.title];
   if (!d) return null;
@@ -564,7 +619,7 @@ function openCart() {
           h("div", { class: "t" }, l.title + (l.name && l.name !== "Default" ? ` — ${l.name}` : "")),
           h("button", { class: "rm", onclick: () => { cart = cart.filter((x) => x !== l); saveCart(); openCart(); } }, "remove")),
         h("div", { class: "price", style: { "font-size": "15px" } }, money(l.price_cents))))
-        : h("p", { class: "small" }, "The beaker is empty."),
+        : h("p", { class: "small" }, "The pot is empty."),
       h("div", { class: "total" }, h("span", {}, "Total"), h("span", {}, money(total))),
       h("p", { class: "small" }, "Downloads unlock the moment payment goes through. Taxes, if any, are shown at checkout."),
       checkout, err));
@@ -627,7 +682,7 @@ function openLibrary() {
       out.replaceChildren(h("p", { class: "err" }, err.message));
       go.disabled = false;
     }
-  } }, h("p", { class: "small", style: { margin: "0" } }, "Bought something or grabbed a free specimen? We'll email you fresh download links."), email, go);
+  } }, h("p", { class: "small", style: { margin: "0" } }, "Bought something or scooped a free jar? We'll email you fresh download links."), email, go);
   dlg.replaceChildren(head("My downloads", dlg), h("div", { class: "dlg-body" }, form, out));
   dlg.showModal();
 }
@@ -644,7 +699,7 @@ function policies() {
       P(h("b", {}, "Sample packs. "), "Use the sounds royalty-free in your own music and audio productions, including commercial releases, streams, sync and client work. No credit needed (though it's appreciated)."),
       P("You may not resell, share, or redistribute the samples themselves, alone or in another sample pack, sound library, or instrument, or upload them to sample-sharing sites."),
       P(h("b", {}, "Plugins and tools. "), "A license for one person, installable on all of your own computers. Anything you make with them is yours. Don't share the installers or your download link."),
-      P(h("b", {}, "Open-source specimens. "), "Some items (marked in their lab data) include open-source components or are open source themselves; their own licences come in the download and take precedence for those parts."),
+      P(h("b", {}, "Open-source jars. "), "Some items (marked on their recipe card) include open-source components or are open source themselves; their own licences come in the download and take precedence for those parts."),
       P(`All rights not granted here are reserved by ${who}.`),
     ]],
     refunds: ["Refunds", [
@@ -662,7 +717,7 @@ function policies() {
     terms: ["Terms", [
       P(`By buying or downloading from ${who} you agree to these terms and the License. Prices are in USD; the price you pay is the one shown at checkout.`),
       P("Each order's download link allows a limited number of downloads. If you run out, email us and we'll reset it."),
-      P("Plugins, tools and firmware are provided as-is: check the requirements in each item's lab data before buying. Firmware marked untested on hardware is installed at your own risk. Our liability is limited to the amount you paid."),
+      P("Plugins, tools and firmware are provided as-is: check the requirements on each item's recipe card before buying. Firmware marked untested on hardware is installed at your own risk. Our liability is limited to the amount you paid."),
     ]],
     contact: ["Contact", [
       P("Questions, download problems, or license questions? Email ", contact(), ". We answer within 1–2 business days."),
@@ -675,7 +730,7 @@ function policies() {
    Every simulation, whether or not a product in the catalogue is named after
    it. Thirteen of these exist; at the time of writing the catalogue names two
    of them, so without this the other eleven would be built, working and
-   unreachable. A specimen sheet is still the better place to meet one — this
+   unreachable. A jar sheet is still the better place to meet one — this
    is the way in for the rest. */
 function openBench(pick) {
   const D = window.lucidDemos;
@@ -740,7 +795,7 @@ function wire() {
 (async function boot() {
   wire();
   buildDrips();
-  buildApparatus();
+  buildPantry();
   $("#brand").textContent = CFG.brand;
   if (CFG.tagline) $("#hero-tag").textContent = CFG.tagline;
   $("#copy").textContent = `© ${new Date().getFullYear()} ${CFG.legalName || CFG.brand}`;
@@ -765,7 +820,7 @@ function wire() {
     PRODUCTS = await loadCatalog();
   } catch (e) {
     console.error(e);
-    $("#table").replaceChildren(h("div", { class: "empty" }, "The lab is taking a breather — try again in a minute."));
+    $("#table").replaceChildren(h("div", { class: "empty" }, "The pantry is closed for a moment — try again in a minute."));
     return;
   }
   if (LIVE) reconcileCart();

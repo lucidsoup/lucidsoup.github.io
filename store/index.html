@@ -7,19 +7,19 @@
 <meta name="referrer" content="no-referrer">
 <!-- Same policy as public/_headers, for hosts that can't send headers (GitHub Pages). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://wbfqhrhanhevdlnspezy.supabase.co; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
-<title>Soup Lab — LucidSoup Drops</title>
-<meta name="description" content="Plugins, instruments and strange devices from the LucidSoup lab. Instant download.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+<title>Soup Pantry — LucidSoup Drops</title>
+<meta name="description" content="Plugins, instruments and strange devices from the LucidSoup pantry. Instant download.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 130'><rect x='20' y='4' width='60' height='20' rx='5' fill='%23E84393'/><rect x='27' y='22' width='46' height='9' rx='2' fill='%238A5CF6'/><path d='M24 30H76Q88 32 88 46V114Q88 127 74 127H26Q12 127 12 114V46Q12 32 24 30Z' fill='%231D1526' stroke='%232EC4B6' stroke-width='5'/><path d='M15 72Q32 66 50 72T85 72V114Q85 124 74 124H26Q15 124 15 114Z' fill='%23ffb000'/><circle cx='34' cy='92' r='5' fill='%23ff6a3d'/><circle cx='60' cy='104' r='5' fill='%23ff6a3d'/><circle cx='66' cy='84' r='4' fill='%23ff6a3d'/></svg>">
 <!-- The rest of the site's chrome: the way back and the menu. Only the chrome,
      not lucid.css — this page is its own design system. -->
 <link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
-<script src="/lucid.js?v=20261211a" defer></script>
+<script src="/lucid.js?v=20261216a" defer></script>
 <!-- The simulations: the real signal path of every plugin, in Web Audio,
-     in this page. Mounted on demand from the specimen sheet. -->
+     in this page. Mounted on demand from the jar sheet. -->
 <link rel="stylesheet" href="/demos.css?v=20261210a">
 <script src="/demos.js?v=20261211a" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=20261216a" defer></script>
 <style>
 :root {
   --void: #1D1526;
@@ -27,7 +27,10 @@
   --paper: #23192D;
   --line: rgba(160, 255, 240, 0.12);
   --grid: rgba(0, 255, 213, 0.05);
-  --grid-bold: rgba(0, 255, 213, 0.10);
+  --shelf: rgba(255, 176, 0, 0.07);
+  --board: rgba(232, 67, 147, 0.05);
+  --wood-a: #6b3f5e;
+  --wood-b: #24132a;
   --neon-a: #E84393;
   --neon-b: #2EC4B6;
   --neon-c: #2EC4B6;
@@ -43,18 +46,16 @@
 html, body { margin: 0; }
 body {
   background-color: var(--void);
+  /* the back wall of the pantry: shelf lines and wide boards */
   background-image:
-    linear-gradient(var(--grid-bold) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-bold) 1px, transparent 1px),
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+    repeating-linear-gradient(180deg, transparent 0 132px, var(--shelf) 132px 138px, transparent 138px 140px),
+    repeating-linear-gradient(90deg, transparent 0 238px, var(--board) 238px 240px);
   color: var(--text);
   font-family: var(--mono);
   min-height: 100vh;
   overflow-x: hidden;
 }
-/* the soup itself: slow psychedelic colour fields under the blueprint grid */
+/* the soup itself: slow psychedelic colour fields behind the shelves */
 body::before {
   content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
   background:
@@ -116,6 +117,7 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 .btn.primary { background: linear-gradient(90deg, var(--neon-a), var(--neon-d)); border: 0; color: #fff; font-weight: 600; }
 .btn.primary:hover { box-shadow: 0 0 22px rgba(232, 67, 147, .6); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.ico { width: 17px; height: 17px; flex: none; }
 .badge { background: var(--neon-a); color: #000; border-radius: 99px; font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; }
 .badge[data-n="0"] { display: none; }
 
@@ -124,11 +126,13 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 .banner.ok { border-color: var(--neon-c); background: rgba(46, 196, 182, .07); }
 .banner.info { border-color: var(--neon-d); background: rgba(123, 43, 255, .12); }
 
-/* ---------- hero: the apparatus ---------- */
+/* ---------- hero: the pantry ---------- */
 .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: center; padding: 64px 0 26px; }
 @media (max-width: 820px) { .hero { grid-template-columns: 1fr; padding-top: 58px; } }
 .kicker { font-size: 11px; letter-spacing: 3px; color: var(--neon-b); text-transform: uppercase; }
-.kicker::before { content: "◉ "; color: var(--neon-a); animation: blink 1.6s steps(2) infinite; }
+/* a peppercorn by the kicker line */
+.kicker::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: 1px;
+  background: radial-gradient(circle at 35% 35%, #fff 0 12%, var(--neon-a) 30%, #3a1030 100%); animation: blink 1.6s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 .hero h1 {
   font-family: var(--drip); font-weight: 400; font-size: clamp(56px, 11vw, 124px); line-height: .9; margin: 10px 0 0;
@@ -151,24 +155,25 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 .apparatus { width: 100%; max-width: 520px; justify-self: center; overflow: visible; }
 .apparatus .tick { stroke: rgba(160, 255, 240, .35); stroke-width: 1; }
 .apparatus text { font-family: var(--mono); font-size: 8px; fill: var(--dim); letter-spacing: 1px; }
-.apparatus .glass { fill: rgba(160, 255, 240, .05); stroke: rgba(200, 255, 250, .55); stroke-width: 2; }
-.apparatus .gear { fill: #2A1F36; stroke: var(--neon-b); stroke-width: 1.4; }
-.apparatus .gear.alt { stroke: var(--neon-a); }
-.apparatus .gear.acid { stroke: var(--neon-c); }
+.apparatus .rail { fill: var(--wood-b); stroke: rgba(232, 67, 147, .45); stroke-width: 1.2; }
+.apparatus .plank { stroke: rgba(255, 176, 0, .45); stroke-width: 1.2; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .7)); }
+.apparatus .handle { fill: none; stroke: rgba(232, 67, 147, .7); stroke-width: 5; stroke-linecap: round; }
+.apparatus .steam { fill: none; stroke: rgba(200, 255, 250, .35); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 40 160; animation: steam 4.2s linear var(--d, 0s) infinite; }
+@keyframes steam { from { stroke-dashoffset: 200; opacity: 0; } 20% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+.apparatus text { fill: var(--dim); }
 .apparatus .liquid { animation: liquid 10s linear infinite; }
 @keyframes liquid { to { filter: hue-rotate(360deg); } }
 .apparatus .bubble { animation: rise var(--t, 3s) ease-in var(--d, 0s) infinite; transform-box: fill-box; }
 @keyframes rise { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-120px) scale(1.2); opacity: 0; } }
 .apparatus .fall { animation: fall 1.9s cubic-bezier(.6, 0, .9, .5) var(--d, 0s) infinite; transform-box: fill-box; transform-origin: 50% 0; }
-@keyframes fall { 0% { transform: translateY(0) scaleY(.7); opacity: 0; } 15% { opacity: 1; } 85% { transform: translateY(78px) scaleY(1.4); opacity: 1; } 100% { transform: translateY(84px) scaleY(.4); opacity: 0; } }
+@keyframes fall { 0% { transform: translateY(0) scaleY(.7); opacity: 0; } 15% { opacity: 1; } 85% { transform: translateY(40px) scaleY(1.4); opacity: 1; } 100% { transform: translateY(46px) scaleY(.4); opacity: 0; } }
 
-/* ---------- periodic table of soup ---------- */
+/* ---------- the spice rack ---------- */
 .table-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 34px 0 10px; }
 .table-head h2 { margin: 0; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--neon-b); font-weight: 600; }
-.ruler { height: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line);
-  background:
-    repeating-linear-gradient(90deg, rgba(160, 255, 240, .45) 0 1px, transparent 1px 80px) bottom / 100% 14px no-repeat,
-    repeating-linear-gradient(90deg, rgba(160, 255, 240, .25) 0 1px, transparent 1px 16px) bottom / 100% 6px no-repeat; }
+.ruler { height: 12px; margin-bottom: 14px; border-top: 2px solid rgba(255, 176, 0, .35);
+  /* scalloped shelf paper along the top shelf */
+  background: radial-gradient(circle at 9px 0, rgba(232, 67, 147, .38) 0 7px, transparent 8px) top / 18px 10px repeat-x; }
 .legend { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
 .chip { border: 1px solid var(--line); background: rgba(0, 0, 0, .4); padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 7px; border-radius: 2px; }
 .chip i { width: 9px; height: 9px; background: var(--c, var(--text)); display: inline-block; box-shadow: 0 0 8px var(--c, transparent); }
@@ -177,44 +182,67 @@ header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-
 .group { margin-bottom: 18px; max-width: 100%; }
 .group h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; font-weight: 600; color: var(--c); display: flex; align-items: center; gap: 8px; }
 .group h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--c), transparent); opacity: .5; }
-.elements { display: grid; grid-template-columns: repeat(var(--n, 3), 168px); gap: 14px; }
-.cell { position: relative; transform: rotate(var(--tilt, 0deg)); transition: transform .25s cubic-bezier(.2, .9, .3, 1.3); }
-.cell:hover, .cell:focus-within { transform: rotate(0); z-index: 2; }
-.el {
-  position: relative; width: 100%; aspect-ratio: 1 / 1.08; text-align: left; padding: 10px 11px; border: 1px solid var(--c); border-radius: 2px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, transparent), rgba(5, 1, 12, .92) 62%);
-  display: grid; grid-template-rows: auto 1fr auto auto;
-  transition: transform .25s cubic-bezier(.2, .9, .3, 1.3), box-shadow .2s;
+.elements { display: grid; grid-template-columns: repeat(var(--n, 3), 168px); gap: 0 14px; }
+/* Each cell carries its own length of shelf. The lengths overlap the gap, so
+   a row of jars stands on one plank. */
+.cell { position: relative; padding-bottom: 18px; }
+.cell::after {
+  content: ""; position: absolute; left: -8px; right: -8px; bottom: 0; height: 14px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(var(--wood-a), var(--wood-b));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 55%, transparent), 0 10px 18px rgba(0, 0, 0, .6), 0 0 22px color-mix(in srgb, var(--c) 18%, transparent);
 }
-.el:hover, .el:focus-visible { transform: translateY(-4px) scale(1.03); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 55%, transparent); outline: none; z-index: 2; }
-/* registration crosshairs: the precise part of the chaos */
-.el::before, .el::after { content: "+"; position: absolute; font-size: 11px; line-height: 1; color: var(--c); opacity: .7; }
-.el::before { top: -7px; left: -5px; }
-.el::after { bottom: -7px; right: -5px; }
-.el-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.cell:hover, .cell:focus-within { z-index: 2; }
+/* The tile is the jar and its tag, not a card: no box, no frame. */
+.el {
+  position: relative; width: 100%; text-align: center; padding: 4px 2px 6px; border: 0; border-image: none; background: none;
+  display: grid; grid-template-rows: auto auto auto auto; justify-items: center;
+  transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 100%;
+  transition: transform .25s cubic-bezier(.2, .9, .3, 1.3), filter .2s;
+}
+.el:hover, .el:focus-visible { transform: translateY(-6px) rotate(0); filter: drop-shadow(0 0 16px color-mix(in srgb, var(--c) 60%, transparent)); outline: none; z-index: 2; }
+.el:focus-visible .jar-glass { stroke: #fff; stroke-width: 3; }
+.el-top { display: flex; justify-content: space-between; width: 100%; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; padding: 0 6px 4px; }
 .el-top b { color: var(--c); font-weight: 600; }
-.el-sym { font-family: var(--drip); font-size: clamp(50px, 7vw, 66px); line-height: 1; align-self: center; color: var(--c); text-shadow: 0 0 22px color-mix(in srgb, var(--c) 70%, transparent); }
-.el-name { font-size: 14px; font-weight: 600; color: #fff; }
-.el-sub { font-size: 10.5px; color: var(--dim); display: flex; justify-content: space-between; gap: 6px; margin-top: 2px; }
-.stamp { position: absolute; right: 8px; top: 40%; transform: rotate(-12deg); font-size: 10px; letter-spacing: 2px; font-weight: 600; color: var(--amber); border: 1.5px solid var(--amber); padding: 2px 6px; background: rgba(5, 1, 12, .7); }
-/* drips that creep from the bottom edge on hover */
-.goo { position: absolute; left: 22%; bottom: -1px; width: 10px; height: 0; background: var(--c); border-radius: 0 0 6px 6px; transition: height .5s cubic-bezier(.5, 0, .3, 1); opacity: .85; pointer-events: none; }
-.goo + .goo { left: 64%; width: 7px; transition-delay: .08s; }
+.jarbox { position: relative; width: 80%; aspect-ratio: 100 / 130; }
+.el:hover .jarbox, .el:focus-visible .jarbox { animation: jiggle .6s ease-in-out; }
+@keyframes jiggle { 25% { transform: rotate(-3deg); } 50% { transform: rotate(2.5deg); } 75% { transform: rotate(-1deg); } }
+.jar { display: block; width: 100%; height: 100%; overflow: visible; }
+.jar-back { fill: rgba(5, 1, 12, .55); }
+.jar-glass { fill: none; stroke: rgba(200, 255, 250, .6); stroke-width: 2.2; }
+.jar-shine { fill: none; stroke: rgba(255, 255, 255, .35); stroke-width: 3.5; stroke-linecap: round; }
+.jar-neck { fill: rgba(200, 255, 250, .14); stroke: rgba(200, 255, 250, .45); stroke-width: 1.2; }
+.jar-lid { stroke: rgba(0, 0, 0, .45); stroke-width: 1.2; }
+.jar-ridges { stroke: rgba(0, 0, 0, .35); stroke-width: 1.6; }
+.jar-fill { animation: liquid 16s linear infinite; }
+/* the jar's tag: symbol on top, what is inside under it */
+.jar-label {
+  position: absolute; left: 20%; right: 20%; top: 40%; padding: 3px 2px 4px; border-radius: 3px;
+  background: rgba(10, 5, 22, .88); border: 1px solid var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 40%, transparent);
+  display: grid; justify-items: center; gap: 1px;
+}
+.el-sym { font-family: var(--drip); font-size: clamp(26px, 4.4vw, 36px); line-height: 1; color: var(--c); text-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent); }
+.el-ing { font-size: 8.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--ing, var(--dim)); line-height: 1.2; }
+.el-name { font-size: 14px; font-weight: 600; color: #fff; margin-top: 6px; }
+.el-sub { font-size: 10.5px; color: var(--dim); display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; }
+.stamp { position: absolute; right: 2px; top: 30%; transform: rotate(-12deg); font-size: 9px; letter-spacing: 1.5px; font-weight: 600; color: var(--amber); border: 1.5px solid var(--amber); padding: 2px 5px; background: rgba(5, 1, 12, .8); z-index: 1; }
+/* soup that drips off the shelf edge on hover */
+.goo { position: absolute; left: 30%; bottom: -19px; width: 10px; height: 0; background: var(--c); border-radius: 0 0 6px 6px; transition: height .5s cubic-bezier(.5, 0, .3, 1); opacity: .85; pointer-events: none; }
+.goo + .goo { left: 62%; width: 7px; transition-delay: .08s; }
 .el:hover .goo, .el:focus-visible .goo { height: 18px; }
 .el:hover .goo + .goo, .el:focus-visible .goo + .goo { height: 11px; }
 .play {
-  position: absolute; top: 30px; left: 10px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--c);
+  position: absolute; top: 30px; left: 6px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--c);
   background: rgba(0, 0, 0, .7); color: var(--c); font-size: 11px; display: grid; place-items: center; z-index: 3;
 }
 .play[aria-pressed="true"] { background: var(--c); color: #000; }
 .empty { color: var(--dim); padding: 40px 0; text-align: center; }
 
-/* ---------- dialogs: lab reports ---------- */
+/* ---------- dialogs: recipe cards ---------- */
 dialog {
   border: 1px solid var(--line); border-radius: 2px; background-color: var(--paper); color: var(--text); padding: 0;
   width: min(920px, calc(100vw - 24px)); max-height: calc(100vh - 32px);
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 16px 16px;
+  /* ruled like a recipe card */
+  background-image: repeating-linear-gradient(180deg, transparent 0 23px, var(--grid) 23px 24px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--paper); z-index: 1; }
@@ -234,9 +262,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .72); backdrop-filter: blur(3px); }
 @media (max-width: 720px) { .sheet { grid-template-columns: 1fr; } }
 .big { border: 1px solid var(--c); aspect-ratio: 1; display: grid; place-items: center; position: relative;
   background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 28%, transparent), transparent 65%); }
-.big span { font-family: var(--drip); font-size: 128px; color: var(--c); text-shadow: 0 0 30px var(--c); }
-.big small { position: absolute; top: 8px; left: 10px; font-size: 11px; color: var(--dim); }
-.big em { position: absolute; top: 8px; right: 10px; font-size: 11px; color: var(--c); font-style: normal; }
+.big .jar { width: auto; height: 86%; }
+.big .jar-label { left: 50%; right: auto; top: 54%; width: 42%; transform: translate(-50%, -50%); padding: 6px 4px 8px; }
+.big .jar-label span { font-family: var(--drip); font-size: clamp(48px, 9vw, 70px); line-height: 1; color: var(--c); text-shadow: 0 0 24px var(--c); }
+.big .jar-label small { font-size: 10px; color: var(--dim); }
+.big .jar-label em { font-style: normal; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--ing, var(--dim)); text-align: center; }
+.big .kind { position: absolute; top: 8px; right: 10px; font-size: 11px; color: var(--c); font-style: normal; }
 .sheet img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--line); margin-top: 10px; display: block; }
 .sheet audio { width: 100%; margin-top: 10px; }
 .sheet h3 { margin: 0 0 4px; font-size: 24px; }
@@ -265,7 +296,8 @@ label.chk input { margin-top: 2px; }
 /* cart */
 #cart { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(420px, 100vw); border-width: 0 0 0 1px; }
 .line { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.line .sym { width: 52px; height: 52px; border: 1px solid var(--c); display: grid; place-items: center; font-family: var(--drip); font-size: 24px; color: var(--c); }
+/* a little jar: lid on top, rounded glass under it */
+.line .sym { width: 44px; height: 52px; margin: 0 4px; border: 1.5px solid var(--c); border-top: 8px solid var(--c); border-radius: 6px 6px 14px 14px; background: rgba(5, 1, 12, .6); display: grid; place-items: center; font-family: var(--drip); font-size: 24px; color: var(--c); }
 .line .t { font-size: 13px; }
 .rm { background: none; border: 0; color: var(--dim); font-size: 12px; padding: 0; text-decoration: underline; }
 .total { display: flex; justify-content: space-between; font-weight: 600; margin: 16px 0; font-size: 16px; }
@@ -292,13 +324,14 @@ footer .copy { margin-left: auto; }
   .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .group { width: 100%; }
   .elements { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .el { padding: 8px 9px; }
+  .el { padding: 4px 0 6px; }
+  .cell::after { left: -6px; right: -6px; }
   .el-name { font-size: 13px; }
   footer .copy { margin-left: 0; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .cell { transform: none; }
+  .el { transform: none; }
   .drips { display: none; }
 }
 </style>
@@ -309,10 +342,10 @@ footer .copy { margin-left: auto; }
 <body>
 <header>
   <div class="wrap">
-    <a class="logo" href="./" id="logo"><b>Soup Lab</b><small id="brand">LucidSoup Drops</small></a>
+    <a class="logo" href="./" id="logo"><b>Soup Pantry</b><small id="brand">LucidSoup Drops</small></a>
     <nav data-lucid-chrome-slot aria-label="Store">
-      <button class="btn" id="btn-library" title="My downloads">⬇ <span class="lbl">My downloads</span></button>
-      <button class="btn" id="btn-cart" title="Cart">🧪 <span class="lbl">Cart</span> <span class="badge" id="cart-count" data-n="0">0</span></button>
+      <button class="btn" id="btn-library" title="My downloads"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="2.5" width="12" height="4" rx="1.2" fill="currentColor"/><path d="M7 7H17Q20 7.5 20 11V19Q20 21.5 17 21.5H7Q4 21.5 4 19V11Q4 7.5 7 7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 10.5V17M9 14.5L12 17.5L15 14.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <span class="lbl">My downloads</span></button>
+      <button class="btn" id="btn-cart" title="Cart"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 10H19V17Q19 20 16 20H8Q5 20 5 17Z" fill="currentColor" opacity=".25"/><path d="M5 10H19V17Q19 20 16 20H8Q5 20 5 17ZM3 11H5M19 11H21M8 7Q9 5 8 3M12 7Q13 5 12 3M16 7Q17 5 16 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> <span class="lbl">Cart</span> <span class="badge" id="cart-count" data-n="0">0</span></button>
     </nav>
   </div>
   <svg class="drips" id="drips" aria-hidden="true" preserveAspectRatio="none"></svg>
@@ -322,27 +355,27 @@ footer .copy { margin-left: auto; }
   <div id="banners"></div>
   <section class="hero" aria-labelledby="hero-title">
     <div>
-      <div class="kicker">LucidSoup · experimental audio laboratory</div>
-      <h1 id="hero-title">Soup Lab</h1>
-      <p id="hero-tag">Plugins, instruments and strange devices brewed in-house, each one measured, tested and catalogued in the periodic table below. Pay once, download instantly, keep forever.</p>
-      <div class="readouts" aria-label="Lab readouts">
-        <div class="readout"><span>Specimens</span><b id="r-count">—</b></div>
-        <div class="readout"><span>Classes</span><b id="r-classes">—</b></div>
+      <div class="kicker">LucidSoup · a pantry of sound ingredients</div>
+      <h1 id="hero-title">Soup Pantry</h1>
+      <p id="hero-tag">Plugins, instruments and strange devices simmered in-house, each one sealed in its own spice jar on the rack below. Pay once, download instantly, keep forever.</p>
+      <div class="readouts" aria-label="Pantry stock">
+        <div class="readout"><span>Jars</span><b id="r-count">—</b></div>
+        <div class="readout"><span>Shelves</span><b id="r-classes">—</b></div>
         <div class="readout"><span>Free</span><b id="r-free">—</b></div>
         <div class="readout"><span>Tuned to</span><b>432Hz</b></div>
       </div>
     </div>
-    <svg class="apparatus" id="apparatus" viewBox="0 0 520 380" role="img" aria-label="A flask of bubbling psychedelic soup feeding a train of turning gears"></svg>
+    <svg class="apparatus" id="apparatus" viewBox="0 0 520 380" role="img" aria-label="A spice rack of jars over a pot of bubbling psychedelic soup, with a dripping ladle and a simmer dial"></svg>
   </section>
 
   <section aria-labelledby="table-title">
     <div class="table-head">
-      <h2 id="table-title">The Periodic Table of Soup</h2>
+      <h2 id="table-title">The Spice Rack</h2>
       <span class="small" id="table-meta"></span>
     </div>
     <div class="ruler" aria-hidden="true"></div>
-    <div class="legend" id="legend" role="group" aria-label="Filter by class"></div>
-    <div id="table" aria-live="polite"><div class="empty">Calibrating instruments…</div></div>
+    <div class="legend" id="legend" role="group" aria-label="Filter by shelf"></div>
+    <div id="table" aria-live="polite"><div class="empty">Stocking the shelves…</div></div>
   </section>
 </main>
 
@@ -358,7 +391,7 @@ footer .copy { margin-left: auto; }
   </div>
 </footer>
 
-<dialog id="pdp" aria-label="Specimen sheet"></dialog>
+<dialog id="pdp" aria-label="Jar sheet"></dialog>
 <dialog id="cart" aria-label="Cart"></dialog>
 <dialog id="downloads" aria-label="Downloads"></dialog>
 <dialog id="library" aria-label="My downloads"></dialog>
