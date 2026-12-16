@@ -1,8 +1,8 @@
 {
-  "version": "1.0.1",
-  "publishedAt": "2026-12-15T22:55:55Z",
-  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.1/SoupControl.exe",
-  "sha256": "f1303015689bf35dc910cd2c5275a43bb0aaa14ef029b010e22421ad9d2f0de0",
-  "sizeBytes": 82015884,
-  "notes": "Added built-in self-updater (checks lucidsoup.github.io, verifies SHA-256, updates in place) and web/PowerShell updater support."
+  "version": "1.0.2",
+  "publishedAt": "2026-12-16T15:43:04Z",
+  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.2/SoupControl.exe",
+  "sha256": "e0dd5ccf7bcbdc6d335e0ea3ef6c2f988d9a68eec6bba22c6c163468ed39ecde",
+  "sizeBytes": 82021525,
+  "notes": "Replaced Windows osk.exe with a built-in dwell-ready on-screen keyboard so dwell clicking works reliably on every key without stealing focus."
 }
