@@ -1,8 +1,8 @@
 {
-  "version": "1.0.3",
-  "publishedAt": "2026-12-16T16:17:41Z",
-  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.3/SoupControl.exe",
-  "sha256": "e11ac25d162c3547437d1925e8ec0b23438a394a2e55351802511c224fe5a9fc",
-  "sizeBytes": 82066330,
-  "notes": "Added offline predictive text and next-word suggestions to the built-in on-screen keyboard, with local adaptive learning, contraction/typo matching, smart punctuation spacing, and a Predict On/Off toggle."
+  "version": "1.0.4",
+  "publishedAt": "2026-12-16T16:46:51Z",
+  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.4/SoupControl.exe",
+  "sha256": "b99f36b524c1cb1b180a3361c4ec16327b2024a3749c8a1bf6cded65989f002e",
+  "sizeBytes": 82074878,
+  "notes": "Upgraded predictive text to learn continuously as you type: adapts to your words, 2- and 3-word phrases, sentence starters, and recent conversation topics, with one-tap '+ word' teaching for new words, automatic typo undo on Backspace, and Settings -> Manage learned words."
 }
