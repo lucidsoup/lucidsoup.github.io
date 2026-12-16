@@ -281,17 +281,38 @@
         var RIPPER_BUILT_IN = 'https://vst-library.fly.dev';
         var ripperOverride = '';          // test hook; wins over everything
 
+        /* A saved address counts only when it is a whole one: https:// and a
+           host, or http:// on this computer. A saved address with no https://
+           used to be fetched as a page of this site, GitHub answered 404, and
+           every link failed. Now it is set aside and the shared service is
+           used. Same rule as the SP-404 converter.
+           Returns the clean address, '' for nothing saved, null for not an address. */
+        function svcAddr(raw) {
+            var str = String(raw || '').trim().replace(/\/+$/, '');
+            if (!str) return '';
+            try {
+                var u = new URL(str);
+                var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+                if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) {
+                    return (u.origin + u.pathname).replace(/\/+$/, '');
+                }
+            } catch (e) {}
+            return null;
+        }
         function svcCfg() {
             if (ripperOverride) return { url: ripperOverride, key: '', mine: true };
-            var url = '', key = '', off = false;
+            var raw = '', key = '', off = false;
             try {
-                url = (localStorage.getItem('lucid.svc.url') || '').trim().replace(/\/+$/, '');
+                raw = localStorage.getItem('lucid.svc.url') || '';
                 key = localStorage.getItem('lucid.svc.key') || '';
                 off = localStorage.getItem('lucid.svc.off') === '1';
             } catch (e) { /* private window: fall through to the shared one */ }
-            if (url) return { url: url, key: key, mine: true };
-            if (off) return { url: '', key: '', off: true };
-            return { url: RIPPER_BUILT_IN, key: '', mine: false };
+            var addr = svcAddr(raw);
+            if (addr) return { url: addr, key: key, mine: true };
+            var ignored = addr === null ? raw.trim() : '';
+            if (off) return { url: '', key: '', off: true, ignored: ignored };
+            // The key went with the address that was set aside: not sent.
+            return { url: RIPPER_BUILT_IN, key: '', mine: false, ignored: ignored };
         }
 
         function startPlayer(name, how, loop) {
@@ -333,7 +354,11 @@
             return ask().then(function (r) {
                 if (!r.ok) {
                     return r.json().catch(function () { return {}; }).then(function (j) {
-                        throw new Error(j.error || ('The audio service answered HTTP ' + r.status + '.'));
+                        if (j && j.error) throw new Error(j.error);
+                        throw new Error((cfg.mine ? 'Your service at ' : 'The audio service at ') +
+                            cfg.url.replace(/^https?:\/\//, '') + ' answered HTTP ' + r.status +
+                            (r.status === 404 ? ', so that address is not an audio service. ' +
+                                'Open Audio service and press Clear.' : '.'));
                     });
                 }
                 step('got it \u2014 loading\u2026');
@@ -522,6 +547,7 @@
             read: read, fromTab: fromTab, fromInput: fromInput, fromFile: fromFile, fromUrl: fromUrl,
             set ripper(v) { ripperOverride = v; },
             get service() { return svcCfg(); },
+            sharedService: RIPPER_BUILT_IN,
             none: setNone, ensure: ensure, unlock: unlock,
             // A source can be attached and still not be making a sound,
             // which from the outside looks exactly like a broken page. This
@@ -1904,9 +1930,11 @@
         var c = Ears.service;
         svcWhich.textContent = c.off ? 'No audio service — links the browser cannot read will not play.'
                              : c.mine ? 'Using your own service at ' + c.url
+                             : c.ignored ? 'Using the shared service. The saved address \u201c' + c.ignored +
+                                           '\u201d is not a full https:// address, so it is not used. Press Clear to remove it.'
                              : 'Using the shared service — twenty clips an hour per address.';
         try {
-            svcUrl.value = localStorage.getItem('lucid.svc.url') || '';
+            svcUrl.value = localStorage.getItem('lucid.svc.url') || '';   // a set-aside one too, so it can be cleared
             svcKey.value = localStorage.getItem('lucid.svc.key') || '';
         } catch (e) {}
     }
@@ -1928,8 +1956,14 @@
         svcNote('Back to the shared service.', 'good');
     });
     document.getElementById('svccheck').addEventListener('click', function () {
-        var u = svcUrl.value.trim().replace(/\/+$/, '');
-        if (!u) { svcNote('Put an address in first.', 'bad'); return; }
+        var typed = svcUrl.value.trim().replace(/\/+$/, '');
+        // An empty box means the shared service, so Check checks that one.
+        var u = typed || Ears.sharedService;
+        if (typed && !/^https:\/\/[^\/]+|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(typed)) {
+            svcNote('\u201c' + typed + '\u201d is not a full address. It must start with https://. ' +
+                    'Leave the box empty to use the shared service.', 'bad');
+            return;
+        }
         svcNote('Asking ' + u + '…');
         var opts = svcKey.value ? { headers: { authorization: 'Bearer ' + svcKey.value } } : {};
         fetch(u + '/health', opts).then(function (r) {
@@ -1940,7 +1974,7 @@
                 if (j.needsToken && !j.keyOk) { svcNote('It answered, but that key is wrong.', 'bad'); return; }
                 svcNote('Answered. yt-dlp ' + (j.ytdlp || '?') + ', ' +
                         (j.ratePerHour ? j.ratePerHour + ' clips an hour per address' : 'no per-address limit') +
-                        '. Press Save to use it.', 'good');
+                        (typed ? '. Press Save to use it.' : '. The shared service is working.'), 'good');
             });
         }).catch(function (e) {
             svcNote('No answer from ' + u + '. ' +
