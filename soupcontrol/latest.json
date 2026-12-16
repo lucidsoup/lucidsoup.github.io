@@ -1,8 +1,8 @@
 {
-  "version": "1.0.2",
-  "publishedAt": "2026-12-16T15:43:04Z",
-  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.2/SoupControl.exe",
-  "sha256": "e0dd5ccf7bcbdc6d335e0ea3ef6c2f988d9a68eec6bba22c6c163468ed39ecde",
-  "sizeBytes": 82021525,
-  "notes": "Replaced Windows osk.exe with a built-in dwell-ready on-screen keyboard so dwell clicking works reliably on every key without stealing focus."
+  "version": "1.0.3",
+  "publishedAt": "2026-12-16T16:17:41Z",
+  "downloadUrl": "https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupcontrol-v1.0.3/SoupControl.exe",
+  "sha256": "e11ac25d162c3547437d1925e8ec0b23438a394a2e55351802511c224fe5a9fc",
+  "sizeBytes": 82066330,
+  "notes": "Added offline predictive text and next-word suggestions to the built-in on-screen keyboard, with local adaptive learning, contraction/typo matching, smart punctuation spacing, and a Predict On/Off toggle."
 }
