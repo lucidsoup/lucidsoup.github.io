@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ShermBabyShuffle — Galaxy Tab Update</title>
-<meta name="description" content="Download and update ShermBabyShuffle (808, 303, TR-8S Mixer, Effects Rack & Sample Sequencer) for Samsung Galaxy Tab.">
+<title>ShermBabyShuffle &amp; VALVEBOX — Galaxy Tab Apps</title>
+<meta name="description" content="Download and update ShermBabyShuffle (808, 303, TR-8S Mixer, Effects Rack &amp; Sample Sequencer) and VALVEBOX (sampling groovebox) for Samsung Galaxy Tab.">
 <style>
   :root {
     --bg: #121214;
@@ -223,6 +223,38 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     word-break: break-all;
   }
+  /* VALVEBOX card: its own walnut-and-amber palette. */
+  .card.valvebox {
+    background: linear-gradient(160deg, #2a201a 0%, #1b1512 70%);
+    border-color: #4e3e33;
+  }
+  .card.valvebox h1 { color: #ffb347; }
+  .card.valvebox .stat { background: #3a2e26; }
+  .card.valvebox .btn.primary {
+    background: #ffb347;
+    box-shadow: 0 8px 28px rgba(255, 122, 26, 0.35);
+  }
+  .card.valvebox .btn.secondary { background: #3a2e26; border-color: #4e3e33; }
+  .card.valvebox .notes {
+    background: rgba(255, 179, 71, 0.08);
+    border-color: rgba(255, 179, 71, 0.3);
+    color: #ffb347;
+  }
+  .card.valvebox h2 { color: #ffb347; margin-top: 22px; }
+  .card.valvebox .features li { background: #3a2e26; border-left-color: #ff7a1a; }
+  .card.valvebox .features li:nth-child(2) { border-left-color: #ffb347; }
+  .card.valvebox .features li:nth-child(3) { border-left-color: #2ec4b6; }
+  .card.valvebox .features li:nth-child(4) { border-left-color: #e84393; }
+  .valve {
+    display: inline-block;
+    width: 14px;
+    height: 24px;
+    margin-right: 10px;
+    vertical-align: -2px;
+    border-radius: 7px;
+    background: #ffb347;
+    box-shadow: 0 0 18px 6px rgba(255, 122, 26, 0.55);
+  }
 </style>
 </head>
 <body>
@@ -255,6 +287,47 @@
     <div class="sha" id="sha"></div>
   </section>
 
+  <section class="card valvebox" id="valvebox">
+    <h1><span class="valve" aria-hidden="true"></span>VALVEBOX</h1>
+    <p class="subtitle">Sampling groovebox for Galaxy Tab — also an Audio Unit for Ableton Live</p>
+
+    <div class="meta">
+      <div class="stat"><div class="k">Version</div><div class="v" id="vbVer">—</div></div>
+      <div class="stat"><div class="k">Build</div><div class="v" id="vbBuild">—</div></div>
+      <div class="stat"><div class="k">APK Size</div><div class="v" id="vbSize">—</div></div>
+      <div class="stat"><div class="k">Updated</div><div class="v" id="vbDate">—</div></div>
+    </div>
+
+    <div class="cta-wrap">
+      <a class="btn primary" id="vbDlBtn" href="VALVEBOX.apk" download="VALVEBOX.apk">
+        ⬇ Download &amp; Install APK
+      </a>
+    </div>
+
+    <div class="notes" id="vbNotes"></div>
+    <div class="sha" id="vbSha"></div>
+
+    <h2>What's Inside</h2>
+    <ul class="features">
+      <li>
+        <strong>11 Parts</strong>
+        <span>8 drum parts, 2 melodic keys parts with a playable keyboard, and a slice part that cuts a loop into 1–16 pieces.</span>
+      </li>
+      <li>
+        <strong>64-Step Sequencer</strong>
+        <span>8 patterns, accents, per-step notes and slices, swing, and motion recording of knob moves per step.</span>
+      </li>
+      <li>
+        <strong>Valve &amp; FX</strong>
+        <span>Tube-style valve drive with bias, plus 3 slots: delay, reverb, chorus, decimator, stutter, filter sweep, ring mod.</span>
+      </li>
+      <li>
+        <strong>Your Sounds</strong>
+        <span>Load audio files or record the mic into any part. Multi-touch pads for finger drumming.</span>
+      </li>
+    </ul>
+  </section>
+
   <section class="card">
     <h2>What's Inside</h2>
     <ul class="features">
@@ -280,8 +353,8 @@
   <section class="card">
     <h2>Update on Galaxy Tab</h2>
     <ol>
-      <li>Tap <strong>Download &amp; Install APK</strong> above right in Chrome on the Galaxy Tab.</li>
-      <li>Tap <strong>Open</strong> on the download bar (or open <em>My Files → Downloads → ShermBabyShuffle.apk</em>) and tap <strong>Update</strong>.</li>
+      <li>Tap <strong>Download &amp; Install APK</strong> on the app you want, in Chrome on the Galaxy Tab.</li>
+      <li>Tap <strong>Open</strong> on the download bar (or open <em>My Files → Downloads</em>) and tap <strong>Install</strong> or <strong>Update</strong>.</li>
       <li>Once v1.2+ is installed, you can also tap the <strong>UPDATE</strong> button inside the app — it checks this page automatically over the internet.</li>
     </ol>
     <div class="url-box">
@@ -329,7 +402,30 @@
     }
   }
 
-  $("refreshBtn").addEventListener("click", load);
+  async function loadValvebox() {
+    try {
+      const res = await fetch("valvebox.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const m = await res.json();
+      const ver = "v" + (m.versionName || "?");
+      $("vbVer").textContent = ver;
+      $("vbBuild").textContent = "#" + (m.versionCode || "?");
+      $("vbSize").textContent = m.size ? Math.round(m.size / 1024) + " KB" : "—";
+      $("vbDate").textContent = m.builtAt ? new Date(m.builtAt).toLocaleDateString() : "—";
+      $("vbDlBtn").href = (m.apk || "VALVEBOX.apk") + "?v=" + encodeURIComponent(m.versionCode || Date.now());
+      $("vbDlBtn").textContent = "⬇ Download & Install " + ver;
+      if (m.notes && m.notes.trim()) {
+        $("vbNotes").style.display = "block";
+        $("vbNotes").textContent = "Release notes: " + m.notes.trim();
+      }
+      if (m.sha256) $("vbSha").textContent = "SHA-256: " + m.sha256;
+    } catch (err) {
+      $("vbVer").textContent = "Latest";
+      $("vbBuild").textContent = "APK";
+    }
+  }
+
+  $("refreshBtn").addEventListener("click", () => { load(); loadValvebox(); });
   $("copyBtn").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(manifestLink);
@@ -340,6 +436,7 @@
     }
   });
   load();
+  loadValvebox();
 })();
 </script>
 </body>

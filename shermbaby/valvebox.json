@@ -1,0 +1,9 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0",
+  "apk": "VALVEBOX.apk",
+  "sha256": "52a853221edeeeaff5396f9edf0dfb69f6cf6bf675222e0fb039bf33199367b9",
+  "size": 53820,
+  "notes": "First release: 11-part sampling groovebox (8 drums, 2 keys, slice), 64-step sequencer with accents and motion, valve drive, 3 FX slots, mic and file sampling. Same patterns and sounds as the VALVEBOX AU for Ableton.",
+  "builtAt": "2026-12-16T21:44:58Z"
+}
