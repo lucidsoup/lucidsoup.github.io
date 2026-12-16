@@ -76,7 +76,7 @@
         { id: 'blackboxfx',     label: 'BlackboxFX', sub: 'control',       hash: 'blackboxfx',     shape: 'leek',   d: 80, ring: 1, a: .69 },
         { id: 'playground',     label: 'Playground', sub: 'audio \u2192 visuals', href: 'playground.html', shape: 'noodle', d: 82, ring: 1, a: .89 },
 
-        { id: 'store',          label: 'Soup Lab',   sub: 'store',         href: 'store/',         shape: 'garlic', d: 80, ring: 2, a: .04 },
+        { id: 'store',          label: 'Soup Pantry', sub: 'store',         href: 'store/',         shape: 'garlic', d: 80, ring: 2, a: .04 },
         { id: 'watch',          label: 'Watchlist',  sub: 'what to watch', href: 'watch.html',     shape: 'lotus',  d: 78, ring: 2, a: .72 },
         { id: 'gallery',        label: 'The Gallery',sub: 'the long way',  href: 'gallery.html',   shape: 'fusilli', d: 82, ring: 2, a: .17 },
         { id: 'play',           label: 'Play',       sub: 'in the browser', href: 'synthsoup/webapp/play/', shape: 'anise', d: 68, ring: 2, a: .42 },

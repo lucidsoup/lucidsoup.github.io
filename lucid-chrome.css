@@ -2,7 +2,7 @@
    The corner (the way back and the menu button), the skip link and the menu
    panel — everything lucid.js injects into a page, and nothing else.
 
-   This lives apart from lucid.css because the Soup Lab store is its own
+   This lives apart from lucid.css because the Soup Pantry store is its own
    design system, with its own :root, its own .panel and its own links: it
    wants the menu and would be restyled from the ground up by the rest of
    lucid.css. A page links this file to get the chrome alone; lucid.css

@@ -56,7 +56,7 @@
         { t: 2, name: 'Visual Playground', tag: 'live', href: '/playground.html',      g: 'core' },
 
         { t: 2, name: 'Watchlist',        tag: 'text',  href: '/watch.html',           g: 'frame' },
-        { t: 3, name: 'Soup Lab \u2014 Store', tag: 'shop', href: '/store/',          g: 'core' },
+        { t: 3, name: 'Soup Pantry \u2014 Store', tag: 'shop', href: '/store/',          g: 'core' },
         { t: 3, name: 'About',            tag: 'text',  href: '/index.html#about',   g: 'frame' },
         { t: 3, name: 'Contact',          tag: 'text',  href: '/index.html#contact', g: 'frame' }
     ];

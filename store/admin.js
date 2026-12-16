@@ -1,5 +1,5 @@
 "use strict";
-// Control Room: the editor for the Soup Lab catalog. Talks only to the `admin`
+// Control Room: the editor for the Soup Pantry catalog. Talks only to the `admin`
 // edge function (which checks the session and does the writes) and uploads
 // files straight to Storage through the signed URLs it hands out. Everything
 // from the catalog is put on the page as text, never as HTML.
@@ -132,7 +132,7 @@ function gate(title, intro, fields, submitLabel, onSubmit) {
 }
 
 function showLogin(msg) {
-  gate("Enter the lab", msg || "Sign in to edit the catalog.", [
+  gate("Enter the pantry", msg || "Sign in to edit the catalog.", [
     field("Email", h("input", { name: "email", type: "email", autocomplete: "username", required: true })),
     field("Passphrase", h("input", { name: "password", type: "password", autocomplete: "current-password", required: true })),
   ], "Sign in", async (f) => {
@@ -146,11 +146,11 @@ function showInvite(code) {
     field("Your name", h("input", { name: "name", autocomplete: "name", maxlength: "60" })),
     field("Email", h("input", { name: "email", type: "email", autocomplete: "username", required: true })),
     field("Passphrase", h("input", { name: "password", type: "password", autocomplete: "new-password", minlength: "10", required: true }), "At least 10 characters."),
-  ], "Join the lab", async (f) => {
+  ], "Join the pantry", async (f) => {
     const r = await api("accept", { code, name: f.name, email: f.email, password: f.password });
     history.replaceState(null, "", location.pathname);
     signedIn(r);
-    toast("Welcome to the lab.");
+    toast("Welcome to the pantry.");
   });
 }
 
@@ -265,8 +265,8 @@ function renderEditor() {
   const cats = [...new Set([...CATEGORIES, ...state.products.map((p) => p.category).filter(Boolean)])];
   const specsBox = h("div", { style: "display:grid;gap:8px" });
   const drawSpecs = () => specsBox.replaceChildren(...d.specs.map((pair, i) => h("div", { class: "kv" },
-    h("input", { value: pair[0], placeholder: "Label (e.g. Formats)", "aria-label": "Lab data label", oninput: (e) => { pair[0] = e.target.value; touch(); } }),
-    h("input", { value: pair[1], placeholder: "Value", "aria-label": "Lab data value", oninput: (e) => { pair[1] = e.target.value; touch(); } }),
+    h("input", { value: pair[0], placeholder: "Label (e.g. Formats)", "aria-label": "Recipe card label", oninput: (e) => { pair[0] = e.target.value; touch(); } }),
+    h("input", { value: pair[1], placeholder: "Value", "aria-label": "Recipe card value", oninput: (e) => { pair[1] = e.target.value; touch(); } }),
     h("button", { type: "button", class: "warn", "aria-label": "Remove row", onclick: () => { d.specs.splice(i, 1); drawSpecs(); touch(); } }, "×"))));
   drawSpecs();
 
@@ -315,7 +315,7 @@ function renderEditor() {
     field("Tagline", bind("tagline", h("input", { value: d.tagline, maxlength: "140" })), "One line under the name."),
     field("Description", bind("description", h("textarea", { value: d.description, maxlength: "8000" })), "Blank line = new paragraph."),
     field("Formats", bind("formats", h("input", { value: d.formats, placeholder: "VST3, AU, Standalone" })), "Separate with commas."),
-    h("fieldset", null, h("legend", null, "Lab data"), specsBox,
+    h("fieldset", null, h("legend", null, "Recipe card"), specsBox,
       h("div", null, h("button", { type: "button", onclick: () => { d.specs.push(["", ""]); drawSpecs(); touch(); specsBox.querySelector(".kv:last-child input")?.focus(); } }, "+ Add row"))),
     h("fieldset", null, h("legend", null, "Pictures & sound"), thumbs,
       h("div", { class: "copy" }, ...mediaPicker("image/png,image/jpeg,image/webp,image/gif", true, (u) => { d.images.push(u); drawThumbs(); }, "+ Add pictures"),
