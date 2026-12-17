@@ -12,11 +12,14 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
 import { Engine, renderWav } from './audio.js';
 import { Net, newCode, validCode, checkSample } from './net.js';
-import { UI } from './ui.js';
+import { UI } from './ui.js?v=2';
+import { AudioIn } from './input.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
 const NAME_KEY = 'soupjam.name';
+const REC_KEY = 'soupjam.recLength';
+const REC_LENGTHS = ['free', '1', '2', '4', 'loop'];
 const MAX_SAMPLE_SECONDS = 20;
 const SAMPLE_RATE = 32000;
 
@@ -27,14 +30,17 @@ let ctx = null, engine = null;
 const recs = new Map();        // sid -> { sid, name, sr, pcm }
 const buffers = new Map();     // sid -> AudioBuffer
 let users = [];
-let recorder = null, recordTarget = null, recordTimer = null;
+const audioIn = new AudioIn();
+let recTimer = null;
 let saveTimer = null;
 
 // ---- app surface used by the UI and the network ---------------------------------------
 
 const app = {
     get project() { return project; },
-    recording: false,
+    recState: 'idle',          // 'idle' | 'armed' (waiting for the bar) | 'rec'
+    recLength: REC_LENGTHS.includes(localStorage.getItem(REC_KEY)) ? localStorage.getItem(REC_KEY) : 'loop',
+    setRecLength(v) { if (REC_LENGTHS.includes(v)) { app.recLength = v; localStorage.setItem(REC_KEY, v); } },
     plugins: null,
 
     me() {
@@ -123,6 +129,7 @@ const app = {
     loadFile,
     toggleRecord,
     loadSample,
+    get inputLive() { return audioIn.live; },
 };
 
 const net = new Net(app);
@@ -173,6 +180,8 @@ function setTransport(t) {
     };
     nextStep = null;
     ui.setPlaying(transport.playing);
+    // A take waiting for its bar has nothing to line up with once the music stops.
+    if (!transport.playing && app.recState === 'armed') audioIn.cancel();
 }
 
 /** Host clock ms → this browser's AudioContext time, compensating for output latency. */
@@ -207,7 +216,7 @@ function frame() {
         const p = Math.floor(posAt(net.hostNow() - lat));
         step = p >= 0 ? p % loopSteps(project) : -1;
     }
-    ui.frame(step, id => (engine ? engine.level(id) : 0));
+    ui.frame(step, id => (id === 'input' ? audioIn.level() : engine ? engine.level(id) : 0));
     requestAnimationFrame(frame);
 }
 
@@ -269,14 +278,19 @@ async function encodeSample(audioBuffer, name) {
     return { sid: newSid(), name: cleanText(name, 24).toUpperCase() || 'SAMPLE', sr: SAMPLE_RATE, pcm: pcm.buffer };
 }
 
+/** A decoded take or file → shared sample on the track. */
+async function useBuffer(trackId, audioBuffer, name) {
+    const rec = await encodeSample(audioBuffer, name);
+    addSample(rec);
+    net.sendSample(rec);
+    app.op({ t: 'sample', id: trackId, sid: rec.sid, name: rec.name });
+    return rec;
+}
+
 async function useAudio(trackId, arrayBuffer, name) {
     ensureAudio();
     try {
-        const decoded = await ctx.decodeAudioData(arrayBuffer);
-        const rec = await encodeSample(decoded, name);
-        addSample(rec);
-        net.sendSample(rec);
-        app.op({ t: 'sample', id: trackId, sid: rec.sid, name: rec.name });
+        const rec = await useBuffer(trackId, await ctx.decodeAudioData(arrayBuffer), name);
         app.audition(project.tracks[trackId], 12, 4);
         ui.toast(rec.name + ' shared with the room');
     } catch (e) {
@@ -289,33 +303,115 @@ async function loadSample(trackId, file) {
     useAudio(trackId, await file.arrayBuffer(), file.name.replace(/\.[^.]+$/, ''));
 }
 
-async function toggleRecord(trackId) {
-    if (recorder) { recorder.stop(); return; }
+// ---- external audio input -------------------------------------------------------------
+
+/** Opens the saved input if it is not open yet. Returns false (and says why) if it can't. */
+async function openInput(device) {
     ensureAudio();
-    let stream;
     try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        await audioIn.open(ctx, engine.bus, device);
+        return true;
     } catch (e) {
-        return ui.toast('Microphone not available');
+        const why = e && e.name === 'NotAllowedError' ? 'Audio input was blocked — allow the microphone for this site'
+            : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'That input is not connected'
+            : 'Audio input not available' + (e && e.message ? ': ' + e.message : '');
+        ui.toast(why);
+        audioIn.onChange();
+        return false;
     }
-    const chunks = [];
-    recorder = new MediaRecorder(stream);
-    recordTarget = trackId;
-    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = async () => {
-        clearTimeout(recordTimer);
-        stream.getTracks().forEach(t => t.stop());
-        recorder = null;
-        app.recording = false;
-        ui.renderInspector();
-        const blob = new Blob(chunks, { type: chunks[0] ? chunks[0].type : 'audio/webm' });
-        if (blob.size > 0) useAudio(recordTarget, await blob.arrayBuffer(), 'MIC ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    };
-    recorder.start();
-    app.recording = true;
-    recordTimer = setTimeout(() => recorder && recorder.stop(), MAX_SAMPLE_SECONDS * 1000);
+}
+
+function setRecState(s) {
+    app.recState = s;
     ui.renderInspector();
-    ui.toast('Recording… tap Stop when done');
+}
+
+/**
+ * Sampler record button. With the music playing and a bar length chosen, the take
+ * arms, starts exactly on the next bar line and stops after that many bars, then lands
+ * on the track as a sample (with a note placed where it was played, if the track is
+ * empty) so it loops in time for everyone. Otherwise it records until Stop.
+ */
+async function toggleRecord(trackId) {
+    if (app.recState === 'armed') { audioIn.cancel(); return; }
+    if (app.recState === 'rec') { audioIn.stop(); return; }
+    if (!audioIn.live && !(await openInput())) return;
+    if (ctx.state !== 'running') await ctx.resume();
+
+    let from, to, at = null, bars = 0;
+    if (app.recLength !== 'free' && transport.playing) {
+        bars = Math.min(app.recLength === 'loop' ? project.bars : +app.recLength, project.bars);
+        const stepMs = 15000 / transport.bpm, perfNow = performance.now();
+        const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+        // Next bar line at least 60 ms out, so the tap is listening before it arrives.
+        const bar = Math.max(transport.step, Math.ceil((posAt(net.hostNow()) + 60 / stepMs) / 16) * 16);
+        from = toCtxTime(transport.anchor + (bar - transport.step) * stepMs, ts, perfNow);
+        to = from + bars * 16 * stepMs / 1000;
+        at = bar % loopSteps(project);
+        if (to - from > MAX_SAMPLE_SECONDS) ui.toast('Takes are capped at ' + MAX_SAMPLE_SECONDS + ' s at this tempo');
+        setRecState('armed');
+        ui.toast('Armed — recording starts on the next bar');
+        clearTimeout(recTimer);
+        recTimer = setTimeout(() => { if (app.recState === 'armed' && audioIn.capturing) setRecState('rec'); }, Math.max(0, (from - ctx.currentTime) * 1000));
+    } else {
+        from = ctx.currentTime;
+        to = Infinity;
+        setRecState('rec');
+        ui.toast(app.recLength === 'free' ? 'Recording… tap Stop when done' : 'Recording… (press Play first to record in time)');
+    }
+
+    const take = await audioIn.capture(from, to);
+    clearTimeout(recTimer);
+    setRecState('idle');
+    if (take === 'silent') return ui.toast('Nothing came in — check the input and its gain');
+    if (!take) return;
+    const tr = project.tracks[trackId];
+    if (!tr) return;
+    const name = 'IN ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    try {
+        const rec = await useBuffer(trackId, take, name);
+        if (at !== null && project.tracks[trackId] && !Object.keys(project.tracks[trackId].notes).length) {
+            app.op({ t: 'note', id: trackId, k: '12:' + at, v: { l: Math.min(64, bars * 16, loopSteps(project) - at), v: 1 } });
+            ui.toast(rec.name + ' recorded in time and shared');
+        } else ui.toast(rec.name + ' shared with the room');
+    } catch (e) {
+        ui.toast('Could not use that recording');
+    }
+}
+
+/** The "Audio in" box in the Mix pane: device, gain, live monitoring, latency trim. */
+function bindInputPanel() {
+    const sel = $('#in-dev'), knobs = $('#in-knobs');
+    const specs = [
+        ['gain', 'Gain', 0, 2, 1],
+        ['monitor', 'Monitor', ['off', 'on'], 'off'],
+        ['offset', 'Rec trim', -100, 250, 0, 1],
+    ];
+    for (const s of specs) {
+        const r = ui._slider(s, audioIn.settings[s[0]], v => audioIn.set(s[0], v));
+        if (s[0] === 'offset') r.title = 'Milliseconds to shift bar-synced takes later (+) or earlier (−) if they land off the beat';
+        if (s[0] === 'monitor') r.title = 'Hear the input live through the master. Use headphones, or leave off if your interface monitors directly';
+        knobs.append(r);
+    }
+    const fill = async () => {
+        const devs = await audioIn.devices().catch(() => []);
+        const cur = audioIn.live ? audioIn.settings.device || '*' : '';
+        sel.textContent = '';
+        const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.append(o); };
+        opt('', 'Off');
+        opt('*', 'Default input');
+        devs.forEach((d, i) => opt(d.deviceId, d.label || 'Input ' + (i + 1)));
+        if (cur && ![...sel.options].some(o => o.value === cur)) opt(cur, audioIn.label || 'Selected input');
+        sel.value = cur;
+        $('#audio-in').classList.toggle('live', audioIn.live);
+    };
+    audioIn.onChange = () => { fill(); ui.renderInspector(); };
+    sel.addEventListener('change', async () => {
+        if (!sel.value) { audioIn.close(); fill(); ui.renderInspector(); return; }
+        if (await openInput(sel.value === '*' ? '' : sel.value)) ui.toast('Input on' + (audioIn.label ? ': ' + audioIn.label : ''));
+    });
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', fill);
+    fill();
 }
 
 // ---- files --------------------------------------------------------------------------------
@@ -530,6 +626,7 @@ window.addEventListener('unhandledrejection', e => {
 });
 
 bindLobby();
+bindInputPanel();
 ui.full();
 ui.showPane('edit');
 idbLoadAll();
