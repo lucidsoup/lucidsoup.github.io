@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ShermBabyShuffle &amp; VALVEBOX — Galaxy Tab Apps</title>
-<meta name="description" content="Download and update ShermBabyShuffle (808, 303, TR-8S Mixer, Effects Rack &amp; Sample Sequencer) and VALVEBOX (sampling groovebox) for Samsung Galaxy Tab.">
+<title>ShermBabyShuffle, VALVEBOX &amp; FIELDBOX — Galaxy Tab Apps</title>
+<meta name="description" content="Download and update ShermBabyShuffle (808, 303, TR-8S Mixer, Effects Rack &amp; Sample Sequencer), VALVEBOX (sampling groovebox), and FIELDBOX (field recorder &amp; slice sampler) for Samsung Galaxy Tab.">
 <style>
   :root {
     --bg: #121214;
@@ -255,6 +255,39 @@
     background: #ffb347;
     box-shadow: 0 0 18px 6px rgba(255, 122, 26, 0.55);
   }
+
+  /* FIELDBOX card: brushed titanium, walnut trim, glowing amber OLED & crimson REC LED. */
+  .card.fieldbox {
+    background: linear-gradient(160deg, #272826 0%, #151513 72%);
+    border-color: #555650;
+  }
+  .card.fieldbox h1 { color: #ffc747; }
+  .card.fieldbox .stat { background: #262522; border: 1px solid #3a3832; }
+  .card.fieldbox .btn.primary {
+    background: linear-gradient(180deg, #ffc747 0%, #eb9e24 100%);
+    color: #14120e;
+    box-shadow: 0 8px 28px rgba(255, 199, 71, 0.30);
+  }
+  .card.fieldbox .notes {
+    background: rgba(255, 199, 71, 0.08);
+    border-color: rgba(255, 199, 71, 0.30);
+    color: #ffc747;
+  }
+  .card.fieldbox h2 { color: #ffc747; margin-top: 22px; }
+  .card.fieldbox .features li { background: #22211e; border-left-color: #f53829; }
+  .card.fieldbox .features li:nth-child(2) { border-left-color: #ffc747; }
+  .card.fieldbox .features li:nth-child(3) { border-left-color: #38a8fa; }
+  .card.fieldbox .features li:nth-child(4) { border-left-color: #57d96b; }
+  .rec-led {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 12px;
+    vertical-align: 3px;
+    border-radius: 999px;
+    background: #f53829;
+    box-shadow: 0 0 16px 5px rgba(245, 56, 41, 0.65);
+  }
 </style>
 </head>
 <body>
@@ -285,6 +318,48 @@
 
     <div class="notes" id="notes"></div>
     <div class="sha" id="sha"></div>
+  </section>
+
+
+  <section class="card fieldbox" id="fieldbox">
+    <h1><span class="rec-led" aria-hidden="true"></span>FIELDBOX</h1>
+    <p class="subtitle">Vintage hardware field recorder &amp; slice sampler for Galaxy Tab — also built into SoupMaster</p>
+
+    <div class="meta">
+      <div class="stat"><div class="k">Version</div><div class="v" id="fbVer">—</div></div>
+      <div class="stat"><div class="k">Build</div><div class="v" id="fbBuild">—</div></div>
+      <div class="stat"><div class="k">APK Size</div><div class="v" id="fbSize">—</div></div>
+      <div class="stat"><div class="k">Updated</div><div class="v" id="fbDate">—</div></div>
+    </div>
+
+    <div class="cta-wrap">
+      <a class="btn primary" id="fbDlBtn" href="FIELDBOX.apk" download="FIELDBOX.apk">
+        ⬇ Download &amp; Install APK
+      </a>
+    </div>
+
+    <div class="notes" id="fbNotes"></div>
+    <div class="sha" id="fbSha"></div>
+
+    <h2>What's Inside</h2>
+    <ul class="features">
+      <li>
+        <strong>Field Recorder &amp; Pre-Roll</strong>
+        <span>Live mic capture with 0–500 ms circular buffer, LISTEN monitor, rolling amber OLED waveform, and stereo L/R VU meters.</span>
+      </li>
+      <li>
+        <strong>Transient Auto-Chop</strong>
+        <span>Auto-detect transients with adjustable sensitivity or chop 4/8/16 even slices across an interactive rainbow waveform.</span>
+      </li>
+      <li>
+        <strong>Tone &amp; Slice Sculpt</strong>
+        <span>Real-time Bass &amp; Treble shelf EQ, Low-Pass &amp; High-Pass filters, tape drive, Mono folddown, plus per-slice Pitch, Speed, Gain &amp; Reverse.</span>
+      </li>
+      <li>
+        <strong>Flip Sequencer &amp; Crate</strong>
+        <span>Multi-touch slice pads, 16-step Flip sequencer with swing &amp; pattern scatter, audio file import, and 3 starter field takes.</span>
+      </li>
+    </ul>
   </section>
 
   <section class="card valvebox" id="valvebox">
@@ -425,7 +500,31 @@
     }
   }
 
-  $("refreshBtn").addEventListener("click", () => { load(); loadValvebox(); });
+
+  async function loadFieldbox() {
+    try {
+      const res = await fetch("fieldbox.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const m = await res.json();
+      const ver = "v" + (m.versionName || "?");
+      $("fbVer").textContent = ver;
+      $("fbBuild").textContent = "#" + (m.versionCode || "?");
+      $("fbSize").textContent = m.size ? Math.round(m.size / 1024) + " KB" : "—";
+      $("fbDate").textContent = m.builtAt ? new Date(m.builtAt).toLocaleDateString() : "—";
+      $("fbDlBtn").href = (m.apk || "FIELDBOX.apk") + "?v=" + encodeURIComponent(m.versionCode || Date.now());
+      $("fbDlBtn").textContent = "⬇ Download & Install " + ver;
+      if (m.notes && m.notes.trim()) {
+        $("fbNotes").style.display = "block";
+        $("fbNotes").textContent = "Release notes: " + m.notes.trim();
+      }
+      if (m.sha256) $("fbSha").textContent = "SHA-256: " + m.sha256;
+    } catch (err) {
+      $("fbVer").textContent = "Latest";
+      $("fbBuild").textContent = "APK";
+    }
+  }
+
+  $("refreshBtn").addEventListener("click", () => { load(); loadFieldbox(); loadValvebox(); });
   $("copyBtn").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(manifestLink);
@@ -436,6 +535,7 @@
     }
   });
   load();
+  loadFieldbox();
   loadValvebox();
 })();
 </script>

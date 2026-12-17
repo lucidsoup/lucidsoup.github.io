@@ -1,0 +1,9 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0",
+  "apk": "FIELDBOX.apk",
+  "sha256": "38a5a920c82fd276a35ecd0d70378500599420c9f44bbfe279b06e362bd5ad73",
+  "size": 53820,
+  "notes": "First release: Vintage hardware Field Recorder & Slice Sampler with live mic capture, pre-roll buffer, amber/spectral waveform OLED, L/R VU meters, Bass/Treble/LP/HP/Drive tone rack, transient auto-chop, per-slice pitch/speed/reverse, multi-touch slice pads, 16-step Flip sequencer, and audio import.",
+  "builtAt": "2026-12-17T01:55:07Z"
+}
