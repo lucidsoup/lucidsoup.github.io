@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- SoupJam: a jelly jar with a soupy, dripping S. Drawn for this site in its palette. -->
+  <defs>
+    <linearGradient id="jelly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E84393"/>
+      <stop offset="0.55" stop-color="#8A5CF6"/>
+      <stop offset="1" stop-color="#4B2A8C"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F6F1FA" stop-opacity="0.32"/>
+      <stop offset="0.18" stop-color="#F6F1FA" stop-opacity="0.08"/>
+      <stop offset="0.82" stop-color="#F6F1FA" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#F6F1FA" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7EE8DD"/>
+      <stop offset="1" stop-color="#2EC4B6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#E84393" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#E84393" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="#23192D"/>
+  <circle cx="256" cy="300" r="230" fill="url(#glow)"/>
+
+  <!-- steam curling off the lid -->
+  <path d="M206 92c-18-22 14-34-2-58M256 86c-18-24 16-36 0-62M306 92c-18-22 14-34-2-58"
+        fill="none" stroke="#7EE8DD" stroke-width="12" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- jar body: rounded shoulders, slight belly -->
+  <path d="M150 150h212c14 0 22 10 22 22v14c26 18 40 46 40 82v132c0 40-30 70-70 70H158c-40 0-70-30-70-70V268c0-36 14-64 40-82v-14c0-12 8-22 22-22z"
+        fill="#1D1526" stroke="#F6F1FA" stroke-opacity="0.55" stroke-width="10"/>
+
+  <!-- jelly with a wobbly top surface -->
+  <clipPath id="inside">
+    <path d="M150 160h212c8 0 12 6 12 12v20c26 16 40 42 40 76v132c0 34-26 60-60 60H158c-34 0-60-26-60-60V268c0-34 14-60 40-76v-20c0-6 4-12 12-12z"/>
+  </clipPath>
+  <g clip-path="url(#inside)">
+    <path d="M80 252c34-20 62 18 96-2s62-22 92 0 62 20 96-2 54 4 72 8v280H80z" fill="url(#jelly)"/>
+    <!-- bubbles in the jelly -->
+    <circle cx="150" cy="420" r="9" fill="#F6F1FA" opacity="0.35"/>
+    <circle cx="370" cy="400" r="12" fill="#F6F1FA" opacity="0.3"/>
+    <circle cx="338" cy="300" r="6" fill="#F6F1FA" opacity="0.4"/>
+    <rect x="80" y="150" width="352" height="330" fill="url(#glass)"/>
+  </g>
+
+  <!-- lid -->
+  <rect x="132" y="112" width="248" height="52" rx="16" fill="url(#lid)"/>
+  <path d="M152 126h208" stroke="#F6F1FA" stroke-opacity="0.6" stroke-width="7" stroke-linecap="round"/>
+  <path d="M146 152h220" stroke="#1D1526" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- label -->
+  <rect x="148" y="272" width="216" height="168" rx="26" fill="#F6F1FA"/>
+
+  <!-- the soupy S: thick broth-like stroke with drips running off its curves -->
+  <path d="M302 314c-10-22-38-30-62-24-28 7-38 34-20 52 14 14 44 16 60 30 20 18 8 48-22 54-26 5-50-6-58-26"
+        fill="none" stroke="#2EC4B6" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M302 314c-10-22-38-30-62-24-28 7-38 34-20 52 14 14 44 16 60 30 20 18 8 48-22 54-26 5-50-6-58-26"
+        fill="none" stroke="#7EE8DD" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" transform="translate(-4 -5)"/>
+  <!-- drips -->
+  <path d="M206 404c0 14-2 24-2 32 0 10 12 10 12 0 0-8-3-18-3-30z" fill="#2EC4B6"/>
+  <path d="M292 380c2 12 1 22 1 30 0 9 11 9 11 0 0-8-2-17-4-28z" fill="#2EC4B6"/>
+  <circle cx="210" cy="450" r="7" fill="#2EC4B6"/>
+  <!-- a splash where the S overflowed the label -->
+  <path d="M300 300c10-10 20-6 22 2s-8 14-16 10" fill="none" stroke="#2EC4B6" stroke-width="10" stroke-linecap="round"/>
+</svg>

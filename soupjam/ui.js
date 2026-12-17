@@ -1,0 +1,582 @@
+/* SoupJam interface. Plain DOM for panels, one canvas for the note editor.
+
+   The editor works the same with a mouse or a finger:
+     drum tracks   tap a cell to toggle it, drag to paint; long-press (or shift)
+                   for an accent
+     synth/sampler tap an empty cell for a note and drag right to lengthen it;
+                   tap a note to remove it; drag a note to move it; drag its
+                   right edge to resize
+   On touch screens two fingers scroll the grid, so one finger can always draw. */
+
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, loopSteps, makeTrack } from './state.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const el = (tag, attrs = {}, kids = []) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'text') e.textContent = v;
+        else if (k === 'class') e.className = v;
+        else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else e.setAttribute(k, v);
+    }
+    for (const kid of [].concat(kids)) if (kid) e.append(kid);
+    return e;
+};
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const BLACK = new Set([1, 3, 6, 8, 10]);
+
+function fmt(spec, v) {
+    if (Array.isArray(spec[2])) return String(v);
+    if (spec[0] === 'pan') return v === 0 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100);
+    if (spec[5] === 1) return (spec[2] < 0 && v > 0 ? '+' : '') + v;
+    if (spec[0] === 'attack' || spec[0] === 'decay' || spec[0] === 'release') return v < 1 ? Math.round(v * 1000) + 'ms' : v.toFixed(2) + 's';
+    if (spec[0] === 'filter') return v < 0.47 ? 'LP' : v > 0.53 ? 'HP' : 'off';
+    return Math.round(v * 100) + '';
+}
+
+export class UI {
+    constructor(app) {
+        this.app = app;
+        this.sel = null;
+        this.remote = new Map();     // userId -> { track, r, s, name, color }
+        this.users = [];
+        this.mobile = matchMedia('(max-width: 820px)');
+        this.cellW = 28;
+        this.cellH = 26;
+        this.labelW = 64;
+        this.drag = null;
+        this.touches = new Map();
+        this.lastPresence = 0;
+        this._bindStatic();
+        this._buildMaster();
+        this.mobile.addEventListener('change', () => this.layoutEditor());
+        window.addEventListener('resize', () => this.layoutEditor());
+    }
+
+    get p() { return this.app.project; }
+
+    // ---- static chrome ---------------------------------------------------------
+
+    _bindStatic() {
+        const a = this.app;
+        $('#play').addEventListener('click', () => a.togglePlay());
+        $('#bpm').addEventListener('change', e => a.op({ t: 'set', path: 'bpm', v: +e.target.value }));
+        $('#bpm-dn').addEventListener('click', () => a.op({ t: 'set', path: 'bpm', v: this.p.bpm - 1 }));
+        $('#bpm-up').addEventListener('click', () => a.op({ t: 'set', path: 'bpm', v: this.p.bpm + 1 }));
+        $('#swing').addEventListener('input', this._throttle(e => a.op({ t: 'set', path: 'swing', v: +e.target.value })));
+        $('#bars').addEventListener('change', e => a.op({ t: 'set', path: 'bars', v: +e.target.value }));
+        $('#share').addEventListener('click', () => a.share());
+        for (const type of ['drum', 'synth', 'sampler']) {
+            $('#add-' + type).addEventListener('click', () => {
+                if (this.p.order.length >= MAX_TRACKS) return this.toast('Track limit reached (' + MAX_TRACKS + ')');
+                const names = { drum: 'Drums', synth: 'Synth', sampler: 'Sampler' };
+                const t = makeTrack(type, names[type] + ' ' + (this.p.order.length + 1), null, this.p.order.length);
+                a.op({ t: 'add', track: t });
+                this.select(t.id);
+            });
+        }
+        for (const b of document.querySelectorAll('#tabs button')) {
+            b.addEventListener('click', () => this.showPane(b.dataset.pane));
+        }
+        $('#chat-form').addEventListener('submit', e => {
+            e.preventDefault();
+            const inp = $('#chat-in');
+            if (inp.value.trim()) a.chat(inp.value);
+            inp.value = '';
+        });
+        $('#export').addEventListener('click', () => a.exportWav());
+        $('#save').addEventListener('click', () => a.saveFile());
+        $('#load').addEventListener('change', e => { if (e.target.files[0]) a.loadFile(e.target.files[0]); e.target.value = ''; });
+
+        const wrap = $('#grid-wrap'), cv = $('#grid');
+        cv.addEventListener('pointerdown', e => this._down(e));
+        cv.addEventListener('pointermove', e => this._move(e));
+        cv.addEventListener('pointerup', e => this._up(e));
+        cv.addEventListener('pointercancel', e => this._up(e, true));
+        cv.addEventListener('pointerleave', () => this._presence(null));
+        cv.addEventListener('contextmenu', e => e.preventDefault());
+        wrap.addEventListener('scroll', () => this.draw());
+    }
+
+    showPane(name) {
+        document.body.dataset.pane = name;
+        for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', String(b.dataset.pane === name));
+        if (name === 'edit') this.layoutEditor();
+    }
+
+    _throttle(fn, ms = 45) {
+        let last = 0, timer = null, lastArgs;
+        return (...args) => {
+            lastArgs = args;
+            const now = performance.now();
+            if (now - last >= ms) { last = now; fn(...args); return; }
+            clearTimeout(timer);
+            timer = setTimeout(() => { last = performance.now(); fn(...lastArgs); }, ms - (now - last));
+        };
+    }
+
+    _slider(spec, value, onChange) {
+        const [key, label] = spec;
+        const row = el('label', { class: 'knob' });
+        const name = el('span', { class: 'k-name', text: label });
+        const out = el('output', { class: 'k-val' });
+        let input;
+        if (Array.isArray(spec[2])) {
+            input = el('select', { 'aria-label': label });
+            for (const c of spec[2]) input.append(el('option', { value: c, text: c }));
+            input.value = value;
+            input.addEventListener('change', () => onChange(input.value));
+            out.textContent = '';
+        } else {
+            const step = spec[5] || (spec[3] - spec[2]) / 200;
+            input = el('input', { type: 'range', min: spec[2], max: spec[3], step, value, 'aria-label': label });
+            out.textContent = fmt(spec, value);
+            const send = this._throttle(v => onChange(v));
+            input.addEventListener('input', () => { out.textContent = fmt(spec, +input.value); send(+input.value); });
+            input.addEventListener('dblclick', () => {
+                input.value = spec[4];
+                out.textContent = fmt(spec, spec[4]);
+                onChange(spec[4]);
+            });
+        }
+        row.dataset.key = key;
+        row.append(name, input, out);
+        row._set = v => {
+            if (document.activeElement === input) return;  // don't fight the hand on it
+            input.value = v;
+            if (!Array.isArray(spec[2])) out.textContent = fmt(spec, v);
+        };
+        return row;
+    }
+
+    _buildMaster() {
+        const box = $('#master');
+        box.textContent = '';
+        this.masterRows = {};
+        for (const s of SPECS.master) {
+            const r = this._slider(s, this.p.master[s[0]], v => this.app.op({ t: 'set', path: 'master.' + s[0], v }));
+            this.masterRows[s[0]] = r;
+            box.append(r);
+        }
+    }
+
+    // ---- full refresh & incremental updates ---------------------------------------
+
+    full() {
+        if (!this.sel || !this.p.tracks[this.sel]) this.sel = this.p.order[0] || null;
+        this._buildMaster();
+        this.renderTracks();
+        this.renderInspector();
+        this.renderTransport();
+        this.layoutEditor();
+    }
+
+    changed(op) {
+        if (op.t === 'set') {
+            const parts = op.path.split('.');
+            if (parts[0] === 'master') { const r = this.masterRows[parts[1]]; if (r) r._set(op.v); return; }
+            if (parts[0] !== 'tr') { this.renderTransport(); if (op.path === 'bars') this.layoutEditor(); return; }
+            if (parts.length === 4) {
+                if (parts[1] === this.sel && this.inspectorRows) { const r = this.inspectorRows[parts[2] + '.' + parts[3]]; if (r) r._set(op.v); }
+                if (parts[2] === 'mix' && parts[3] === 'vol') this.renderTracks();
+                return;
+            }
+            this.renderTracks();
+            if (parts[1] === this.sel) this.renderInspector();
+            return;
+        }
+        if (op.t === 'note' || op.t === 'clear') { if (op.id === this.sel) this.draw(); return; }
+        if (op.t === 'add' || op.t === 'del' || op.t === 'move') {
+            if (!this.p.tracks[this.sel]) this.sel = this.p.order[0] || null;
+            this.renderTracks();
+            this.renderInspector();
+            this.layoutEditor();
+            return;
+        }
+        if (op.t === 'sample' && op.id === this.sel) this.renderInspector();
+    }
+
+    renderTransport() {
+        const bpm = $('#bpm');
+        if (document.activeElement !== bpm) bpm.value = this.p.bpm;
+        const sw = $('#swing');
+        if (document.activeElement !== sw) sw.value = this.p.swing;
+        $('#bars').value = String(this.p.bars);
+    }
+
+    setPlaying(on) {
+        const b = $('#play');
+        b.textContent = on ? '■ Stop' : '▶ Play';
+        b.setAttribute('aria-pressed', String(on));
+    }
+
+    renderTracks() {
+        const list = $('#track-list');
+        list.textContent = '';
+        for (const id of this.p.order) {
+            const t = this.p.tracks[id];
+            const here = [...this.remote.values()].filter(u => u.track === id);
+            const li = el('li', { class: 'track' + (id === this.sel ? ' sel' : ''), style: '--tc:' + t.color });
+            const pick = el('button', { class: 'tname', 'aria-label': 'Edit ' + t.name, onclick: () => { this.select(id); if (this.mobile.matches) this.showPane('edit'); } }, [
+                el('span', { class: 'swatch' }),
+                el('span', { class: 'tn', text: t.name }),
+                el('span', { class: 'tt', text: t.type }),
+            ]);
+            const dots = el('span', { class: 'who' });
+            for (const u of here) dots.append(el('span', { class: 'dot', style: 'background:' + u.color, title: u.name }));
+            const m = el('button', { class: 'tog' + (t.mute ? ' on' : ''), text: 'M', 'aria-label': 'Mute ' + t.name, 'aria-pressed': String(t.mute), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.mute', v: !t.mute }) });
+            const s = el('button', { class: 'tog solo' + (t.solo ? ' on' : ''), text: 'S', 'aria-label': 'Solo ' + t.name, 'aria-pressed': String(t.solo), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.solo', v: !t.solo }) });
+            const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: t.mix.vol, class: 'tvol', 'aria-label': t.name + ' volume' });
+            vol.addEventListener('input', this._throttle(() => this.app.op({ t: 'set', path: 'tr.' + id + '.mix.vol', v: +vol.value })));
+            const meter = el('span', { class: 'meter' }, [el('i')]);
+            meter.dataset.track = id;
+            li.append(pick, dots, m, s, vol, meter);
+            list.append(li);
+        }
+        const full = this.p.order.length >= MAX_TRACKS;
+        for (const type of ['drum', 'synth', 'sampler']) $('#add-' + type).disabled = full;
+    }
+
+    select(id) {
+        this.sel = id;
+        this.renderTracks();
+        this.renderInspector();
+        this.layoutEditor();
+        this._presence(null, true);
+    }
+
+    renderInspector() {
+        const box = $('#inspector');
+        box.textContent = '';
+        this.inspectorRows = {};
+        const t = this.p.tracks[this.sel];
+        if (!t) { box.append(el('p', { class: 'hint', text: 'Add a track to start.' })); return; }
+        const head = el('div', { class: 'insp-head', style: '--tc:' + t.color });
+        const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name' });
+        name.addEventListener('change', () => this.app.op({ t: 'set', path: 'tr.' + t.id + '.name', v: name.value }));
+        head.append(name,
+            el('button', { class: 'small', text: 'Clear', onclick: () => { if (confirm('Clear every note on ' + t.name + ' for everyone?')) this.app.op({ t: 'clear', id: t.id }); } }),
+            el('button', { class: 'small danger', text: 'Delete', onclick: () => { if (confirm('Delete ' + t.name + ' for everyone?')) this.app.op({ t: 'del', id: t.id }); } }));
+        box.append(head);
+        if (t.type === 'sampler') {
+            const sm = el('div', { class: 'sample-row' }, [
+                el('span', { class: 'sname', text: t.sample ? '♪ ' + t.sample.name + (this.app.hasSample(t.sample.sid) ? '' : ' (loading…)') : 'No sample yet' }),
+                el('button', { class: 'small', id: 'rec-btn', text: this.app.recording ? '■ Stop' : '● Record', onclick: () => this.app.toggleRecord(t.id) }),
+                el('label', { class: 'small filebtn' }, [document.createTextNode('Load…'), el('input', { type: 'file', accept: 'audio/*', onchange: e => { if (e.target.files[0]) this.app.loadSample(t.id, e.target.files[0]); e.target.value = ''; } })]),
+            ]);
+            if (this.app.plugins) sm.append(el('button', { class: 'small', text: 'Plugin…', onclick: () => this.app.plugins.open(t.id) }));
+            box.append(sm);
+        }
+        const grid = el('div', { class: 'knobs' });
+        for (const s of SPECS[t.type]) {
+            const r = this._slider(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
+            this.inspectorRows['p.' + s[0]] = r;
+            grid.append(r);
+        }
+        for (const s of SPECS.mix) {
+            const r = this._slider(s, t.mix[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.mix.' + s[0], v }));
+            this.inspectorRows['mix.' + s[0]] = r;
+            grid.append(r);
+        }
+        // On phones the sliders fold away so the note grid gets the screen.
+        const fold = el('details', { class: 'knob-box' });
+        if (!this.mobile.matches) fold.open = true;
+        fold.append(el('summary', { text: 'Sound & mix' }), grid);
+        box.append(fold);
+    }
+
+    renderUsers(users) {
+        this.users = users;
+        const box = $('#users');
+        box.textContent = '';
+        users.forEach((u, i) => {
+            box.append(el('span', { class: 'user', title: i === 0 ? u.name + ' (host)' : u.name }, [
+                el('span', { class: 'dot', style: 'background:' + u.color }),
+                document.createTextNode((i === 0 ? '★ ' : '') + u.name),
+            ]));
+        });
+        for (const id of [...this.remote.keys()]) if (!users.some(u => u.id === id)) this.remote.delete(id);
+        this.renderTracks();
+    }
+
+    setRemote(id, data) {
+        if (!data) { this.remote.delete(id); this.renderTracks(); this.draw(); return; }
+        const u = this.users.find(x => x.id === id);
+        if (!u) return;
+        const prev = this.remote.get(id);
+        const cur = { track: typeof data.track === 'string' ? data.track : null, r: data.r | 0, s: data.s | 0, on: data.on === true, name: u.name, color: u.color };
+        this.remote.set(id, cur);
+        if (!prev || prev.track !== cur.track) this.renderTracks();
+        if (cur.track === this.sel || (prev && prev.track === this.sel)) this.draw();
+    }
+
+    chatLine(user, text, system) {
+        const log = $('#chat-log');
+        const line = el('p', { class: system ? 'sys' : '' });
+        if (!system) line.append(el('b', { style: 'color:' + user.color, text: user.name + ' ' }));
+        line.append(document.createTextNode(text));
+        log.append(line);
+        while (log.children.length > 200) log.firstChild.remove();
+        log.scrollTop = log.scrollHeight;
+        if (!system && this.mobile.matches && document.body.dataset.pane !== 'chat') $('#tab-chat').classList.add('ping');
+    }
+
+    toast(msg) {
+        const t = $('#toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    status(text, kind) {
+        const s = $('#status');
+        s.textContent = text;
+        s.dataset.kind = kind || '';
+    }
+
+    // ---- editor canvas ------------------------------------------------------------
+
+    rows() { const t = this.p.tracks[this.sel]; return t ? ROWS[t.type] : 0; }
+
+    layoutEditor() {
+        const t = this.p.tracks[this.sel];
+        const wrap = $('#grid-wrap'), cv = $('#grid');
+        if (!t) { cv.width = cv.height = 0; return; }
+        const steps = loopSteps(this.p), rows = ROWS[t.type];
+        const touch = this.mobile.matches || matchMedia('(pointer: coarse)').matches;
+        this.labelW = t.type === 'drum' ? (touch ? 66 : 78) : (touch ? 40 : 48);
+        const avail = Math.max(200, wrap.clientWidth - this.labelW - 4);
+        this.cellW = touch ? 34 : Math.max(20, Math.min(44, Math.floor(avail / steps)));
+        const availH = Math.max(160, wrap.clientHeight - 4);
+        this.cellH = t.type === 'drum' ? Math.max(touch ? 36 : 26, Math.min(48, Math.floor(availH / rows))) : (touch ? 26 : Math.max(16, Math.min(26, Math.floor(availH / rows))));
+        const w = this.labelW + steps * this.cellW, h = rows * this.cellH;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
+        cv.style.width = w + 'px';
+        cv.style.height = h + 'px';
+        this.dpr = dpr;
+        this.draw();
+    }
+
+    /** Converts a pointer event to { row, step, x } in grid units. */
+    _cell(e) {
+        const r = $('#grid').getBoundingClientRect();
+        const x = e.clientX - r.left - this.labelW, y = e.clientY - r.top;
+        const rows = this.rows();
+        const row = rows - 1 - Math.floor(y / this.cellH);   // row 0 at the bottom, like a piano roll
+        const step = Math.floor(x / this.cellW);
+        return { row, step, fx: x / this.cellW - step, inGrid: x >= 0 && row >= 0 && row < rows && step >= 0 && step < loopSteps(this.p) };
+    }
+
+    _noteAt(t, row, step) {
+        for (const k in t.notes) {
+            const i = k.indexOf(':');
+            if (+k.slice(0, i) !== row) continue;
+            const s = +k.slice(i + 1), n = t.notes[k];
+            if (step >= s && step < s + n.l) return { k, s, n };
+        }
+        return null;
+    }
+
+    _down(e) {
+        const t = this.p.tracks[this.sel];
+        if (!t) return;
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (e.pointerType === 'touch' && this.touches.size >= 2) {
+            // Second finger: cancel any edit in progress and scroll instead.
+            if (this.drag && this.drag.preview) { this.drag = null; this.draw(); }
+            this.drag = { mode: 'scroll', sx: $('#grid-wrap').scrollLeft, sy: $('#grid-wrap').scrollTop, cx: this._centroid() };
+            return;
+        }
+        const c = this._cell(e);
+        if (!c.inGrid) return;
+        e.preventDefault();
+        $('#grid').setPointerCapture(e.pointerId);
+        this.app.audio();
+        const accent = e.shiftKey;
+        if (t.type === 'drum') {
+            const k = c.row + ':' + c.step, on = !(k in t.notes);
+            this.drag = { mode: 'paint', on, id: e.pointerId, last: k, vel: accent ? 1 : 0.8 };
+            this.app.op({ t: 'note', id: t.id, k, v: on ? { l: 1, v: this.drag.vel } : null });
+            if (on) this.app.audition(t, c.row, 1);
+            // Long-press turns a fresh hit into an accent (the touch equivalent of shift).
+            if (on) this.drag.hold = setTimeout(() => { this.app.op({ t: 'note', id: t.id, k, v: { l: 1, v: 1 } }); this.toast('Accent'); }, 450);
+            return;
+        }
+        const hit = this._noteAt(t, c.row, c.step);
+        if (hit) {
+            const atEnd = c.step === hit.s + hit.n.l - 1 && c.fx > 0.6;
+            this.drag = { mode: atEnd ? 'resize' : 'move', id: e.pointerId, hit, row: c.row, step: c.step, moved: false, preview: { row: c.row, s: hit.s, l: hit.n.l, v: hit.n.v } };
+        } else {
+            this.drag = { mode: 'new', id: e.pointerId, row: c.row, s: c.step, preview: { row: c.row, s: c.step, l: 1, v: accent ? 1 : 0.8 } };
+            this.app.audition(t, c.row, 1);
+        }
+        this.draw();
+    }
+
+    _centroid() {
+        let x = 0, y = 0;
+        for (const p of this.touches.values()) { x += p.x; y += p.y; }
+        return { x: x / this.touches.size, y: y / this.touches.size };
+    }
+
+    _move(e) {
+        if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const t = this.p.tracks[this.sel];
+        if (!t) return;
+        const d = this.drag;
+        if (d && d.mode === 'scroll') {
+            const c = this._centroid(), wrap = $('#grid-wrap');
+            wrap.scrollLeft = d.sx - (c.x - d.cx.x);
+            wrap.scrollTop = d.sy - (c.y - d.cx.y);
+            return;
+        }
+        const c = this._cell(e);
+        this._presence(c.inGrid ? c : null);
+        if (!d || d.id !== e.pointerId) return;
+        if (d.mode === 'paint') {
+            if (!c.inGrid) return;
+            const k = c.row + ':' + c.step;
+            if (k === d.last) return;
+            clearTimeout(d.hold);
+            d.last = k;
+            if ((k in t.notes) !== d.on) this.app.op({ t: 'note', id: t.id, k, v: d.on ? { l: 1, v: d.vel } : null });
+            return;
+        }
+        const steps = loopSteps(this.p), rows = this.rows();
+        if (d.mode === 'new') {
+            d.preview.l = Math.max(1, Math.min(64, c.step - d.s + 1, steps - d.s));
+        } else if (d.mode === 'resize') {
+            d.preview.l = Math.max(1, Math.min(64, c.step - d.hit.s + 1, steps - d.hit.s));
+            d.moved = true;
+        } else if (d.mode === 'move') {
+            const dr = c.row - d.row, ds = c.step - d.step;
+            if (dr || ds) d.moved = true;
+            d.preview.row = Math.max(0, Math.min(rows - 1, d.row + dr));
+            d.preview.s = Math.max(0, Math.min(steps - d.hit.n.l, d.hit.s + ds));
+        }
+        this.draw();
+    }
+
+    _up(e, cancelled) {
+        this.touches.delete(e.pointerId);
+        const d = this.drag;
+        if (!d) return;
+        if (d.mode === 'scroll') { if (this.touches.size === 0) this.drag = null; return; }
+        if (d.id !== e.pointerId) return;
+        clearTimeout(d.hold);
+        this.drag = null;
+        const t = this.p.tracks[this.sel];
+        if (!t || cancelled || d.mode === 'paint') { this.draw(); return; }
+        const pv = d.preview;
+        if (d.mode === 'new') {
+            this.app.op({ t: 'note', id: t.id, k: pv.row + ':' + pv.s, v: { l: pv.l, v: pv.v } });
+        } else if (!d.moved) {
+            this.app.op({ t: 'note', id: t.id, k: d.hit.k, v: null });     // tap on a note removes it
+        } else {
+            const k = pv.row + ':' + pv.s;
+            if (k !== d.hit.k) this.app.op({ t: 'note', id: t.id, k: d.hit.k, v: null });
+            this.app.op({ t: 'note', id: t.id, k, v: { l: pv.l, v: pv.v } });
+            if (d.mode === 'move') this.app.audition(t, pv.row, 1);
+        }
+        this.draw();
+    }
+
+    _presence(c, force) {
+        const now = performance.now();
+        if (!force && now - this.lastPresence < 70) return;
+        this.lastPresence = now;
+        this.app.presence(c ? { track: this.sel, r: c.row, s: c.step, on: true } : { track: this.sel, on: false });
+    }
+
+    draw(playStep) {
+        if (playStep !== undefined) this.playStep = playStep;
+        const t = this.p.tracks[this.sel];
+        const cv = $('#grid');
+        if (!t || !cv.width) return;
+        const g = cv.getContext('2d'), dpr = this.dpr || 1;
+        const rows = ROWS[t.type], steps = loopSteps(this.p), W = this.cellW, H = this.cellH, L = this.labelW;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = '#160F1D';
+        g.fillRect(0, 0, cv.width / dpr, cv.height / dpr);
+        // Row backgrounds and labels.
+        g.font = (t.type === 'drum' ? '600 11px ' : '600 10px ') + 'var(--lucid-mono), ui-monospace, monospace';
+        g.textBaseline = 'middle';
+        const base = t.type === 'synth' ? 12 * (t.p.octave + 1) : 48;
+        for (let r = 0; r < rows; r++) {
+            const y = (rows - 1 - r) * H;
+            const semitone = r % 12;
+            const dark = t.type !== 'drum' && BLACK.has(semitone);
+            g.fillStyle = dark ? '#1A1222' : (r % 2 ? '#211829' : '#1D1526');
+            g.fillRect(L, y, steps * W, H);
+            g.fillStyle = dark ? '#120C17' : '#2A2034';
+            g.fillRect(0, y, L - 2, H - 1);
+            g.fillStyle = dark ? '#9C8FAA' : '#E9DFF2';
+            const label = t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
+            g.fillText(label, 6, y + H / 2);
+        }
+        // Beat and bar lines.
+        for (let s = 0; s <= steps; s++) {
+            g.fillStyle = s % STEPS_PER_BAR === 0 ? '#8A5CF6' : s % 4 === 0 ? '#4A3A5C' : '#2C2238';
+            g.fillRect(L + s * W - (s % STEPS_PER_BAR === 0 ? 1 : 0), 0, s % STEPS_PER_BAR === 0 ? 2 : 1, rows * H);
+        }
+        // Playhead column.
+        if (this.playStep !== undefined && this.playStep >= 0) {
+            g.fillStyle = 'rgba(126,232,221,0.13)';
+            g.fillRect(L + (this.playStep % steps) * W, 0, W, rows * H);
+        }
+        // Notes.
+        const hiding = this.drag && this.drag.hit && this.drag.moved ? this.drag.hit.k : null;
+        for (const k in t.notes) {
+            if (k === hiding) continue;
+            const i = k.indexOf(':'), r = +k.slice(0, i), s = +k.slice(i + 1), n = t.notes[k];
+            if (s >= steps) continue;
+            this._note(g, t.color, L + s * W, (rows - 1 - r) * H, Math.min(n.l, steps - s) * W, H, n.v, this.playStep !== undefined && this.playStep % steps >= s && this.playStep % steps < s + n.l);
+        }
+        if (this.drag && this.drag.preview) {
+            const pv = this.drag.preview;
+            this._note(g, '#7EE8DD', L + pv.s * W, (rows - 1 - pv.row) * H, pv.l * W, H, pv.v, false);
+        }
+        // Everyone else's cursors on this track.
+        g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+        for (const u of this.remote.values()) {
+            if (u.track !== this.sel || !u.on || u.r >= rows || u.s >= steps) continue;
+            const x = L + u.s * W, y = (rows - 1 - u.r) * H;
+            g.strokeStyle = u.color;
+            g.lineWidth = 2;
+            g.strokeRect(x + 1, y + 1, W - 2, H - 2);
+            g.fillStyle = u.color;
+            const tw = g.measureText(u.name).width + 8;
+            g.fillRect(x, Math.max(0, y - 14), tw, 14);
+            g.fillStyle = '#160F1D';
+            g.fillText(u.name, x + 4, Math.max(7, y - 7));
+        }
+    }
+
+    _note(g, color, x, y, w, h, vel, lit) {
+        g.globalAlpha = 0.45 + vel * 0.55;
+        g.fillStyle = lit ? '#F6F1FA' : color;
+        const r = Math.min(5, h / 3);
+        g.beginPath();
+        g.roundRect ? g.roundRect(x + 2, y + 2, w - 4, h - 4, r) : g.rect(x + 2, y + 2, w - 4, h - 4);
+        g.fill();
+        g.globalAlpha = 1;
+        if (vel >= 0.99) { g.fillStyle = '#160F1D'; g.fillRect(x + 5, y + 5, 4, 4); }
+    }
+
+    /** Called every animation frame by main.js. */
+    frame(playStep, levels) {
+        if (playStep !== this.playStep) this.draw(playStep);
+        for (const m of document.querySelectorAll('.meter')) {
+            const v = levels(m.dataset.track);
+            m.firstChild.style.transform = 'scaleX(' + Math.min(1, v * 1.4).toFixed(3) + ')';
+        }
+        const pos = $('#pos');
+        if (playStep >= 0) {
+            const s = playStep % loopSteps(this.p);
+            pos.textContent = (Math.floor(s / 16) + 1) + '.' + (Math.floor((s % 16) / 4) + 1) + '.' + ((s % 4) + 1);
+        } else pos.textContent = '–.–.–';
+    }
+}

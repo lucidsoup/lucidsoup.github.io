@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/secure.js?v=20261127a"></script>
+<!-- Same policy as the rest of the site: every script is a file on this origin (PeerJS
+     included, from /vendor), so script-src names no other host. connect-src keeps wss:
+     because the PeerJS broker that introduces the browsers is a websocket. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#23192D">
+<meta name="description" content="SoupJam: make music together in real time. Drums, synths and samples in your browser, on any phone, tablet or computer.">
+<title>SoupJam — jam together in real time</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="soupjam.webmanifest">
+<link rel="stylesheet" href="/lucid.css?v=20261211a">
+<link rel="stylesheet" href="style.css?v=1">
+<script src="/vendor/peerjs-1.5.4.min.js"></script>
+<script type="module" src="main.js?v=1"></script>
+<link rel="stylesheet" href="/splat.css?v=20261211c">
+</head>
+<body data-lucid-no-broth data-pane="edit">
+
+<header id="bar">
+  <a class="brand" href="/" title="LucidSoup home"><img src="icon.svg" alt="" width="34" height="34"><span>Soup<b>Jam</b></span></a>
+  <div class="room">
+    <button id="lobby-open" class="pill" type="button" title="Start or join a jam">Room <b id="room-code">—</b></button>
+    <button id="share" type="button" class="small" title="Invite people">Invite</button>
+    <span id="status" class="status"></span>
+  </div>
+  <div id="users" class="users" aria-label="People in this jam"></div>
+  <div class="transport">
+    <button id="play" class="play" type="button" aria-pressed="false">▶ Play</button>
+    <span class="tempo">
+      <button id="bpm-dn" type="button" class="small" aria-label="Slower">−</button>
+      <input id="bpm" type="number" min="50" max="200" inputmode="numeric" aria-label="Tempo in BPM">
+      <button id="bpm-up" type="button" class="small" aria-label="Faster">+</button>
+    </span>
+    <label class="swing">Swing <input id="swing" type="range" min="0" max="0.6" step="0.01" aria-label="Swing"></label>
+    <select id="bars" aria-label="Loop length">
+      <option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option>
+    </select>
+    <output id="pos" class="pos">–.–.–</output>
+  </div>
+</header>
+
+<nav id="tabs" aria-label="Sections">
+  <button type="button" data-pane="tracks" aria-pressed="false">Tracks</button>
+  <button type="button" data-pane="edit" aria-pressed="true">Edit</button>
+  <button type="button" data-pane="mix" aria-pressed="false">Mix</button>
+  <button type="button" data-pane="chat" id="tab-chat" aria-pressed="false">Chat</button>
+</nav>
+
+<main id="app">
+  <section id="tracks" class="pane" aria-label="Tracks">
+    <h2>Tracks</h2>
+    <ul id="track-list"></ul>
+    <div class="add">
+      <button id="add-drum" type="button" class="small">+ Drums</button>
+      <button id="add-synth" type="button" class="small">+ Synth</button>
+      <button id="add-sampler" type="button" class="small">+ Sampler</button>
+    </div>
+    <p class="hint">Everyone in the room edits the same song. A coloured dot shows who is on which track.</p>
+  </section>
+
+  <section id="edit" class="pane" aria-label="Editor">
+    <div id="inspector"></div>
+    <div id="grid-wrap"><canvas id="grid"></canvas></div>
+    <p class="hint grid-hint">Tap to add · drag to paint or stretch · tap a note to remove · drag it to move. Two fingers scroll on touch screens.</p>
+  </section>
+
+  <section id="side" class="pane" aria-label="Mix and chat">
+    <div id="mix">
+      <h2>Master</h2>
+      <div id="master" class="knobs"></div>
+      <div class="files">
+        <button id="export" type="button" class="small">Export WAV</button>
+        <button id="save" type="button" class="small">Save song</button>
+        <label class="small filebtn">Load song<input id="load" type="file" accept=".json,application/json"></label>
+      </div>
+    </div>
+    <div id="chat">
+      <h2>Chat</h2>
+      <div id="chat-log" aria-live="polite"></div>
+      <form id="chat-form">
+        <input id="chat-in" maxlength="300" placeholder="Say something…" autocomplete="off" aria-label="Chat message">
+        <button type="submit" class="small">Send</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<div id="lobby" class="lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+  <div class="lobby-card">
+    <img src="icon.svg" alt="" width="96" height="96">
+    <h1 id="lobby-title">Soup<b>Jam</b></h1>
+    <p class="tag">Make a song together, live. Drums, synths and samples — on phones, tablets and computers.</p>
+    <label class="field">Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="Guest"></label>
+    <button id="start" type="button" class="big">Start a jam</button>
+    <div class="join-row">
+      <input id="code" maxlength="6" placeholder="ROOM CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code">
+      <button id="join" type="button" class="big">Join</button>
+    </div>
+    <button id="solo" type="button" class="link">or just play on my own</button>
+    <p id="lobby-msg" class="msg" aria-live="polite"></p>
+    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server, and only people with the room code can join.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+</body>
+</html>

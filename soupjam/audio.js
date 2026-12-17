@@ -1,0 +1,441 @@
+/* SoupJam audio engine.
+
+   Every browser in the room renders the song itself from the shared project, so
+   nothing but tiny edits ever crosses the network. The scheduler turns the
+   host's clock (see net.js) into AudioContext time, so everyone hears step N at
+   the same wall-clock moment, give or take the clock-sync error (a few ms). */
+
+import { STEPS_PER_BAR, loopSteps } from './state.js';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+const DELAY_STEPS = { '1/8': 2, '3/16': 3, '1/4': 4, '3/8': 6 };
+
+function driveCurve(amount) {
+    const n = 1024, c = new Float32Array(n), k = 1 + amount * 18, norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) {
+        const x = (i / (n - 1)) * 2 - 1;
+        c[i] = Math.tanh(k * x) / norm;
+    }
+    return c;
+}
+
+function impulse(ctx, size) {
+    const secs = 0.8 + size * 3.2, len = Math.floor(ctx.sampleRate * secs);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2 + (1 - size) * 2);
+    }
+    return buf;
+}
+
+export class Engine {
+    /**
+     * @param {BaseAudioContext} ctx  a live AudioContext or an OfflineAudioContext (export)
+     * @param {Map<string, AudioBuffer>} buffers  decoded samples by sid
+     */
+    constructor(ctx, buffers) {
+        this.ctx = ctx;
+        this.buffers = buffers;
+        this.chans = new Map();
+        this.openHats = new Map();
+        this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const nd = this.noise.getChannelData(0);
+        for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+        // Master: bus → DJ filter → glue comp → volume → analyser → out. Sends return into the bus.
+        this.bus = ctx.createGain();
+        this.dj = ctx.createBiquadFilter();
+        this.dj.type = 'allpass';
+        this.comp = ctx.createDynamicsCompressor();
+        this.comp.threshold.value = -10;
+        this.comp.knee.value = 8;
+        this.comp.ratio.value = 3;
+        this.comp.attack.value = 0.004;
+        this.comp.release.value = 0.2;
+        this.out = ctx.createGain();
+        this.analyser = ctx.createAnalyser();
+        this.analyser.fftSize = 1024;
+        this.bus.connect(this.dj).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
+
+        this.delayIn = ctx.createGain();
+        this.delay = ctx.createDelay(4);
+        this.delayFb = ctx.createGain();
+        this.delayTone = ctx.createBiquadFilter();
+        this.delayTone.type = 'lowpass';
+        this.delayTone.frequency.value = 3800;
+        this.delayIn.connect(this.delay);
+        this.delay.connect(this.delayTone).connect(this.delayFb).connect(this.delay);
+        this.delayTone.connect(this.bus);
+
+        this.verbIn = ctx.createGain();
+        this.verb = ctx.createConvolver();
+        this.verbIn.connect(this.verb).connect(this.bus);
+        this.verbSize = -1;
+
+        this.stepDur = 0.125;
+    }
+
+    /** Brings channels and master in line with the project. Cheap; call after any change. */
+    sync(p) {
+        const ctx = this.ctx, now = ctx.currentTime;
+        this.stepDur = 60 / p.bpm / 4;
+        const anySolo = p.order.some(id => p.tracks[id].solo);
+        for (const id of p.order) {
+            const t = p.tracks[id];
+            let ch = this.chans.get(id);
+            if (!ch) ch = this._channel(id);
+            if (ch.type !== t.type) ch.type = t.type;
+            const audible = !t.mute && (!anySolo || t.solo);
+            const vol = audible ? t.mix.vol * t.mix.vol * 1.2 : 0;
+            ch.vol.gain.setTargetAtTime(vol, now, 0.015);
+            ch.pan.pan.setTargetAtTime(t.mix.pan, now, 0.015);
+            ch.dly.gain.setTargetAtTime(t.mix.delay * 0.8, now, 0.02);
+            ch.rev.gain.setTargetAtTime(t.mix.verb * 0.9, now, 0.02);
+            if (t.type === 'drum') {
+                ch.tone.frequency.setTargetAtTime(900 * Math.pow(2, t.p.tone * 4.5), now, 0.02);
+                if (ch.drive !== t.p.drive) {
+                    ch.drive = t.p.drive;
+                    ch.shaper.curve = t.p.drive > 0.01 ? driveCurve(t.p.drive) : null;
+                }
+            } else {
+                ch.tone.frequency.setTargetAtTime(20000, now, 0.02);
+                if (ch.drive !== 0) { ch.drive = 0; ch.shaper.curve = null; }
+            }
+        }
+        for (const [id, ch] of this.chans) {
+            if (!p.tracks[id]) {
+                ch.vol.gain.setTargetAtTime(0, now, 0.02);
+                setTimeout(() => { try { ch.input.disconnect(); ch.vol.disconnect(); } catch (e) { /* already gone */ } }, 300);
+                this.chans.delete(id);
+            }
+        }
+        const m = p.master;
+        this.out.gain.setTargetAtTime(m.vol * m.vol * 1.25, now, 0.02);
+        if (m.filter < 0.47) {
+            this.dj.type = 'lowpass';
+            this.dj.frequency.setTargetAtTime(20000 * Math.pow(2, -(0.47 - m.filter) / 0.47 * 7.5), now, 0.02);
+            this.dj.Q.value = 4;
+        } else if (m.filter > 0.53) {
+            this.dj.type = 'highpass';
+            this.dj.frequency.setTargetAtTime(20 * Math.pow(2, (m.filter - 0.53) / 0.47 * 8.5), now, 0.02);
+            this.dj.Q.value = 4;
+        } else {
+            this.dj.type = 'allpass';
+        }
+        this.delay.delayTime.setTargetAtTime(this.stepDur * (DELAY_STEPS[m.delayTime] || 3), now, 0.05);
+        this.delayFb.gain.setTargetAtTime(m.delayFb, now, 0.02);
+        const size = Math.round(m.verbSize * 10) / 10;
+        if (size !== this.verbSize) {
+            this.verbSize = size;
+            this.verb.buffer = impulse(ctx, size);
+        }
+    }
+
+    _channel(id) {
+        const ctx = this.ctx;
+        const ch = {
+            input: ctx.createGain(), shaper: ctx.createWaveShaper(), tone: ctx.createBiquadFilter(),
+            pan: ctx.createStereoPanner(), vol: ctx.createGain(), dly: ctx.createGain(), rev: ctx.createGain(),
+            drive: 0, type: '', meter: ctx.createAnalyser(),
+        };
+        ch.tone.type = 'lowpass';
+        ch.tone.frequency.value = 20000;
+        ch.vol.gain.value = 0;
+        ch.meter.fftSize = 256;
+        ch.input.connect(ch.shaper).connect(ch.tone).connect(ch.pan).connect(ch.vol);
+        ch.vol.connect(this.bus);
+        ch.vol.connect(ch.dly).connect(this.delayIn);
+        ch.vol.connect(ch.rev).connect(this.verbIn);
+        ch.vol.connect(ch.meter);
+        this.chans.set(id, ch);
+        return ch;
+    }
+
+    /** Peak level of a track's channel, 0..1, for the UI meters. */
+    level(id) {
+        const ch = this.chans.get(id);
+        if (!ch) return 0;
+        const a = this._meterBuf || (this._meterBuf = new Float32Array(256));
+        ch.meter.getFloatTimeDomainData(a);
+        let pk = 0;
+        for (let i = 0; i < a.length; i++) pk = Math.max(pk, Math.abs(a[i]));
+        return pk;
+    }
+
+    /** Plays one step of the whole song at audio time `t`. */
+    playStep(p, step, t) {
+        const len = loopSteps(p), s = step % len;
+        const anySolo = p.order.some(id => p.tracks[id].solo);
+        for (const id of p.order) {
+            const tr = p.tracks[id];
+            if (tr.mute || (anySolo && !tr.solo)) continue;
+            for (const k in tr.notes) {
+                const i = k.indexOf(':');
+                if (+k.slice(i + 1) !== s) continue;
+                const n = tr.notes[k];
+                this.trigger(tr, +k.slice(0, i), t, n.l * this.stepDur, n.v);
+            }
+        }
+    }
+
+    /** Sounds one note of a track (also used for live auditioning). */
+    trigger(tr, row, t, dur, vel) {
+        const ch = this.chans.get(tr.id) || this._channel(tr.id);
+        if (tr.type === 'drum') this._drum(tr, ch.input, row, t, vel);
+        else if (tr.type === 'synth') this._synth(tr.p, ch.input, row, t, dur, vel);
+        else this._sample(tr, ch.input, row, t, dur, vel);
+    }
+
+    // ---- instruments ------------------------------------------------------
+
+    _env(param, t, peak, decay) {
+        param.setValueAtTime(0, t);
+        param.linearRampToValueAtTime(peak, t + 0.002);
+        param.setTargetAtTime(0, t + 0.002, decay / 6.9);
+    }
+
+    _noise(t, dur) {
+        const s = this.ctx.createBufferSource();
+        s.buffer = this.noise;
+        s.start(t, Math.random() * 1.2, dur);
+        return s;
+    }
+
+    _drum(tr, out, row, t, vel) {
+        const ctx = this.ctx, P = tr.p, tm = Math.pow(2, P.tune / 12), dm = P.decay;
+        const g = ctx.createGain();
+        g.connect(out);
+        const done = secs => setTimeout(() => g.disconnect(), (t - ctx.currentTime + secs + 0.2) * 1000);
+        switch (row) {
+            case 0: { // kick: sine with a fast pitch drop and a click
+                const o = ctx.createOscillator(), d = 0.5 * dm;
+                o.frequency.setValueAtTime(48 * tm * 3.4, t);
+                o.frequency.exponentialRampToValueAtTime(48 * tm, t + 0.07);
+                this._env(g.gain, t, vel * 1.05, d);
+                o.connect(g);
+                o.start(t);
+                o.stop(t + d + 0.05);
+                const n = this._noise(t, 0.02), hp = ctx.createBiquadFilter(), cg = ctx.createGain();
+                hp.type = 'highpass';
+                hp.frequency.value = 2500;
+                this._env(cg.gain, t, vel * 0.35, 0.008);
+                n.connect(hp).connect(cg).connect(out);
+                done(d);
+                break;
+            }
+            case 1: { // snare: body tone + filtered noise
+                const o = ctx.createOscillator(), og = ctx.createGain(), d = 0.2 * dm;
+                o.type = 'triangle';
+                o.frequency.setValueAtTime(220 * tm, t);
+                o.frequency.exponentialRampToValueAtTime(170 * tm, t + 0.05);
+                this._env(og.gain, t, vel * 0.55, 0.12 * dm);
+                o.connect(og).connect(g);
+                o.start(t);
+                o.stop(t + d + 0.05);
+                const n = this._noise(t, d + 0.05), bp = ctx.createBiquadFilter();
+                bp.type = 'highpass';
+                bp.frequency.value = 1200 * tm;
+                const ng = ctx.createGain();
+                this._env(ng.gain, t, vel * 0.7, d);
+                n.connect(bp).connect(ng).connect(g);
+                g.gain.value = 1;
+                done(d);
+                break;
+            }
+            case 2: { // clap: three slaps then a tail
+                const n = this._noise(t, 0.5 * dm + 0.05), bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.value = 1150 * tm;
+                bp.Q.value = 1.3;
+                const G = g.gain;
+                G.setValueAtTime(0, t);
+                for (let i = 0; i < 3; i++) {
+                    const ti = t + i * 0.011;
+                    G.setValueAtTime(vel * 1.6, ti);
+                    G.setTargetAtTime(0, ti, 0.0025);
+                }
+                G.setValueAtTime(vel * 1.2, t + 0.034);
+                G.setTargetAtTime(0, t + 0.034, 0.28 * dm / 6.9);
+                n.connect(bp).connect(g);
+                done(0.5 * dm);
+                break;
+            }
+            case 3: case 4: { // hats: six detuned squares through band + high pass
+                const open = row === 4, d = (open ? 0.42 : 0.06) * dm;
+                const prev = this.openHats.get(tr.id);
+                if (prev) { prev.gain.cancelScheduledValues(t); prev.gain.setTargetAtTime(0, t, 0.004); }
+                const mix = ctx.createGain();
+                mix.gain.value = 0.18;
+                for (const r of [2, 3, 4.16, 5.43, 6.79, 8.21]) {
+                    const o = ctx.createOscillator();
+                    o.type = 'square';
+                    o.frequency.value = 40 * r * tm;
+                    o.connect(mix);
+                    o.start(t);
+                    o.stop(t + d + 0.08);
+                }
+                const bp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.value = 10000;
+                bp.Q.value = 1.1;
+                hp.type = 'highpass';
+                hp.frequency.value = 7000;
+                this._env(g.gain, t, vel * 1.3, d);
+                mix.connect(bp).connect(hp).connect(g);
+                if (open) this.openHats.set(tr.id, g);
+                done(d);
+                break;
+            }
+            case 5: { // tom
+                const o = ctx.createOscillator(), d = 0.35 * dm;
+                o.frequency.setValueAtTime(150 * tm * 1.6, t);
+                o.frequency.exponentialRampToValueAtTime(150 * tm, t + 0.1);
+                this._env(g.gain, t, vel * 0.9, d);
+                o.connect(g);
+                o.start(t);
+                o.stop(t + d + 0.05);
+                done(d);
+                break;
+            }
+            case 6: { // rim
+                const o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), d = 0.04 * dm;
+                o.type = 'square';
+                o.frequency.value = 820 * tm;
+                bp.type = 'bandpass';
+                bp.frequency.value = 1700 * tm;
+                bp.Q.value = 3;
+                this._env(g.gain, t, vel * 0.9, d);
+                o.connect(bp).connect(g);
+                o.start(t);
+                o.stop(t + d + 0.05);
+                done(d);
+                break;
+            }
+            default: { // cowbell
+                const d = 0.3 * dm, bp = ctx.createBiquadFilter(), mix = ctx.createGain();
+                mix.gain.value = 0.5;
+                for (const f of [540, 800]) {
+                    const o = ctx.createOscillator();
+                    o.type = 'square';
+                    o.frequency.value = f * tm;
+                    o.connect(mix);
+                    o.start(t);
+                    o.stop(t + d + 0.05);
+                }
+                bp.type = 'bandpass';
+                bp.frequency.value = 1400 * tm;
+                bp.Q.value = 1.4;
+                const G = g.gain;
+                G.setValueAtTime(0, t);
+                G.linearRampToValueAtTime(vel * 0.9, t + 0.002);
+                G.setTargetAtTime(vel * 0.3, t + 0.002, 0.01);
+                G.setTargetAtTime(0, t + 0.03, d / 6.9);
+                mix.connect(bp).connect(g);
+                done(d);
+                break;
+            }
+        }
+    }
+
+    _synth(P, out, row, t, dur, vel) {
+        const ctx = this.ctx;
+        const f = hz(12 * (P.octave + 1) + row);
+        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+        o1.type = o2.type = P.wave;
+        o1.frequency.value = o2.frequency.value = f;
+        o1.detune.value = -P.detune;
+        o2.detune.value = P.detune;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        const cut = 50 * Math.pow(2, P.cutoff * 8.5);
+        const peakCut = clamp(cut * (1 + P.env * 10), 40, 18000);
+        filt.Q.value = P.reso * 22;
+        filt.frequency.setValueAtTime(cut, t);
+        filt.frequency.linearRampToValueAtTime(peakCut, t + Math.max(0.003, P.attack));
+        filt.frequency.setTargetAtTime(cut, t + Math.max(0.003, P.attack), Math.max(0.01, P.decay) / 3);
+        const amp = ctx.createGain(), A = amp.gain, peak = vel * 0.28;
+        const atk = Math.max(0.002, P.attack), relAt = t + Math.max(dur, atk + 0.01);
+        A.setValueAtTime(0, t);
+        A.linearRampToValueAtTime(peak, t + atk);
+        A.setTargetAtTime(peak * P.sustain, t + atk, Math.max(0.01, P.decay) / 3);
+        A.cancelScheduledValues(relAt);
+        A.setTargetAtTime(0, relAt, Math.max(0.01, P.release) / 4);
+        o1.connect(filt);
+        o2.connect(filt);
+        filt.connect(amp).connect(out);
+        const end = relAt + P.release + 0.1;
+        o1.start(t);
+        o2.start(t);
+        o1.stop(end);
+        o2.stop(end);
+        setTimeout(() => amp.disconnect(), (end - ctx.currentTime + 0.2) * 1000);
+    }
+
+    _sample(tr, out, row, t, dur, vel) {
+        const buf = tr.sample && this.buffers.get(tr.sample.sid);
+        if (!buf) return;
+        const ctx = this.ctx, P = tr.p;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = Math.pow(2, (row - 12 + P.root) / 12);
+        const g = ctx.createGain(), G = g.gain, peak = vel;
+        G.setValueAtTime(0, t);
+        G.linearRampToValueAtTime(peak, t + Math.max(0.001, P.attack));
+        const offset = P.start * buf.duration;
+        let end;
+        if (P.oneshot === 'one-shot') {
+            end = t + (buf.duration - offset) / src.playbackRate.value + 0.05;
+        } else {
+            const rel = t + Math.max(dur, P.attack + 0.005);
+            G.setTargetAtTime(0, rel, P.release / 4);
+            end = rel + P.release + 0.05;
+        }
+        src.connect(g).connect(out);
+        src.start(t, offset);
+        src.stop(end);
+        setTimeout(() => g.disconnect(), (end - ctx.currentTime + 0.2) * 1000);
+    }
+}
+
+/**
+ * Renders `loops` passes of the song offline and returns a WAV Blob.
+ * Uses a fresh Engine on an OfflineAudioContext with the same decoded samples.
+ */
+export async function renderWav(p, buffers, loops) {
+    const sr = 44100, stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops;
+    const secs = steps * stepDur + 3;
+    const ctx = new OfflineAudioContext(2, Math.ceil(sr * secs), sr);
+    const eng = new Engine(ctx, buffers);
+    eng.sync(p);
+    for (let s = 0; s < steps; s++) {
+        const swing = s % 2 === 1 ? p.swing * stepDur : 0;
+        eng.playStep(p, s, 0.05 + s * stepDur + swing);
+    }
+    const out = await ctx.startRendering();
+    return encodeWav(out);
+}
+
+export function encodeWav(buf) {
+    const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate;
+    const data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); data.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE');
+    w(12, 'fmt '); data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true);
+    data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true);
+    w(36, 'data'); data.setUint32(40, n * ch * 2, true);
+    const chans = [];
+    for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
+    let o = 44;
+    for (let i = 0; i < n; i++) {
+        for (let c = 0; c < ch; c++) {
+            const v = clamp(chans[c][i], -1, 1);
+            data.setInt16(o, v < 0 ? v * 32768 : v * 32767, true);
+            o += 2;
+        }
+    }
+    return new Blob([data.buffer], { type: 'audio/wav' });
+}
+
+export { STEPS_PER_BAR };
