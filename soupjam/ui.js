@@ -259,9 +259,24 @@ export class UI {
             el('button', { class: 'small danger', text: 'Delete', onclick: () => { if (confirm('Delete ' + t.name + ' for everyone?')) this.app.op({ t: 'del', id: t.id }); } }));
         box.append(head);
         if (t.type === 'sampler') {
+            const rs = this.app.recState;
+            const len = el('select', { class: 'rec-len', 'aria-label': 'Recording length', title: 'Bar lengths start on the next bar while the music plays' });
+            for (const [v, txt] of [['free', 'Free'], ['1', '1 bar'], ['2', '2 bars'], ['4', '4 bars'], ['loop', 'Loop']]) len.append(el('option', { value: v, text: txt }));
+            len.value = this.app.recLength;
+            len.disabled = rs !== 'idle';
+            len.addEventListener('change', () => this.app.setRecLength(len.value));
+            const inMeter = el('span', { class: 'meter in-meter', title: this.app.inputLive ? 'Input level' : 'Input is off — it opens when you record, or pick one under Mix › Audio in' }, [el('i')]);
+            inMeter.dataset.track = 'input';
             const sm = el('div', { class: 'sample-row' }, [
                 el('span', { class: 'sname', text: t.sample ? '♪ ' + t.sample.name + (this.app.hasSample(t.sample.sid) ? '' : ' (loading…)') : 'No sample yet' }),
-                el('button', { class: 'small', id: 'rec-btn', text: this.app.recording ? '■ Stop' : '● Record', onclick: () => this.app.toggleRecord(t.id) }),
+                len,
+                el('button', {
+                    class: 'small rec' + (rs !== 'idle' ? ' ' + rs : ''), id: 'rec-btn',
+                    text: rs === 'armed' ? '◌ Armed · cancel' : rs === 'rec' ? '■ Stop' : '● Rec',
+                    'aria-label': rs === 'armed' ? 'Cancel armed recording' : rs === 'rec' ? 'Stop recording' : 'Record from audio input',
+                    onclick: () => this.app.toggleRecord(t.id),
+                }),
+                inMeter,
                 el('label', { class: 'small filebtn' }, [document.createTextNode('Load…'), el('input', { type: 'file', accept: 'audio/*', onchange: e => { if (e.target.files[0]) this.app.loadSample(t.id, e.target.files[0]); e.target.value = ''; } })]),
             ]);
             if (this.app.plugins) sm.append(el('button', { class: 'small', text: 'Plugin…', onclick: () => this.app.plugins.open(t.id) }));
