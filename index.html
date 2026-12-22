@@ -5,9 +5,11 @@
     <link rel="apple-touch-icon" href="/icons/soup-180.png">
     <link rel="stylesheet" href="/lucid.css?v=20261211a">
     <link rel="stylesheet" href="/stack.css?v=20261211a">
-    <link rel="stylesheet" href="/soup.css?v=20261210a">
+    <link rel="stylesheet" href="/soup.css?v=20261222a">
+    <link rel="stylesheet" href="/dream.css?v=20261222a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
+<script src="/dream.js?v=20261222a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
          <meta>, which means frame-ancestors is not available here — clickjacking
          still needs a real header this host will not send.
@@ -864,7 +866,7 @@
     </style>
     <link rel="stylesheet" href="/chroma.css?v=20261211b">
 <script src="/spine.js?v=20261211a" defer></script>
-    <link rel="stylesheet" href="/splat.css?v=20261211c">
+    <link rel="stylesheet" href="/splat.css?v=20261222a">
 </head>
 <body data-lucid-no-return>
     <!-- Audio-reactive WebGL canvas -->
@@ -890,6 +892,10 @@
                 </div>
                 <p>VISUAL ART · PROJECTION MAPPING · LIVE VISUALS</p>
 
+                <!-- Which way you came in (dream.js): "Dreaming" for visuals,
+                     "Awake" for music and tools. Empty until you answer. -->
+                <div class="dream-path" id="dream-path" aria-live="polite"></div>
+
                 <!-- The bowl. Everything the site has floats in it, in plain
                      sight, and clicking a piece goes under and surfaces on that
                      page. soup.js builds it over the list below, which is what
@@ -914,6 +920,7 @@
                         <li><a href="watch.html">Watchlist</a></li>
                     </ul>
                 </div>
+                <div class="dream-switch" id="dream-switch"></div>
             </div>
             <div class="scanlines"></div>
         </section>
@@ -1392,6 +1399,6 @@
 
 <script src="/lucid.js?v=20261216a" defer></script>
 <script src="/stack.js?v=20261216a" defer></script>
-<script src="/soup.js?v=20261216a" defer></script>
+<script src="/soup.js?v=20261222a" defer></script>
 </body>
 </html>

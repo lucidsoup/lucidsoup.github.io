@@ -96,6 +96,38 @@ SynthSoup, BlackboxFX, the plugin host page and the video synth keep their own l
 5. To change the button outline, edit `tools/theme/build_splat.py` and run `python3 tools/theme/build_splat.py tools/theme/splat.template.css > splat.css`.
 6. Increase the `?v=` value on each link to a file that you change. This removes the old copy from browser caches.
 
+## The welcome question (`dream.js`, `dream.css`)
+
+The home page asks one question first: "Are you Dreaming?".
+
+| Answer   | Result                                                                                       |
+|----------|----------------------------------------------------------------------------------------------|
+| Yes      | The bowl shows the visual pages: Visuals, Shaders, Playground, The Gallery, Watchlist.        |
+| No       | The bowl shows the music pages and tools: SynthSoup, Play, DrumSeek, SP-404, Plugins, BlackboxFX, Soup Pantry. |
+| Not sure | The bowl shows all pages.                                                                     |
+
+About and Contact are in the bowl for each answer.
+
+- The answer stays in `sessionStorage` (key `lucid.dream`) for this tab only. When the tab closes, the answer is gone. The script sends no request.
+- The keys Y and N also give the answer.
+- A link to a section (for example `/#portfolio`) does not show the question.
+- Under the bowl, "wake up" or "fall asleep" changes the answer. "ask me again" shows the question again.
+- To change which pages each answer shows, edit `PATHS` in `soup.js`. Each entry is `[ring, start]`. Use the same values as in `BITS`.
+- To change the words over the bowl, edit `COPY` in `dream.js`.
+
+### The lettering: Lucid Reverie
+
+The question, the answers and the heading over the bowl use Lucid Reverie. Lucid Reverie is not a font file. Each letter is a set of stroke centre lines in `REVERIE` in `dream.js`. The script draws the letters as SVG.
+
+- Coordinates: baseline y = 100, small-letter top y = 55, capital top y = 20, tail bottom y = 140. `w` is the advance width.
+- An animated turbulence filter moves the strokes. A gradient in the site colours flows through them.
+- Only the letters that the page uses are in `REVERIE`. To use a new word, add its letters first.
+- Michael draws the final letters. The template is `art-templates/06_Dream_welcome.psd` in the project files. To use his letters, put each traced letter path in `REVERIE`. Nothing else changes.
+
+### Motion
+
+With "reduce motion" on, or with the soup stopped (the spoon under the bowl), the letters do not move and the answer shows without the animation.
+
 ## Security and privacy
 
 - Do not load a font, image or script from a third-party host.
