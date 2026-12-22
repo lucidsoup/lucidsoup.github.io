@@ -78,7 +78,7 @@
        CSS can make the letters drift one by one. */
     function letter(text, cls) {
         var k = 'rv' + (++uid);
-        var x = 0, glyphs = '', n = 0;
+        var x = 0, glyphs = '', grads = '', n = 0;
         for (var i = 0; i < text.length; i++) {
             var g = REVERIE[text[i]] || REVERIE[text[i].toLowerCase()] || REVERIE[' '];
             if (g.d || g.dots) {
@@ -91,7 +91,13 @@
                 (g.dots || []).forEach(function (p) {
                     body += '<circle class="rv-dot" cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '"/>';
                 });
-                glyphs += '<g class="rv-g" style="--i:' + n + '" transform="translate(' + x + ' 0)">' +
+                // The gradient runs across the whole word. A glyph's paint is
+                // read in the glyph's own (moved) space, so each glyph gets a
+                // copy of the gradient moved back by the same amount.
+                grads += '<linearGradient id="' + k + 'g' + n + '" href="#' + k + 'g"' +
+                    ' gradientTransform="translate(' + (-x) + ' 0)"/>';
+                glyphs += '<g class="rv-g" style="--i:' + n + ';--rv-ink:url(#' + k + 'g' + n + ')"' +
+                    ' transform="translate(' + x + ' 0)">' +
                     '<g class="rv-bob">' + body + '</g></g>';
                 n++;
             }
@@ -108,7 +114,7 @@
                     '<stop offset=".35" stop-color="#9A72FF"/>' +
                     '<stop offset=".7" stop-color="#E84393"/>' +
                     '<stop offset="1" stop-color="#FFD978"/>' +
-                '</linearGradient>' +
+                '</linearGradient>' + grads +
                 '<filter id="' + k + 'w" x="-10%" y="-20%" width="120%" height="140%">' +
                     '<feTurbulence type="fractalNoise" baseFrequency="0.011 0.019" numOctaves="2" seed="7">' + anim + '</feTurbulence>' +
                     '<feDisplacementMap in="SourceGraphic" scale="7" xChannelSelector="R" yChannelSelector="G"/>' +
