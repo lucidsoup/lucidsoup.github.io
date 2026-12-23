@@ -58,6 +58,8 @@
 }
 .soup-fallback a:hover { background: rgba(46,196,182,.14); border-color: rgba(46,196,182,.7); color: #d9ffb8; }
 #soup.built .soup-fallback { display: none; }
+/* Pieces that are not in this bowl (see the two ways in, soup.js PATHS). */
+.bit[hidden] { display: none !important; }
 
 /* ===== the vessel =====
    Rim, body and broth are three ellipses stacked. The body is the rim pushed

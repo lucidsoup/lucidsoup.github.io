@@ -84,6 +84,29 @@
         { id: 'contact',        label: 'Contact',    sub: '',              hash: 'contact',        shape: 'bay',    d: 68, ring: 2, a: .92 }
     ];
 
+    /* ---------------- the two ways in ----------------
+       The welcome question ("Are you dreaming?", dream.js) splits the bowl in
+       two. Yes fills it with the things you look at; no fills it with the
+       things you play and use. About and Contact float in both. Each way has
+       its own composition, because seven pieces laid on the rings meant for
+       fourteen leave holes, and holes in soup look like something is missing.
+       With no answer yet (or "all") the full bowl above is used. Each entry
+       is [ring, start] in the same terms as BITS. */
+    var PATHS = {
+        dream: {
+            'portfolio': [0, .00], 'shader-library': [0, .50],
+            'playground': [1, .12], 'gallery': [1, .45], 'watch': [1, .78],
+            'about': [2, .28], 'contact': [2, .78]
+        },
+        wake: {
+            'synthsoup': [0, .00], 'drumseek': [0, .50],
+            'sp404': [1, .05], 'plugins': [1, .30], 'blackboxfx': [1, .55], 'play': [1, .80],
+            'store': [2, .15], 'about': [2, .48], 'contact': [2, .82]
+        }
+    };
+    BITS.forEach(function (b) { b.ring0 = b.ring; b.a0 = b.a; });
+    var path = document.documentElement.getAttribute('data-dream') || 'all';
+
     /* ---------------- the pieces themselves ----------------
        Every piece is something you could find in a bowl of soup, and every
        piece still says what its page is. That is not a pun stretched over a
@@ -752,7 +775,7 @@
             var t0 = Date.now(), raf = 0, last = 0;
             function frame(now) {
                 raf = 0;
-                if (document.hidden || paused) { return; }
+                if (document.hidden || paused || slot.offsetParent === null) { return; }
                 if (now - last > 50) {
                     last = now;
                     gl.uniform3f(uR, c.width, c.height, 1);
@@ -906,6 +929,32 @@
         startBroth(canvas);
     }
 
+    /* Show the pieces that belong to this way in and put them in their places.
+       The pieces that do not belong are hidden, not removed, so changing the
+       answer is instant and costs no rebuild. */
+    function applyPath(p) {
+        path = PATHS[p] ? p : 'all';
+        var lay = PATHS[path];
+        BITS.forEach(function (b, i) {
+            var spot = lay ? lay[b.id] : [b.ring0, b.a0];
+            var e = bitEls[i];
+            if (!e) return;
+            e.hidden = !spot;
+            if (spot) { b.ring = spot[0]; b.a = spot[1]; }
+        });
+        host.setAttribute('data-path', path);
+        videoBits.forEach(function (v) {
+            if (v.offsetParent === null) v.pause();
+            else if (!paused && !still) { var q = v.play(); if (q && q.catch) q.catch(function () {}); }
+        });
+        if (bowl) {
+            measure();
+            lastT = 0;
+            place(performance.now());
+            if (!paused) shaderBits.forEach(function (x) { x.go(); });
+        }
+    }
+
     /* ---------------- the swirl ----------------
        The pieces go round the bowl. Each ring carries its own accumulated
        phase rather than reading the clock, so that slowing the flow eases it
@@ -966,6 +1015,7 @@
         for (var i = 0; i < BITS.length; i++) {
             var e = bitEls[i];
             if (!e || e.classList.contains('chosen')) continue;
+            if (e.hidden) { e._px = undefined; e._lab = null; continue; }
             var b = BITS[i], R = RINGS[b.ring];
             // Each piece also wanders a little off its ring: it drifts in and
             // out and slips ahead or behind, on two slow waves of its own. The
@@ -1246,12 +1296,18 @@
     });
 
     build();
+    applyPath(path);
+    window.addEventListener('lucid:path', function (e) {
+        applyPath(e.detail && e.detail.path);
+    });
     // The router runs inline while the page parses, so its first event fired
     // before this file loaded. Catch up from the address bar.
     route((location.hash || '').replace(/^#/, '').split('&')[0] || null);
 
     window.lucidSoup = {
         bits: function () { return BITS.slice(); },
+        path: function () { return path; },
+        setPath: applyPath,
         still: function () { return still; },
         glow: function () { return ptr.glow; },
         wake: function () {
