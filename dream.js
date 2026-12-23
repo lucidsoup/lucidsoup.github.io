@@ -135,13 +135,66 @@
         return e;
     }
 
+    /* Each answer is a ladle-drop of soup: a blob of broth with drips that
+       stretch and let go of drops, a swirl and a few floating bits on its
+       surface, and a curl of steam over it. The blob and its drips share a
+       "gooey" filter (a blur, then a hard alpha edge), so a drop pulls away
+       from a drip the way thick liquid does instead of as a separate dot.
+       Yes is violet-magenta broth (the dream); No is teal-gold (daylight). */
+    var BROTH = {
+        dream: ['#E9D9FF', '#9A72FF', '#E84393', '#3a1d6e'],
+        wake:  ['#E6FFF8', '#2EC4B6', '#FFD978', '#0f4a46']
+    };
+    function soup(way) {
+        var k = 'sp' + (++uid), c = BROTH[way] || BROTH.dream;
+        var drips = [[58, 118, 18, 58, 3.4], [93, 128, 24, 78, 4.6], [131, 116, 16, 48, 3.9]];
+        var body = '<ellipse class="soup-body" cx="100" cy="92" rx="76" ry="66"/>';
+        drips.forEach(function (d, i) {
+            body += '<rect class="soup-drip" x="' + d[0] + '" y="' + d[1] + '" width="' + d[2] + '" height="' + d[3] +
+                '" rx="' + (d[2] / 2) + '" style="--d:' + d[4] + 's;--o:' + (-i * 1.3) + 's"/>' +
+                '<circle class="soup-fall" cx="' + (d[0] + d[2] / 2) + '" cy="' + (d[1] + d[3] - d[2] / 2) +
+                '" r="' + (d[2] * 0.48) + '" style="--d:' + d[4] + 's;--o:' + (-i * 1.3) + 's"/>';
+        });
+        return '<svg class="soup-drop" viewBox="0 -34 200 300" aria-hidden="true" focusable="false">' +
+            '<defs>' +
+                '<radialGradient id="' + k + 'b" gradientUnits="userSpaceOnUse" cx="80" cy="56" r="170">' +
+                    '<stop offset="0" stop-color="' + c[0] + '"/><stop offset=".32" stop-color="' + c[1] + '"/>' +
+                    '<stop offset=".72" stop-color="' + c[2] + '"/><stop offset="1" stop-color="' + c[3] + '"/>' +
+                '</radialGradient>' +
+                '<radialGradient id="' + k + 'p"><stop offset="0" stop-color="#160F1D" stop-opacity=".62"/>' +
+                    '<stop offset=".7" stop-color="#160F1D" stop-opacity=".3"/><stop offset="1" stop-color="#160F1D" stop-opacity="0"/></radialGradient>' +
+                '<filter id="' + k + 'g" x="-20%" y="-20%" width="140%" height="150%">' +
+                    '<feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/>' +
+                    '<feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" result="g"/>' +
+                    '<feComposite in="SourceGraphic" in2="g" operator="atop"/>' +
+                '</filter>' +
+            '</defs>' +
+            '<g class="soup-steam" fill="none" stroke="' + c[0] + '" stroke-width="3" stroke-linecap="round" opacity=".7">' +
+                '<path d="M78 18C66 4 90 -8 78 -26"/><path d="M104 14C116 0 94 -12 108 -30"/><path d="M128 20C120 8 138 -2 130 -18"/>' +
+            '</g>' +
+            '<g class="soup-goo" filter="url(#' + k + 'g)" fill="url(#' + k + 'b)">' + body + '</g>' +
+            '<g class="soup-top">' +
+                '<ellipse cx="100" cy="88" rx="66" ry="44" fill="url(#' + k + 'p)"/>' +
+                '<ellipse cx="100" cy="66" rx="54" ry="16" fill="' + c[0] + '" opacity=".14"/>' +
+                '<path class="soup-swirl" d="M62 74C70 56 118 52 132 66C142 78 118 90 100 82C86 76 94 64 106 68" fill="none" stroke="' + c[0] + '" stroke-width="2.6" stroke-linecap="round" opacity=".55"/>' +
+                '<g class="soup-bits">' +
+                    '<circle cx="66" cy="96" r="5.5" fill="none" stroke="#B8F2A8" stroke-width="2.4"/>' +
+                    '<circle cx="138" cy="102" r="4.5" fill="none" stroke="#B8F2A8" stroke-width="2.2"/>' +
+                    '<circle cx="120" cy="120" r="3" fill="' + c[0] + '"/>' +
+                    '<circle cx="80" cy="122" r="2.4" fill="' + c[0] + '"/>' +
+                '</g>' +
+                '<ellipse cx="66" cy="50" rx="15" ry="8" fill="#fff" opacity=".42" transform="rotate(-26 66 50)"/>' +
+            '</g>' +
+            '</svg>';
+    }
+
     function orb(way, word, hint) {
         var b = el('button', 'dream-orb dream-orb--' + way);
         b.type = 'button';
         b.setAttribute('data-way', way);
         b.setAttribute('aria-label', word + ' \u2014 ' + hint);
         b.innerHTML =
-            '<span class="dream-orb-skin" aria-hidden="true"></span>' +
+            soup(way) +
             '<span class="dream-orb-word">' + letter(word) + '</span>' +
             '<span class="dream-orb-hint" aria-hidden="true">' + hint + '</span>';
         return b;

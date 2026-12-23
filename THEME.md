@@ -109,6 +109,7 @@ The home page asks one question first: "Are you Dreaming?".
 About and Contact are in the bowl for each answer.
 
 - The answer stays in `sessionStorage` (key `lucid.dream`) for this tab only. When the tab closes, the answer is gone. The script sends no request.
+- Each answer is a drop of soup with drips. The drips stretch and let go of drops. A "gooey" SVG filter (a blur, then a hard alpha edge) joins the blob, the drips and the drops. Yes is violet and magenta broth. No is teal and gold broth. When you select an answer, the soup melts away. To change the soup, edit `soup()` and `BROTH` in `dream.js`.
 - The keys Y and N also give the answer.
 - A link to a section (for example `/#portfolio`) does not show the question.
 - Under the bowl, "wake up" or "fall asleep" changes the answer. "ask me again" shows the question again.

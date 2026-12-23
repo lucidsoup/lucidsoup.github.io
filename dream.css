@@ -134,14 +134,13 @@
 }
 .dream-q { margin: 0; width: min(92vw, 900px); }
 
-/* ---------------- the answers: two soap-bubble orbs ---------------- */
-.dream-answers { display: flex; gap: clamp(1.4rem, 8vw, 6rem); align-items: center; justify-content: center; }
+/* ---------------- the answers: two drops of dream soup ----------------
+   Each answer is a ladle-drop of broth that drips (see soup() in dream.js). */
+.dream-answers { display: flex; gap: clamp(1.4rem, 8vw, 6rem); align-items: flex-start; justify-content: center; }
 .dream-orb {
-    --size: clamp(118px, 17vw, 176px);
-    position: relative; width: var(--size); height: var(--size);
-    padding: 0; border: 0; background: none; cursor: pointer;
-    border-radius: 50%; color: #F6F1FA;
-    display: grid; place-items: center;
+    --size: clamp(124px, 17vw, 184px);
+    position: relative; width: var(--size); height: calc(var(--size) * 1.5);
+    padding: 0; border: 0; background: none; cursor: pointer; color: #F6F1FA;
     transform: translate(calc(var(--px) * 22px), calc(var(--py) * 16px));
     transition: transform .5s cubic-bezier(.2,.8,.2,1), filter .3s ease;
     animation: orbFloat 5.8s ease-in-out infinite;
@@ -149,50 +148,85 @@
 }
 .dream-orb--wake { animation-delay: -2.9s; animation-duration: 6.6s; }
 @keyframes orbFloat {
-    0%, 100% { translate: 0 0; }
-    50%      { translate: 0 -12px; }
+    0%, 100% { translate: 0 0; rotate: -1.5deg; }
+    50%      { translate: 0 -10px; rotate: 1.5deg; }
 }
-/* The skin: a thin film with a rainbow sheen that turns, and a wobble so it
-   is not a perfect circle. */
-.dream-orb-skin {
-    position: absolute; inset: 0; border-radius: 47% 53% 51% 49% / 52% 46% 54% 48%;
-    background:
-        radial-gradient(38% 30% at 32% 26%, rgba(255,255,255,.55), transparent 70%),
-        radial-gradient(closest-side, rgba(22,15,29,.15) 62%, rgba(154,114,255,.35) 86%, rgba(246,241,250,.55) 98%, transparent 100%),
-        conic-gradient(from 0deg, rgba(126,232,221,.28), rgba(232,67,147,.28), rgba(255,217,120,.24), rgba(154,114,255,.3), rgba(126,232,221,.28));
-    box-shadow: 0 0 34px rgba(154,114,255,.35), inset 0 0 26px rgba(126,232,221,.22);
-    animation: skinWobble 7s ease-in-out infinite, skinSpin 18s linear infinite;
+.soup-drop { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* The broth breathes, the drips stretch and let go, a drop falls. */
+.soup-body { transform-box: fill-box; transform-origin: 50% 60%; animation: soupWobble 5.2s ease-in-out infinite; }
+.dream-orb--wake .soup-body { animation-duration: 6.1s; animation-delay: -2s; }
+@keyframes soupWobble {
+    0%, 100% { transform: scale(1, 1); }
+    33%      { transform: scale(1.035, .965); }
+    66%      { transform: scale(.975, 1.03); }
 }
-.dream-orb--wake .dream-orb-skin { animation-duration: 8.2s, 22s; animation-direction: normal, reverse; }
-@keyframes skinWobble {
-    0%, 100% { border-radius: 47% 53% 51% 49% / 52% 46% 54% 48%; }
-    33%      { border-radius: 54% 46% 45% 55% / 47% 55% 45% 53%; }
-    66%      { border-radius: 49% 51% 56% 44% / 55% 49% 51% 45%; }
+.soup-drip {
+    transform-box: fill-box; transform-origin: 50% 0;
+    animation: dripStretch var(--d, 4s) ease-in-out infinite; animation-delay: var(--o, 0s);
 }
-@keyframes skinSpin { to { filter: hue-rotate(360deg); } }
-.dream-orb-word { position: relative; width: 62%; pointer-events: none; }
-.dream-orb--wake .dream-orb-word { width: 52%; }
+@keyframes dripStretch {
+    0%   { transform: scaleY(.5); }
+    55%  { transform: scaleY(1.12); }
+    63%  { transform: scaleY(.78); }
+    100% { transform: scaleY(.5); }
+}
+.soup-fall {
+    transform-box: fill-box; transform-origin: 50% 50%;
+    animation: dripFall var(--d, 4s) ease-in infinite; animation-delay: var(--o, 0s);
+}
+@keyframes dripFall {
+    0%   { transform: translateY(-28px) scale(.6); opacity: 1; }
+    55%  { transform: translateY(4px) scale(1); opacity: 1; }
+    88%  { transform: translateY(58px) scale(.8, 1.15); opacity: .8; }
+    100% { transform: translateY(70px) scale(.5); opacity: 0; }
+}
+/* The surface slowly turns, and steam curls up off it. */
+.soup-swirl, .soup-bits { transform-box: view-box; transform-origin: 100px 84px; animation: soupTurn 22s linear infinite; }
+.soup-bits { animation-duration: 31s; }
+.dream-orb--wake :is(.soup-swirl, .soup-bits) { animation-direction: reverse; }
+@keyframes soupTurn { to { transform: rotate(360deg); } }
+.soup-steam path { opacity: 0; animation: steamUp 4.8s ease-in-out infinite; }
+.soup-steam path:nth-child(2) { animation-delay: -1.6s; }
+.soup-steam path:nth-child(3) { animation-delay: -3.2s; }
+@keyframes steamUp {
+    0%   { opacity: 0; transform: translateY(12px); }
+    40%  { opacity: .45; }
+    100% { opacity: 0; transform: translateY(-14px); }
+}
+/* The colours drift, slowly, like oil on broth. */
+.soup-drop { animation: brothHue 16s ease-in-out infinite alternate; }
+@keyframes brothHue { to { filter: hue-rotate(40deg); } }
+
+.dream-orb-word {
+    position: absolute; left: 50%; top: 42%; width: 60%;
+    transform: translate(-50%, -50%); pointer-events: none;
+    filter: drop-shadow(0 2px 6px rgba(22,15,29,.8));
+}
+.dream-orb--wake .dream-orb-word { width: 50%; }
 .dream-orb-hint {
-    position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%);
+    position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
     white-space: nowrap; pointer-events: none;
     font-family: var(--lucid-mono); font-size: .7rem; letter-spacing: .22em; text-transform: uppercase;
     color: rgba(246,241,250,.62);
     transition: color .3s ease, letter-spacing .4s ease;
 }
-.dream-orb:hover, .dream-orb:focus-visible { filter: drop-shadow(0 0 18px rgba(126,232,221,.55)); outline: none; }
-.dream-orb:hover .dream-orb-skin, .dream-orb:focus-visible .dream-orb-skin { inset: -8px; }
+.dream-orb:hover, .dream-orb:focus-visible { filter: drop-shadow(0 0 20px rgba(126,232,221,.45)); }
+.dream-orb:focus-visible { outline: 2px dashed #7EE8DD; outline-offset: 6px; border-radius: 44%; }
+.dream-orb:hover .soup-drip, .dream-orb:focus-visible .soup-drip,
+.dream-orb:hover .soup-fall, .dream-orb:focus-visible .soup-fall { animation-duration: calc(var(--d, 4s) * .55); }
 .dream-orb:hover .dream-orb-hint, .dream-orb:focus-visible .dream-orb-hint { color: #7EE8DD; letter-spacing: .3em; }
-.dream-orb:focus-visible .dream-orb-skin { box-shadow: 0 0 0 3px #7EE8DD, 0 0 40px rgba(126,232,221,.5); }
 
-/* The answer pops like a bubble. */
-.dream-orb.popped .dream-orb-skin { animation: orbPop .5s ease-out forwards; }
-.dream-orb.popped .dream-orb-word { animation: wordRise .9s ease-in forwards; }
-@keyframes orbPop {
-    0%   { transform: scale(1); opacity: 1; }
-    60%  { transform: scale(1.5); opacity: .6; filter: blur(1px); }
-    100% { transform: scale(1.9); opacity: 0; filter: blur(6px); }
+/* The answer melts: the soup slumps, runs down and is gone. */
+.dream-orb.popped { animation: none; }
+.dream-orb.popped .soup-drop { transform-origin: 50% 100%; animation: soupMelt .85s cubic-bezier(.55,0,.8,.4) forwards; }
+.dream-orb.popped .dream-orb-word { animation: wordSink .85s ease-in forwards; }
+@keyframes soupMelt {
+    0%   { transform: none; opacity: 1; filter: none; }
+    40%  { transform: scale(1.12, .82); }
+    100% { transform: translateY(60px) scale(.7, 1.6); opacity: 0; filter: blur(8px); }
 }
-@keyframes wordRise { to { transform: translateY(-30px) scale(1.25); opacity: 0; filter: blur(4px); } }
+@keyframes wordSink { to { transform: translate(-50%, 10%) scale(.9, 1.4); opacity: 0; filter: blur(4px); } }
 
 .dream-unsure {
     background: none; border: 0; cursor: pointer; padding: .4rem .8rem;
@@ -279,7 +313,7 @@
 :root[data-dream] #soup { --soup-reserve: 420px; }
 @media (max-width: 640px) {
     :root[data-dream] #soup { --soup-reserve: 300px; }
-    .dream-orb { --size: 120px; }
+    .dream-orb { --size: 118px; }
     .dream-orb-hint { font-size: .6rem; }
     .dream-switch { margin-top: 2.8rem; }
 }
@@ -293,7 +327,8 @@
     :root:not(.lucid-stirred) .dream-haze i,
     :root:not(.lucid-stirred) .dream-motes i,
     :root:not(.lucid-stirred) .dream-orb,
-    :root:not(.lucid-stirred) .dream-orb-skin,
+    :root:not(.lucid-stirred) .soup-drop,
+    :root:not(.lucid-stirred) .dream-orb :is(.soup-body, .soup-drip, .soup-fall, .soup-swirl, .soup-bits, .soup-steam path),
     :root:not(.lucid-stirred) .hero .logo-text { animation: none !important; }
     :root:not(.lucid-stirred) #dream-gate .reverie--q .rv-ink { stroke-dashoffset: 0; animation: none; }
     :root:not(.lucid-stirred) #dream-gate .reverie--q :is(.rv-glow, .rv-shine, .rv-dot) { opacity: var(--rv-to, 1); animation: none; }
@@ -305,7 +340,8 @@
 :root.lucid-still .dream-haze i,
 :root.lucid-still .dream-motes i,
 :root.lucid-still .dream-orb,
-:root.lucid-still .dream-orb-skin,
+:root.lucid-still .soup-drop,
+:root.lucid-still .dream-orb :is(.soup-body, .soup-drip, .soup-fall, .soup-swirl, .soup-bits, .soup-steam path),
 :root.lucid-still .hero .logo-text { animation: none !important; }
 :root.lucid-still #dream-gate .reverie--q .rv-ink { stroke-dashoffset: 0; animation: none; }
 :root.lucid-still #dream-gate .reverie--q :is(.rv-glow, .rv-shine, .rv-dot) { opacity: var(--rv-to, 1); animation: none; }
