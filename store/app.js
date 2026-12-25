@@ -100,6 +100,11 @@ let PRODUCTS = [];
 let filter = "All";
 const isFree = (p) => p.variants[0].price_cents === 0;
 const buyable = (p) => p.status === "active";
+/* Things that stay off the site, whatever the catalogue says. A row's status
+   can be changed by hand in the admin page; this list is the second lock, so
+   a product that is meant to stay off cannot come back by one click. Listed
+   by catalogue slug and by simulation id. */
+const OFF = { slugs: new Set(["ether-radio"]), demos: new Set(["etherradio"]) };
 const symbolOf = (p) => p.symbol || (p.title.replace(/[^A-Za-z]/g, "").slice(0, 2).replace(/^(.)(.?)/, (_, a, b) => a.toUpperCase() + b.toLowerCase()) || "?");
 const atomic = (p) => String(PRODUCTS.indexOf(p) + 1).padStart(3, "0");
 // A fixed, per-product tilt: chaos that stays put between visits.
@@ -116,7 +121,7 @@ async function loadCatalog() {
   const res = await fetch(url, { headers: { apikey: CFG.supabaseAnonKey, Authorization: `Bearer ${CFG.supabaseAnonKey}` } });
   if (!res.ok) throw new Error(`catalog ${res.status}`);
   const rows = await res.json();
-  return rows.filter((p) => p.variants?.length).map((p) => ({
+  return rows.filter((p) => p.variants?.length && !OFF.slugs.has(p.slug)).map((p) => ({
     ...p,
     variants: p.variants.sort((a, b) => a.price_cents - b.price_cents),
     product_files: (p.product_files || []).sort((a, b) => a.sort - b.sort),
@@ -482,7 +487,7 @@ function openProduct(slug, push) {
 
 // The order they were built in, which is also the order they make sense in:
 // the measuring tools, then the effects, then the instruments and the links.
-const BENCH = ["spectraeye", "looprepeat", "syrupvox", "grainstorm", "mischief", "etherradio",
+const BENCH = ["spectraeye", "looprepeat", "syrupvox", "grainstorm", "mischief",
                "mindbloom", "blackwidow", "hydra", "bassboy", "euclidrings", "kelp", "snaptoc", "osclink"];
 
 /* A few products do not need simulating because the real thing already runs
@@ -549,7 +554,7 @@ function liveDevice(p) {
 function simulation(p) {
   const D = window.lucidDemos;
   const id = D && D.find ? (D.find(p.title) || D.find(p.slug)) : null;
-  if (!id) return null;
+  if (!id || OFF.demos.has(id)) return null;
 
   const host = h("div", { class: "demo-host" });
   const panel = h("div", { class: "demo", hidden: true },
@@ -728,7 +733,7 @@ function policies() {
 
 /* ---- the bench ----
    Every simulation, whether or not a product in the catalogue is named after
-   it. Thirteen of these exist; at the time of writing the catalogue names two
+   it. Thirteen of these are on the bench (Ether Radio is kept off); at the time of writing the catalogue names two
    of them, so without this the other eleven would be built, working and
    unreachable. A jar sheet is still the better place to meet one — this
    is the way in for the rest. */
@@ -740,7 +745,7 @@ function openBench(pick) {
       h("div", { class: "dlg-body" }, h("p", { class: "demo-none" }, "The simulations could not be loaded.")));
     return void dlg.showModal();
   }
-  const ids = BENCH.filter((id) => D.has(id));
+  const ids = BENCH.filter((id) => D.has(id) && !OFF.demos.has(id));
   let current = pick && ids.includes(pick) ? pick : ids[0];
 
   function draw() {
