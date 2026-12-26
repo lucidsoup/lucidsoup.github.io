@@ -106,7 +106,7 @@ The home page asks one question first: "Are you Dreaming?".
 | No       | The bowl shows the music pages and tools: SynthSoup, Play, DrumSeek, SP-404, Plugins, BlackboxFX, Soup Pantry. |
 | Not sure | The bowl shows all pages.                                                                     |
 
-About and Contact are in the bowl for each answer.
+About me and Contact are in the bowl for each answer.
 
 - The answer stays in `sessionStorage` (key `lucid.dream`) for this tab only. When the tab closes, the answer is gone. The script sends no request.
 - Each answer is a drop of soup with drips. The drips stretch and let go of drops. A "gooey" SVG filter (a blur, then a hard alpha edge) joins the blob, the drips and the drops. Yes is violet and magenta broth. No is teal and gold broth. When you select an answer, the soup melts away. To change the soup, edit `soup()` and `BROTH` in `dream.js`.
@@ -146,3 +146,17 @@ The store (`store/`) is the Soup Pantry. It shows each product as a spice jar on
 - The lid of the jar has the color of the category.
 - The top of the page shows a spice rack over a pot of soup. A ladle drips into the pot. A dial shows the heat.
 - Do not change the category names in the database. The page shows "Pantry" where a category name has the word "Lab" (for example "Hardware Lab" shows as "Hardware Pantry").
+
+## The showcase: All my work, About me and Contact
+
+The site is the work showcase of Michael. These parts tell a visitor this.
+
+- The welcome question has a small line over it: "LucidSoup · the work showcase of Michael". To change it, edit `dream-who` in `buildGate()` in `dream.js`.
+- Under the logo, the line "The work of Michael, Creative Director at LucidSoup" (`.hero-who` in `index.html`).
+- Under the bowl, three links: All my work (`#work`), About me (`#about`) and Contact (`#contact`).
+- `#work` is a list of all the work, in three groups (Visuals, Music & instruments, Tools). Each card is a link. To add a piece, copy one `<a class="work-card">` and change the link and the words.
+- `#about` has an art slot for a self portrait. The soup bowl icon stands in until the drawing comes. Draw it in `07_About_me.psd` (art templates), export it as `/art/about/me.png` (800 x 800, clear background) and change the `src` of `.me-art`.
+- `#contact` has one mail link: `mike@shoresonic.com`. There is no form. The site stores nothing that a visitor types.
+- The corner menu (`lucid.js`) has All my work, About me and Contact in the "Read" group.
+
+The About me words are a draft. Michael edits them. The text uses only what he said about himself. It does not show his location.

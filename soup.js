@@ -80,7 +80,7 @@
         { id: 'watch',          label: 'Watchlist',  sub: 'what to watch', href: 'watch.html',     shape: 'lotus',  d: 78, ring: 2, a: .72 },
         { id: 'gallery',        label: 'The Gallery',sub: 'the long way',  href: 'gallery.html',   shape: 'fusilli', d: 82, ring: 2, a: .17 },
         { id: 'play',           label: 'Play',       sub: 'in the browser', href: 'synthsoup/webapp/play/', shape: 'anise', d: 68, ring: 2, a: .42 },
-        { id: 'about',          label: 'About',      sub: '',              hash: 'about',          shape: 'pea',    d: 66, ring: 2, a: .67 },
+        { id: 'about',          label: 'About me',   sub: '',              hash: 'about',          shape: 'pea',    d: 66, ring: 2, a: .67 },
         { id: 'contact',        label: 'Contact',    sub: '',              hash: 'contact',        shape: 'bay',    d: 68, ring: 2, a: .92 }
     ];
 

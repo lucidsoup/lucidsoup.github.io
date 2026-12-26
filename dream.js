@@ -214,6 +214,9 @@
         gate.appendChild(el('div', 'dream-lid dream-lid--bottom'));
 
         var inner = el('div', 'dream-inner');
+        // Whose site this is, said once, quietly, over the question, so a
+        // visitor knows from the first screen that this is a work showcase.
+        inner.appendChild(el('p', 'dream-who', 'LucidSoup<i> \u00b7 </i><span>the work showcase of Michael</span>'));
         var h = el('h2', 'dream-q', letter('Are you Dreaming?', 'reverie--q'));
         h.id = 'dream-q';
         h.setAttribute('aria-label', 'Are you dreaming?');

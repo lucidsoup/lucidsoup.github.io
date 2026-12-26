@@ -228,6 +228,17 @@
 }
 @keyframes wordSink { to { transform: translate(-50%, 10%) scale(.9, 1.4); opacity: 0; filter: blur(4px); } }
 
+.dream-who {
+    font-family: var(--lucid-mono); font-size: .7rem; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--lucid-ink-label, #b49cff); margin: 0 0 1.4rem; text-align: center;
+    text-shadow: 0 1px 6px rgba(0,0,0,.8);
+}
+.dream-who i { font-style: normal; }
+@media (max-width: 560px) {
+    .dream-who { font-size: .62rem; letter-spacing: .18em; }
+    .dream-who i { display: none; }
+    .dream-who span { display: block; margin-top: .35rem; }
+}
 .dream-unsure {
     background: none; border: 0; cursor: pointer; padding: .4rem .8rem;
     font-family: var(--lucid-mono); font-size: .66rem; letter-spacing: .2em; text-transform: uppercase;

@@ -6,10 +6,10 @@
     <link rel="stylesheet" href="/lucid.css?v=20261211a">
     <link rel="stylesheet" href="/stack.css?v=20261211a">
     <link rel="stylesheet" href="/soup.css?v=20261222a">
-    <link rel="stylesheet" href="/dream.css?v=20261223a">
+    <link rel="stylesheet" href="/dream.css?v=20261226a">
     <meta charset="UTF-8">
 <script src="/secure.js?v=20261127a"></script>
-<script src="/dream.js?v=20261223a"></script>
+<script src="/dream.js?v=20261226a"></script>
     <!-- Content Security Policy. GitHub Pages cannot send headers, so this is a
          <meta>, which means frame-ancestors is not available here — clickjacking
          still needs a real header this host will not send.
@@ -34,7 +34,8 @@
      blocked until it was added, which a page load alone never showed. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LucidSoup — Visual Art &amp; Projection Mapping</title>
+    <meta name="description" content="LucidSoup is the work showcase of Michael, Creative Director at LucidSoup: visuals, shaders, instruments, tools and objects.">
+    <title>LucidSoup · The work of Michael</title>
     <script src="/index.1.js?v=20261127a"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -258,6 +259,64 @@
             color: var(--lucid-ink-faint); padding-top: .35rem;
         }
         .skills { display: flex; flex-wrap: wrap; gap: .5rem; flex: 1 1 14rem; margin: 0; }
+
+        /* ===== whose work this is (hero) =====
+           One plain line in the hand of the rest of the page, then three
+           ways in that do not need the bowl. The links take the soup-splatter
+           outline from splat.css because they are .contact-link. */
+        .hero .hero-who {
+            font-family: var(--lucid-mono); font-size: .9rem; font-weight: 400; letter-spacing: .14em; text-transform: uppercase;
+            color: var(--lucid-focal, #7EE8DD); margin: -.5rem 0 0; position: relative; z-index: 3; max-width: 46rem;
+            text-shadow: 0 0 12px rgba(46, 196, 182, .35);
+        }
+        /* The bowl is sized to what is left of the window after everything
+           else in the hero; the line and the three links above and below it
+           take about 110px more than the bowl used to share with. */
+        .hero #soup, :root[data-dream] .hero #soup { --soup-reserve: 560px; }
+        /* The hero is one window tall; its content is centred in the part
+           of it under the bar, so the wordmark is never behind the bar. */
+        .hero { padding-top: var(--nav-h, 64px); }
+        .hero-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: .8rem; position: relative; z-index: 3; }
+        .hero-ways .contact-link { padding: .6rem 1.2rem; font-size: .86rem; letter-spacing: .06em; background: rgba(35, 25, 45, .72); }
+
+        /* ===== all my work =====
+           The same pane as About, and the same cards: the lit edge and the
+           two-digit mark agree with the rest of the site. Each card is a link,
+           so the whole card is the target. */
+        .work {
+            background: var(--lucid-pane, rgba(255,255,255,.02));
+            border: 1px solid var(--lucid-pane-edge, rgba(255,255,255,.06));
+            border-radius: var(--lucid-pane-radius, 20px);
+            box-shadow: var(--lucid-pane-glow);
+            -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+            padding: 3rem; margin: 0 auto; max-width: 1060px;
+        }
+        .work-lead { font-size: 1.1rem; line-height: 1.8; color: var(--lucid-ink-dim); max-width: 62ch; margin: 0 auto; text-align: center; }
+        .work-group { margin-top: 2.5rem; }
+        .work-group > h3 {
+            font-size: .68rem; font-weight: 400; letter-spacing: .2em; text-transform: uppercase;
+            color: var(--lucid-ink-label); margin: 0 0 1rem; text-align: center;
+        }
+        .work-grid { margin-top: 0; }
+        a.work-card { color: inherit; text-decoration: none; }
+        a.work-card:focus-visible { outline: 2px solid var(--lucid-focal, #7EE8DD); outline-offset: 3px; }
+
+        /* ===== about me: the portrait slot =====
+           A hand-drawn frame (two wobbly rims, one inside the other) around
+           the art slot. The art is Michael's own drawing when he sends it;
+           until then the soup bowl stands in. */
+        .me { display: flex; align-items: center; gap: 2.5rem; max-width: 52rem; margin: 0 auto; }
+        .me-portrait { position: relative; flex: 0 0 180px; width: 180px; height: 180px; margin: 0; }
+        .me-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        .me-frame path {
+            fill: rgba(138, 92, 246, .08); stroke: var(--lucid-accent, #9A72FF); stroke-width: 2.2;
+            stroke-linecap: round; stroke-linejoin: round;
+            filter: drop-shadow(0 0 6px rgba(138, 92, 246, .45));
+        }
+        .me-frame .me-frame-2 { fill: none; stroke: var(--lucid-accent-3, #E84393); stroke-width: 1.4; opacity: .8; stroke-dasharray: 9 5 2 5; }
+        .me-art { position: absolute; left: 50%; top: 50%; width: 80%; height: 80%; transform: translate(-50%, -50%); object-fit: cover; border-radius: 50%; }
+        .me-words p { text-align: left; margin-left: 0; }
+        .me-link { color: var(--lucid-focal, #7EE8DD); text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
 
         /* ===== a section with nothing in it yet ===== */
         .pane-loading {
@@ -816,6 +875,25 @@
             .mat dt { flex: 1 1 100%; padding-top: 0; }
             .skill { padding: .38rem .7rem; font-size: 0.8rem; }
 
+            /* Showcase. On a phone the bowl is as wide as the screen, so the
+               hero cannot fit in one window height any more; it grows and
+               starts under the bar instead of hiding the wordmark behind it. */
+            .hero { height: auto; min-height: 100vh; padding: calc(var(--nav-h) + 1.25rem) 0 2.5rem; }
+            .hero .hero-who { font-size: .74rem; letter-spacing: .1em; margin: -.3rem 0 0; padding: 0 1rem; }
+            .hero-who .hw-sep { display: none; }
+            .hero-who .hw-role { display: block; margin-top: .3rem; font-size: .66rem; color: var(--lucid-ink-label, #b49cff); }
+            /* Two on the first row and one under them, so the fixed visual
+               controls button in the corner does not cover the last link. */
+            .hero-ways { max-width: 300px; }
+            .hero-ways { gap: .55rem; }
+            .hero-ways .contact-link { padding: .5rem .9rem; font-size: .8rem; }
+            .work { padding: 1.75rem 1.25rem; }
+            .work-lead { font-size: .95rem; line-height: 1.65; }
+            .work-group { margin-top: 2rem; }
+            .me { flex-direction: column; gap: 1.5rem; }
+            .me-portrait { flex-basis: auto; width: 150px; height: 150px; }
+            .me-words p { text-align: center; }
+
             /* Contact */
             .contact { padding: 2rem 1.25rem; }
             .contact-link { padding: 0.85rem 1.5rem; font-size: 0.95rem; }
@@ -890,6 +968,12 @@
                 <div class="logo-container">
                     <h1 class="logo-text" data-text="LucidSoup">LucidSoup</h1>
                 </div>
+                <!-- Whose work this is, in plain words, before anything else.
+                     The site is Michael's work showcase; a visitor who arrives
+                     cold should know that from the first screen. It is a div,
+                     not a p: dream.css hides the hero's p lines once the
+                     welcome question has an answer, and this line stays. -->
+                <div class="hero-who">The work of Michael<span class="hw-sep">, </span><span class="hw-role">Creative Director at LucidSoup</span></div>
                 <p>VISUAL ART · PROJECTION MAPPING · LIVE VISUALS</p>
 
                 <!-- Which way you came in (dream.js): "Dreaming" for visuals,
@@ -903,6 +987,7 @@
                      pages, and a great deal better than an unopenable box. -->
                 <div id="soup">
                     <ul class="soup-fallback">
+                        <li><a href="#work">All my work</a></li>
                         <li><a href="#portfolio">Visuals</a></li>
                         <li><a href="#shader-library">Shaders</a></li>
                         <li><a href="#synthsoup">SynthSoup</a></li>
@@ -914,13 +999,22 @@
                         <li><a href="playground.html">Visual Playground</a></li>
                         <li><a href="#blackboxfx">BlackboxFX</a></li>
                         <li><a href="store/">Soup Pantry — Store</a></li>
-                        <li><a href="#about">About</a></li>
+                        <li><a href="#about">About me</a></li>
                         <li><a href="#contact">Contact</a></li>
                         <li><a href="gallery.html">The Gallery</a></li>
                         <li><a href="watch.html">Watchlist</a></li>
                     </ul>
                 </div>
                 <div class="dream-switch" id="dream-switch"></div>
+
+                <!-- The three plain ways in, for a visitor who wants a list and
+                     not a bowl: every piece of work, who made it, and how to
+                     write to him. -->
+                <div class="hero-ways" role="navigation" aria-label="Showcase">
+                    <a href="#work" class="contact-link">All my work</a>
+                    <a href="#about" class="contact-link">About me</a>
+                    <a href="#contact" class="contact-link">Contact</a>
+                </div>
             </div>
             <div class="scanlines"></div>
         </section>
@@ -1042,20 +1136,123 @@
         </section>
 
 
+        <!-- ===== All my work =====
+             The plain index of the showcase. The bowl at the top holds the same
+             pieces; this is the list for a visitor who wants to read before
+             they play. Each card goes to the piece itself. To add a piece, copy
+             one <a class="work-card"> and change the link and the words. -->
+        <section id="work">
+            <h2>All my work</h2>
+            <div class="work">
+                <p class="work-lead">
+                    Everything on this site is my own work. I made each piece here, and each
+                    one runs on this site or on your own machine.
+                </p>
+
+                <div class="work-group">
+                    <h3>Visuals</h3>
+                    <div class="doing work-grid">
+                        <a class="doing-card work-card" href="#portfolio">
+                            <h3>Visuals reel</h3>
+                            <p>Projection mapping and live visual work, as short loops you can play.</p>
+                            <span class="with">video</span>
+                        </a>
+                        <a class="doing-card work-card" href="#shader-library">
+                            <h3>Shader library</h3>
+                            <p>Original GLSL shaders, live in the page, ready to copy for TouchDesigner or Synesthesia.</p>
+                            <span class="with">GLSL &middot; WebGL</span>
+                        </a>
+                        <a class="doing-card work-card" href="playground.html">
+                            <h3>Visual Playground</h3>
+                            <p>Thirteen WebGL scenes on two decks with a crossfader, driven by the music you play.</p>
+                            <span class="with">WebGL &middot; Web Audio &middot; MIDI</span>
+                        </a>
+                        <a class="doing-card work-card" href="gallery.html">
+                            <h3>The Gallery</h3>
+                            <p>The long way round: rooms to walk through, with the work hung on the walls.</p>
+                            <span class="with">WebGL</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="work-group">
+                    <h3>Music &amp; instruments</h3>
+                    <div class="doing work-grid">
+                        <a class="doing-card work-card" href="#synthsoup">
+                            <h3>SynthSoup</h3>
+                            <p>Custom firmware for the M-VAVE FM-1. The same synth also plays in your browser.</p>
+                            <span class="with">C &middot; WebAssembly</span>
+                        </a>
+                        <a class="doing-card work-card" href="#drumseek">
+                            <h3>DrumSeek</h3>
+                            <p>A nine-track drum machine with synths, effects and MIDI control.</p>
+                            <span class="with">Web Audio &middot; MIDI</span>
+                        </a>
+                        <a class="doing-card work-card" href="#blackboxfx">
+                            <h3>BlackboxFX Control</h3>
+                            <p>Turns the M-VAVE ANN BlackBox into a moving, morphing effects box from your browser.</p>
+                            <span class="with">Web MIDI &middot; Bluetooth</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="work-group">
+                    <h3>Tools</h3>
+                    <div class="doing work-grid">
+                        <a class="doing-card work-card" href="sp404.html">
+                            <h3>SP-404 Converter</h3>
+                            <p>Any audio in, a card-ready kit out, for the SP-404SX, SP-404A and SP-404MKII.</p>
+                            <span class="with">runs in your browser</span>
+                        </a>
+                        <a class="doing-card work-card" href="plugins.html">
+                            <h3>Plugin Host</h3>
+                            <p>Your own CLAP and VST3 plugins, played from your browser and rendered to WAV.</p>
+                            <span class="with">C &middot; CLAP &middot; VST3</span>
+                        </a>
+                        <a class="doing-card work-card" href="store/">
+                            <h3>Soup Pantry</h3>
+                            <p>The store: plugins, sample packs and drops, each with a demo.</p>
+                            <span class="with">store</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <section id="about">
-            <h2>About</h2>
+            <h2>About me</h2>
             <div class="about">
-                <p>
-                    I'm <strong>LucidSoup</strong> &mdash; I put light on things that weren't built to carry it.
-                    Buildings, stages, gallery walls. Most of the work is <strong>real time</strong>: shaders and
-                    patches taking live audio and movement as their input, so the piece answers the room it is
-                    standing in rather than playing back something decided weeks ago.
-                </p>
-                <p class="quiet">
-                    The other half is tools. Every time a job needed something that didn't exist I wrote it, and
-                    then finished it far enough to hand to somebody else. That's most of what's floating in the
-                    bowl at the top of this page, and all of it runs on your own machine.
-                </p>
+                <!-- DRAFT: Michael, these words are a first draft for you to edit.
+                     They use only what you said about yourself. Change them as
+                     you like. Your location is not shown. To show it, add it
+                     to the first paragraph. -->
+                <div class="me" data-draft="about-me">
+                    <!-- ART SLOT: your self portrait (or any drawing of you).
+                         Draw it in art-templates/07_About_me.psd, then export it
+                         as /art/about/me.png (800 x 800, clear background) and
+                         change the src below. Until then the soup bowl stands in. -->
+                    <figure class="me-portrait">
+                        <svg class="me-frame" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+                            <path d="M100 8c26 1 45 10 60 24 15 15 30 32 31 58 2 27-6 47-21 65-16 18-36 32-64 35-27 2-49-7-67-23C22 152 9 131 8 103 7 75 18 53 35 36 53 18 74 7 100 8z"/>
+                            <path class="me-frame-2" d="M101 16c24 2 41 11 55 24 13 14 26 30 27 52 1 25-6 43-20 59-14 16-33 28-58 30-25 1-45-7-61-22C29 145 17 126 16 101 15 76 25 56 40 41 57 25 77 14 101 16z"/>
+                        </svg>
+                        <img src="/icons/soup.svg" alt="" class="me-art" width="120" height="120">
+                    </figure>
+                    <div class="me-words">
+                        <p>
+                            I'm <strong>Michael</strong>, Creative Director at <strong>LucidSoup</strong>.
+                            This site is my work showcase.
+                        </p>
+                        <p>
+                            My work spans creative, technical and web development. I'm a hands-on
+                            maker: I build in software, in electronics and in physical fabrication.
+                        </p>
+                        <p class="quiet">
+                            Everything you can open from the bowl at the top of this page, I made.
+                            <a href="#work" class="me-link">See all my work</a>
+                        </p>
+                    </div>
+                </div>
 
                 <div class="doing">
                     <div class="doing-card">
@@ -1135,12 +1332,15 @@
         </section>
 
         <section id="contact">
-            <h2>Contact</h2>
+            <h2>Contact me</h2>
             <div class="contact">
                 <p style="margin-bottom: 0;">
                     Commissions, bookings, collaborations, or a question about anything on this site.
+                    Write to me directly.
                 </p>
-                <a class="reach" href="mailto:hello@lucidsoup.io?subject=Enquiry%20via%20lucidsoup.com">hello@lucidsoup.io</a>
+                <!-- A plain mail link. There is no form: nothing a visitor types is
+                     stored on this site or sent anywhere but their own mail app. -->
+                <a class="reach" href="mailto:mike@shoresonic.com?subject=Enquiry%20via%20lucidsoup.com">mike@shoresonic.com</a>
 
                 <div class="brief">
                     <p>Four things that get you a real answer first time</p>
@@ -1386,7 +1586,7 @@
         <video id="lightbox-video" controls playsinline></video>
     </div>
 
-    <script src="/index.2.js?v=20261210a"></script>
+    <script src="/index.2.js?v=20261226a"></script>
 
     <!-- ===== SHADER LIBRARY — live per-card WebGL previews ===== -->
     <script src="/index.3.js?v=20261127a"></script>
@@ -1397,8 +1597,8 @@
     <!-- ===== PORTFOLIO — rendered from media.json ===== -->
     <script src="/index.4.js?v=20261127a"></script>
 
-<script src="/lucid.js?v=20261216a" defer></script>
+<script src="/lucid.js?v=20261226a" defer></script>
 <script src="/stack.js?v=20261216a" defer></script>
-<script src="/soup.js?v=20261222a" defer></script>
+<script src="/soup.js?v=20261226a" defer></script>
 </body>
 </html>
