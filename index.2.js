@@ -31,7 +31,7 @@
         // get the entrance and nothing else. This is what makes the gallery the
         // site's only index rather than a second way in beside the old one.
         var SECTION_IDS = ['drumseek', 'sp404', 'plugins', 'playground', 'synthsoup', 'blackboxfx',
-                           'portfolio', 'shader-library', 'about', 'contact'];
+                           'portfolio', 'shader-library', 'work', 'about', 'contact'];
 
         function routeSections() {
             var want = (location.hash || '').replace(/^#/, '').split('&')[0];

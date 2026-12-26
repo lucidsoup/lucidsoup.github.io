@@ -129,8 +129,9 @@
         ['Read', [
             ['SynthSoup',          '/#synthsoup',        'the synth, and its firmware'],
             ['BlackboxFX',         '/#blackboxfx',       'what the box is'],
-            ['About',              '/#about',            ''],
-            ['Contact',            '/#contact',          '']
+            ['All my work',        '/#work',             'every piece, as a list'],
+            ['About me',           '/#about',            ''],
+            ['Contact',            '/#contact',          'mike@shoresonic.com']
         ]]
     ];
 
