@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, loopSteps, makeTrack } from './state.js';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=2';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -26,6 +26,7 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 const BLACK = new Set([1, 3, 6, 8, 10]);
 
 function fmt(spec, v) {
+    if (typeof spec[6] === 'function') return spec[6](v);
     if (Array.isArray(spec[2])) return String(v);
     if (spec[0] === 'pan') return v === 0 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100);
     if (spec[5] === 1) return (spec[2] < 0 && v > 0 ? '+' : '') + v;
@@ -66,13 +67,16 @@ export class UI {
         $('#swing').addEventListener('input', this._throttle(e => a.op({ t: 'set', path: 'swing', v: +e.target.value })));
         $('#bars').addEventListener('change', e => a.op({ t: 'set', path: 'bars', v: +e.target.value }));
         $('#share').addEventListener('click', () => a.share());
-        for (const type of ['drum', 'synth', 'sampler']) {
-            $('#add-' + type).addEventListener('click', () => {
+        for (const type of ['drum', 'synth', 'sampler', 'plugin']) {
+            const b = $('#add-' + type);
+            if (!b) continue;
+            b.addEventListener('click', () => {
                 if (this.p.order.length >= MAX_TRACKS) return this.toast('Track limit reached (' + MAX_TRACKS + ')');
-                const names = { drum: 'Drums', synth: 'Synth', sampler: 'Sampler' };
+                const names = { drum: 'Drums', synth: 'Synth', sampler: 'Sampler', plugin: 'Plug-in' };
                 const t = makeTrack(type, names[type] + ' ' + (this.p.order.length + 1), null, this.p.order.length);
                 a.op({ t: 'add', track: t });
                 this.select(t.id);
+                if (type === 'plugin') this.pickPlugin(t.id, 'inst');
             });
         }
         for (const b of document.querySelectorAll('#tabs button')) {
@@ -194,6 +198,9 @@ export class UI {
             return;
         }
         if (op.t === 'sample' && op.id === this.sel) this.renderInspector();
+        if (op.t === 'pv' && op.id === this.sel && this.inspectorRows) { const r = this.inspectorRows['pv.' + op.slot + '.' + op.k]; if (r) r._set(op.v); return; }
+        if (op.t === 'plug' && op.id === this.sel) this.renderInspector();
+        if ((op.t === 'loop' || op.t === 'by') && op.id === this.sel) this.refreshPlugNotes();
     }
 
     renderTransport() {
@@ -211,13 +218,15 @@ export class UI {
     }
 
     renderTracks() {
+        // Someone typing a new name keeps their text box; the list catches up after.
+        if (this.renaming) { this.tracksDirty = true; return; }
         const list = $('#track-list');
         list.textContent = '';
         for (const id of this.p.order) {
             const t = this.p.tracks[id];
             const here = [...this.remote.values()].filter(u => u.track === id);
             const li = el('li', { class: 'track' + (id === this.sel ? ' sel' : ''), style: '--tc:' + t.color });
-            const pick = el('button', { class: 'tname', 'aria-label': 'Edit ' + t.name, onclick: () => { this.select(id); if (this.mobile.matches) this.showPane('edit'); } }, [
+            const pick = el('button', { class: 'tname', 'aria-label': 'Edit ' + t.name, title: 'Double-click to rename', onclick: () => { this.select(id); if (this.mobile.matches) this.showPane('edit'); }, ondblclick: e => { e.preventDefault(); this.renameInline(li, id); } }, [
                 el('span', { class: 'swatch' }),
                 el('span', { class: 'tn', text: t.name }),
                 el('span', { class: 'tt', text: t.type }),
@@ -234,7 +243,38 @@ export class UI {
             list.append(li);
         }
         const full = this.p.order.length >= MAX_TRACKS;
-        for (const type of ['drum', 'synth', 'sampler']) $('#add-' + type).disabled = full;
+        for (const type of ['drum', 'synth', 'sampler', 'plugin']) { const b = $('#add-' + type); if (b) b.disabled = full; }
+        const addPlug = $('#add-plugin');
+        if (addPlug) addPlug.hidden = !this.app.plugins;
+    }
+
+    /** Swaps the track's name in the list for a text box. Enter keeps it, Esc puts it back. */
+    renameInline(li, id) {
+        const t = this.p.tracks[id];
+        const tn = li.querySelector('.tn');
+        if (!t || !tn) return;
+        const box = el('input', { class: 'tn-edit', value: t.name, maxlength: 20, 'aria-label': 'New name for ' + t.name });
+        let done = false;
+        this.renaming = id;
+        const finish = keep => {
+            if (done) return;
+            done = true;
+            this.renaming = null;
+            this.tracksDirty = false;
+            const v = box.value.trim();
+            if (keep && v && v !== t.name) this.app.op({ t: 'set', path: 'tr.' + id + '.name', v });
+            this.renderTracks();
+        };
+        box.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            e.stopPropagation();
+        });
+        box.addEventListener('blur', () => finish(true));
+        box.addEventListener('click', e => e.stopPropagation());
+        tn.replaceWith(box);
+        box.focus();
+        box.select();
     }
 
     select(id) {
@@ -252,8 +292,9 @@ export class UI {
         const t = this.p.tracks[this.sel];
         if (!t) { box.append(el('p', { class: 'hint', text: 'Add a track to start.' })); return; }
         const head = el('div', { class: 'insp-head', style: '--tc:' + t.color });
-        const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name' });
+        const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name', title: 'Type to rename this track for everyone' });
         name.addEventListener('change', () => this.app.op({ t: 'set', path: 'tr.' + t.id + '.name', v: name.value }));
+        name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
         head.append(name,
             el('button', { class: 'small', text: 'Clear', onclick: () => { if (confirm('Clear every note on ' + t.name + ' for everyone?')) this.app.op({ t: 'clear', id: t.id }); } }),
             el('button', { class: 'small danger', text: 'Delete', onclick: () => { if (confirm('Delete ' + t.name + ' for everyone?')) this.app.op({ t: 'del', id: t.id }); } }));
@@ -279,9 +320,9 @@ export class UI {
                 inMeter,
                 el('label', { class: 'small filebtn' }, [document.createTextNode('Load…'), el('input', { type: 'file', accept: 'audio/*', onchange: e => { if (e.target.files[0]) this.app.loadSample(t.id, e.target.files[0]); e.target.value = ''; } })]),
             ]);
-            if (this.app.plugins) sm.append(el('button', { class: 'small', text: 'Plugin…', onclick: () => this.app.plugins.open(t.id) }));
             box.append(sm);
         }
+        if (t.type === 'plugin') box.append(this._plugRow(t, 'inst', t.pl));
         const grid = el('div', { class: 'knobs' });
         for (const s of SPECS[t.type]) {
             const r = this._slider(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
@@ -298,6 +339,104 @@ export class UI {
         if (!this.mobile.matches) fold.open = true;
         fold.append(el('summary', { text: 'Sound & mix' }), grid);
         box.append(fold);
+        box.append(this._fxBox(t));
+    }
+
+    // ---- VST3 plug-ins -------------------------------------------------------------
+
+    /** Updates the "rendered on…" lines in place, so a knob in someone's hand stays put. */
+    refreshPlugNotes() {
+        const t = this.p.tracks[this.sel];
+        if (!t) return;
+        for (const old of document.querySelectorAll('#inspector .plug-note')) {
+            const n = this._renderNote(t);
+            if (n) old.replaceWith(n); else old.remove();
+        }
+    }
+
+    /** Who renders this track, and a button to take over when you can. */
+    _renderNote(t) {
+        const P = this.app.plugins;
+        if (!(t.pl || t.fx.length)) return null;
+        const who = P ? P.whoRenders(t) : null;
+        const can = P && P.canRender(t);
+        const err = P && P.errors.get(t.id);
+        const busy = P && P.busy.has(t.id);
+        let text;
+        if (who && who.me) text = busy ? 'Rendering on your computer…' : err ? 'Render failed: ' + err : 'Rendered on your computer';
+        else if (who) text = 'Rendered on ' + who.name + "'s computer";
+        else text = 'Nobody here renders it. The last render keeps playing.';
+        const row = el('div', { class: 'plug-note' }, [el('span', { class: 'hint', text })]);
+        if (can && !(who && who.me)) row.append(el('button', { class: 'small', type: 'button', text: 'Render here', title: 'Your helper has these plug-ins. Render this track on your computer.', onclick: () => P.takeOver(t.id) }));
+        return row;
+    }
+
+    _plugRow(t, slot, pl) {
+        const P = this.app.plugins;
+        const head = el('div', { class: 'plug-row' }, [
+            el('span', { class: 'plug-kind', text: slot === 'inst' ? 'VST3 instrument' : 'Effect ' + (slot + 1) }),
+            el('b', { class: 'plug-name', text: pl ? pl.name : 'None yet' }),
+            pl && pl.vendor ? el('span', { class: 'hint', text: pl.vendor }) : null,
+        ]);
+        if (P) head.append(el('button', { class: 'small', type: 'button', text: pl ? 'Change…' : 'Choose…', onclick: () => this.pickPlugin(t.id, slot) }));
+        if (pl && slot !== 'inst') head.append(el('button', { class: 'small danger', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + pl.name, onclick: () => P ? P.remove(t.id, slot) : this.app.op({ t: 'plug', id: t.id, slot, pl: null }) }));
+        const wrap = el('div', { class: 'plug' }, [head]);
+        if (slot === 'inst') { const n = this._renderNote(t); if (n) wrap.append(n); }
+        if (!P && slot === 'inst' && !pl) wrap.append(el('p', { class: 'hint', text: 'Plug-ins need the SoupJam helper on the computer that plays them. Someone who runs it can choose one.' }));
+        if (pl && pl.params.length) {
+            const grid = el('div', { class: 'knobs' });
+            for (const q of pl.params) {
+                // VST3 values are 0..1; CLAP values are the plug-in's own units.
+                const show = x => (q.lo === 0 && q.hi === 1 && !q.st ? Math.round(x * 100) + '' : Math.abs(x) >= 100 ? Math.round(x) + '' : (+x.toFixed(2)) + '');
+                const spec = [String(q.i), q.n, q.lo, q.hi, q.d, q.st ? 1 : undefined, show];
+                const v = Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d;
+                const r = this._slider(spec, v, val => this.app.op({ t: 'pv', id: t.id, slot, k: q.i, v: val }));
+                r.title = q.n;
+                this.inspectorRows['pv.' + slot + '.' + q.i] = r;
+                grid.append(r);
+            }
+            const fold = el('details', { class: 'knob-box' });
+            fold.append(el('summary', { text: pl.name + ' knobs' }), grid);
+            wrap.append(fold);
+        }
+        return wrap;
+    }
+
+    _fxBox(t) {
+        const P = this.app.plugins;
+        const box = el('div', { class: 'fx-box' }, [el('h3', { text: 'VST3 effects' })]);
+        t.fx.forEach((f, i) => box.append(this._plugRow(t, i, f)));
+        if (t.type !== 'plugin' && t.fx.length) { const n = this._renderNote(t); if (n) box.append(n); }
+        if (P && t.fx.length < MAX_FX) box.append(el('button', { class: 'small', type: 'button', text: '+ Add an effect…', onclick: () => this.pickPlugin(t.id, t.fx.length) }));
+        if (!P && !t.fx.length) box.append(el('p', { class: 'hint', text: 'Open SoupJam from the SoupJam helper on your computer to add your own VST3 effects.' }));
+        return box;
+    }
+
+    /** The plug-in picker: instruments for 'inst', effects for a slot number. */
+    async pickPlugin(trackId, slot) {
+        const P = this.app.plugins;
+        if (!P) return this.toast('Plug-ins need the SoupJam helper on this computer');
+        const dlg = $('#plug-picker'), list = $('#plug-list'), find = $('#plug-find');
+        $('#plug-title').textContent = slot === 'inst' ? 'Choose an instrument' : 'Choose an effect';
+        list.textContent = '';
+        list.append(el('p', { class: 'hint', text: 'Looking at your plug-ins…' }));
+        dlg.hidden = false;
+        const all = await P.choices(slot === 'inst' ? 'inst' : 'fx');
+        const draw = () => {
+            const q = find.value.trim().toLowerCase();
+            list.textContent = '';
+            const shown = all.filter(x => !q || (x.name + ' ' + x.vendor).toLowerCase().includes(q)).slice(0, 200);
+            if (!shown.length) list.append(el('p', { class: 'hint', text: all.length ? 'Nothing matches.' : 'The helper found no ' + (slot === 'inst' ? 'instruments' : 'effects') + '. Install VST3 plug-ins in the usual folder, then restart the helper.' }));
+            for (const x of shown) {
+                list.append(el('button', { class: 'plug-choice', type: 'button', onclick: () => { dlg.hidden = true; P.choose(trackId, slot, x); } }, [
+                    el('b', { text: x.name }), el('span', { class: 'hint', text: [x.vendor, x.format.toUpperCase()].filter(Boolean).join(' · ') }),
+                ]));
+            }
+        };
+        find.value = '';
+        find.oninput = draw;
+        draw();
+        find.focus();
     }
 
     renderUsers(users) {
@@ -334,6 +473,48 @@ export class UI {
         while (log.children.length > 200) log.firstChild.remove();
         log.scrollTop = log.scrollHeight;
         if (!system && this.mobile.matches && document.body.dataset.pane !== 'chat') $('#tab-chat').classList.add('ping');
+    }
+
+    /** People at the door (host only): one card each, with Let in and No. */
+    renderKnocks(list, decide) {
+        const box = $('#knocks');
+        if (!box) return;
+        box.textContent = '';
+        for (const k of list) {
+            box.append(el('div', { class: 'knock', role: 'alertdialog', 'aria-label': k.name + ' wants to join' }, [
+                el('p', {}, [el('b', { text: k.name }), document.createTextNode(' wants to join with your invite link.')]),
+                el('div', { class: 'knock-btns' }, [
+                    el('button', { class: 'small go', type: 'button', text: 'Let in', onclick: () => decide(k.id, true) }),
+                    el('button', { class: 'small', type: 'button', text: 'No', onclick: () => decide(k.id, false) }),
+                ]),
+            ]));
+        }
+        box.hidden = !list.length;
+        if (list.length) this.toast(list[list.length - 1].name + ' is waiting to join');
+    }
+
+    /** The invite panel (host only): the link, how long it works, and a way to cancel it. */
+    renderInvite(v) {
+        const box = $('#invite-body');
+        if (!box) return;
+        box.textContent = '';
+        const left = Math.max(0, v.expires - Date.now());
+        const mins = Math.round(left / 60000);
+        const when = left <= 0 ? 'It has expired.' : mins < 90 ? 'It works for ' + mins + ' more minutes.' : 'It works for ' + Math.round(mins / 60) + ' more hours.';
+        const link = el('input', { class: 'invite-link', readonly: '', value: v.link, 'aria-label': 'Invite link' });
+        link.addEventListener('focus', () => link.select());
+        const names = { '30m': '30 minutes', '2h': '2 hours', '12h': '12 hours', '1d': '1 day' };
+        const ttl = el('select', { 'aria-label': 'How long a new link works' });
+        for (const t of v.ttls) ttl.append(el('option', { value: t, text: names[t] || t }));
+        ttl.value = v.ttl;
+        box.append(
+            el('p', { class: 'hint', text: 'Send this link only to the people you want in. You still let each person in yourself. ' + when }),
+            el('div', { class: 'invite-row' }, [link, el('button', { class: 'small go', type: 'button', text: 'Copy link', onclick: () => v.copy() })]),
+            el('div', { class: 'invite-row' }, [
+                el('span', { class: 'hint', text: 'New link works for' }), ttl,
+                el('button', { class: 'small', type: 'button', text: 'Make a new link', title: 'The old link stops working', onclick: () => v.renew(ttl.value) }),
+            ]),
+        );
     }
 
     toast(msg) {

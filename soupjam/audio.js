@@ -5,10 +5,13 @@
    host's clock (see net.js) into AudioContext time, so everyone hears step N at
    the same wall-clock moment, give or take the clock-sync error (a few ms). */
 
-import { STEPS_PER_BAR, loopSteps } from './state.js';
+import { STEPS_PER_BAR, loopSteps } from './state.js?v=2';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+// Concert pitch here is A4 = 432 Hz, for every instrument SoupJam plays. VST3
+// instruments are moved to 432 too, when they are rendered (see plugins.js).
+export const A4 = 432;
+const hz = midi => A4 * Math.pow(2, (midi - 69) / 12);
 const DELAY_STEPS = { '1/8': 2, '3/16': 3, '1/4': 4, '3/8': 6 };
 
 function driveCurve(amount) {
@@ -35,10 +38,12 @@ export class Engine {
      * @param {BaseAudioContext} ctx  a live AudioContext or an OfflineAudioContext (export)
      * @param {Map<string, AudioBuffer>} buffers  decoded samples by sid
      */
-    constructor(ctx, buffers) {
+    constructor(ctx, buffers, opts = {}) {
         this.ctx = ctx;
         this.buffers = buffers;
+        this.raw = opts.raw === true;   // a bounce: the track alone, with no master effects
         this.chans = new Map();
+        this.loops = new Map();         // trackId -> { src, sid, end } for rendered plug-in loops
         this.openHats = new Map();
         this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const nd = this.noise.getChannelData(0);
@@ -57,7 +62,8 @@ export class Engine {
         this.out = ctx.createGain();
         this.analyser = ctx.createAnalyser();
         this.analyser.fftSize = 1024;
-        this.bus.connect(this.dj).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
+        if (this.raw) this.bus.connect(ctx.destination);
+        else this.bus.connect(this.dj).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
 
         this.delayIn = ctx.createGain();
         this.delay = ctx.createDelay(4);
@@ -165,12 +171,48 @@ export class Engine {
     }
 
     /** Plays one step of the whole song at audio time `t`. */
+    /** A track's rendered loop, if it is here and still matches the song's tempo and length. */
+    loopFor(tr, p) {
+        const l = tr.loop;
+        if (!l || l.bpm !== p.bpm || l.bars !== p.bars || Math.abs(l.swing - p.swing) > 1e-9) return null;
+        return this.buffers.get(l.sid) || null;
+    }
+
+    stopLoops(t) {
+        for (const [id, l] of this.loops) { try { l.src.stop(t || 0); } catch (e) { /* not started */ } this.loops.delete(id); }
+    }
+
+    _loop(tr, buf, s, t) {
+        const ch = this.chans.get(tr.id) || this._channel(tr.id);
+        const cur = this.loops.get(tr.id);
+        const fresh = s === 0;
+        // Starts on the loop's first step, or mid-loop (on a straight step) when nothing plays.
+        if (!fresh && cur && cur.sid === tr.loop.sid && cur.end > t - 0.01) return;
+        if (!fresh && s % 2) return;
+        if (cur) { try { cur.src.stop(t); } catch (e) { /* */ } }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ch.input);
+        const offset = Math.min(buf.duration, s * this.stepDur);
+        src.start(t, offset);
+        this.loops.set(tr.id, { src, sid: tr.loop.sid, end: t + buf.duration - offset });
+    }
+
     playStep(p, step, t) {
         const len = loopSteps(p), s = step % len;
         const anySolo = p.order.some(id => p.tracks[id].solo);
         for (const id of p.order) {
             const tr = p.tracks[id];
-            if (tr.mute || (anySolo && !tr.solo)) continue;
+            if (tr.mute || (anySolo && !tr.solo)) {
+                const l = this.loops.get(id);
+                if (l) { try { l.src.stop(t); } catch (e) { /* */ } this.loops.delete(id); }
+                continue;
+            }
+            // Plug-ins play back as their rendered loop. Until it is here (or after the
+            // tempo changed), a built-in track plays dry and a plug-in track is silent.
+            const buf = (tr.pl || tr.fx.length) ? this.loopFor(tr, p) : null;
+            if (buf) { this._loop(tr, buf, s, t); continue; }
+            if (tr.type === 'plugin') continue;
             for (const k in tr.notes) {
                 const i = k.indexOf(':');
                 if (+k.slice(i + 1) !== s) continue;
@@ -183,6 +225,7 @@ export class Engine {
     /** Sounds one note of a track (also used for live auditioning). */
     trigger(tr, row, t, dur, vel) {
         const ch = this.chans.get(tr.id) || this._channel(tr.id);
+        if (tr.type === 'plugin') return;   // heard through its rendered loop only
         if (tr.type === 'drum') this._drum(tr, ch.input, row, t, vel);
         else if (tr.type === 'synth') this._synth(tr.p, ch.input, row, t, dur, vel);
         else this._sample(tr, ch.input, row, t, dur, vel);
@@ -415,6 +458,29 @@ export async function renderWav(p, buffers, loops) {
     }
     const out = await ctx.startRendering();
     return encodeWav(out);
+}
+
+/**
+ * One track on its own, as it leaves its instrument (no mixer, no sends, no
+ * master): the input to its VST3 effects. Renders `loops` loops at `rate`.
+ */
+export async function renderTrack(p, trackId, buffers, rate, loops) {
+    const src = p.tracks[trackId];
+    if (!src) return null;
+    const stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops;
+    const frames = Math.round(steps * stepDur * rate);
+    const ctx = new OfflineAudioContext(2, frames, rate);
+    const eng = new Engine(ctx, buffers, { raw: true });
+    const tr = JSON.parse(JSON.stringify(src));
+    tr.mute = false; tr.solo = false; tr.loop = null; tr.fx = [];
+    tr.mix = { vol: Math.sqrt(1 / 1.2), pan: 0, delay: 0, verb: 0 };   // unity through the channel
+    const one = { ...p, tracks: { [tr.id]: tr }, order: [tr.id] };
+    eng.sync(one);
+    for (let s = 0; s < steps; s++) {
+        const swing = s % 2 === 1 ? p.swing * stepDur : 0;
+        eng.playStep(one, s, s * stepDur + swing);
+    }
+    return ctx.startRendering();
 }
 
 export function encodeWav(buf) {

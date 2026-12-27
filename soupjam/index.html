@@ -7,6 +7,10 @@
      included, from /vendor), so script-src names no other host. connect-src keeps wss:
      because the PeerJS broker that introduces the browsers is a websocket. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+<!-- Filled in only when the local SoupJam helper (pluginhost) serves this page on
+     127.0.0.1. On the public site it stays as written, and SoupJam runs without
+     plug-ins and without remote control. -->
+<meta name="soupjam-helper-token" content="__SOUPJAM_HELPER_TOKEN__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#23192D">
 <meta name="description" content="SoupJam: make music together in real time. Drums, synths and samples in your browser, on any phone, tablet or computer.">
@@ -15,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=4"></script>
+<script type="module" src="main.js?v=9"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -27,6 +31,8 @@
   <div class="room">
     <button id="lobby-open" class="pill" type="button" title="Start or join a jam">Room <b id="room-code">—</b></button>
     <button id="share" type="button" class="small" title="Invite people">Invite</button>
+    <button id="screen-btn" type="button" class="small screen-btn" title="Show your screen, a window or a tab to the room" aria-pressed="false" hidden>Share screen</button>
+    <button id="stage-btn" type="button" class="small" title="Show the shared screens" hidden>Screens</button>
     <span id="status" class="status"></span>
   </div>
   <div id="users" class="users" aria-label="People in this jam"></div>
@@ -60,6 +66,7 @@
       <button id="add-drum" type="button" class="small">+ Drums</button>
       <button id="add-synth" type="button" class="small">+ Synth</button>
       <button id="add-sampler" type="button" class="small">+ Sampler</button>
+      <button id="add-plugin" type="button" class="small" title="A track played by a VST3 instrument on your computer" hidden>+ Plug-in</button>
     </div>
     <p class="hint">Everyone in the room edits the same song. A coloured dot shows who is on which track.</p>
   </section>
@@ -87,7 +94,19 @@
         <span class="meter in-meter" data-track="input"><i></i></span>
       </div>
       <div id="in-knobs" class="knobs"></div>
-      <p class="hint">Plug in an instrument, interface or mic. Monitor plays it live on this device only. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
+      <button id="in-send" type="button" class="small send-btn" aria-pressed="false" disabled>Send live to the room</button>
+      <p class="hint">Plug in an instrument, interface or mic. Monitor plays it on this device only. <b>Send live</b> lets everyone hear it now; it arrives a moment late. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
+      <details class="howto">
+        <summary>Bring in Reason or another DAW</summary>
+        <ol>
+          <li>Send the DAW's output to an input that this browser can see. Use your audio interface's loopback input if it has one. Or use a virtual cable: VB-CABLE on Windows, BlackHole on a Mac. In Reason, open Preferences &gt; Audio and pick that device as the output.</li>
+          <li>Here, pick that input in the list above, for example <i>CABLE Output</i> or <i>BlackHole 2ch</i>.</li>
+          <li>Press <b>Send live to the room</b> to jam. To add a part that loops in time, press <b>● Rec</b> on a Sampler track while the song plays.</li>
+          <li>Set the DAW to the same tempo as this jam.</li>
+        </ol>
+      </details>
+    </div>
+    <div id="live-in" class="live-in" hidden aria-label="Live sound from other people">
     </div>
     <div id="chat">
       <h2>Chat</h2>
@@ -100,6 +119,37 @@
   </section>
 </main>
 
+<div id="knocks" class="knocks" hidden aria-live="assertive"></div>
+<div id="ctl-asks" class="knocks ctl-asks" hidden aria-live="assertive"></div>
+<div id="ctl-banner" class="ctl-banner" role="status" hidden></div>
+
+<div id="invite-panel" class="lobby" role="dialog" aria-modal="true" aria-labelledby="invite-title" hidden>
+  <div class="lobby-card invite-card">
+    <h1 id="invite-title">Invite</h1>
+    <div id="invite-body"></div>
+    <button id="invite-close" type="button" class="small">Done</button>
+  </div>
+</div>
+
+<div id="plug-picker" class="lobby" role="dialog" aria-modal="true" aria-labelledby="plug-title" hidden>
+  <div class="lobby-card plug-card">
+    <h1 id="plug-title">Choose a plug-in</h1>
+    <input id="plug-find" type="search" placeholder="Search your plug-ins" aria-label="Search plug-ins" autocomplete="off">
+    <div id="plug-list" class="plug-list"></div>
+    <button id="plug-close" type="button" class="small">Cancel</button>
+  </div>
+</div>
+
+<section id="stage" class="stage" hidden aria-label="Shared screens">
+  <header class="stage-bar">
+    <h2>Screens</h2>
+    <span class="hint">Encrypted between your browsers. Only people in this room can see them.</span>
+    <button id="stage-grow" type="button" class="small">Bigger</button>
+    <button id="stage-close" type="button" class="small" aria-label="Close the screens panel">Close</button>
+  </header>
+  <div id="stage-tiles" class="stage-tiles"></div>
+</section>
+
 <div id="lobby" class="lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
   <div class="lobby-card">
     <img src="icon.svg" alt="" width="96" height="96">
@@ -108,12 +158,12 @@
     <label class="field">Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="Guest"></label>
     <button id="start" type="button" class="big">Start a jam</button>
     <div class="join-row">
-      <input id="code" maxlength="6" placeholder="ROOM CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code">
+      <input id="code" maxlength="400" placeholder="INVITE LINK" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Invite link">
       <button id="join" type="button" class="big">Join</button>
     </div>
     <button id="solo" type="button" class="link">or just play on my own</button>
     <p id="lobby-msg" class="msg" aria-live="polite"></p>
-    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server, and only people with the room code can join.</p>
+    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server. Only people with your invite link can knock, and you let each one in.</p>
   </div>
 </div>
 

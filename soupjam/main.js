@@ -9,11 +9,14 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
-import { Engine, renderWav } from './audio.js';
-import { Net, newCode, validCode, checkSample } from './net.js';
-import { UI } from './ui.js?v=2';
-import { AudioIn } from './input.js?v=1';
+import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
+import { Engine, renderWav } from './audio.js?v=2';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=5';
+import { UI } from './ui.js?v=4';
+import { AudioIn } from './input.js?v=2';
+import { Media } from './media.js?v=4';
+import { Helper } from './helper.js?v=1';
+import { Plugins } from './plugins.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -37,6 +40,8 @@ let recSync = null;            // { bpm } while a synced take is armed or record
 let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
 let recOpening = false;        // Rec is waiting for the input to open: ignore more presses
 let saveTimer = null;
+let keepOwnSong = false;       // this is a friend's song: do not save it over the person's own
+let plugins = null;            // VST3 hosting, when the local helper serves this page
 
 // ---- app surface used by the UI and the network ---------------------------------------
 
@@ -79,6 +84,7 @@ const app = {
     adoptProject(raw) {
         const p = sanitizeProject(raw);
         if (!p) return;
+        try { if (!keepOwnSong) { flushSave(); keepOwnSong = !!localStorage.getItem(SAVE_KEY); } } catch (e) { /* no storage */ }
         project = p;
         if (engine) engine.sync(project);
         ui.full();
@@ -101,8 +107,13 @@ const app = {
         for (const u of users) if (!after.has(u.id) && u.id !== net.myId) ui.chatLine(null, u.name + ' left', true);
         users = list;
         ui.renderUsers(list);
+        media.usersChanged();
     },
     onPresence(id, data) { if (id !== net.myId) ui.setRemote(id, data); },
+    onPeer(peer) { media.attach(peer); peer.on('open', () => media.reconcile()); },
+    onMedia(from, data) { if (from !== net.myId) media.onMedia(from, data); },
+    onKnocks(list) { ui.renderKnocks(list, (id, yes) => net.decide(id, yes)); },
+    onCtl(conn) { media.onCtl(conn); },
     onChat(user, text) { ui.chatLine(user, text); },
     onSample(rec) { addSample(rec); },
     // Only samples the song uses go to someone joining. Everything else in this
@@ -140,7 +151,127 @@ const app = {
 
 const net = new Net(app);
 const ui = new UI(app);
-window.soupjam = { app, net, get project() { return project; } };   // handy from the console
+const helper = new Helper();
+if (helper.present) {
+    plugins = new Plugins({
+        get project() { return project; },
+        op: o => app.op(o),
+        myId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
+        users: () => users,
+        toast: m => ui.toast(m),
+        shareLoop: rec => { addSample(rec); net.sendSample(rec); },
+        get buffers() { ensureAudio(); return buffers; },
+        ui,
+    }, helper);
+    app.plugins = plugins;
+    helper.health().then(() => plugins.scan()).then(() => { ui.full(); plugins.renderAllMine(); });
+}
+const media = new Media({
+    helper,
+    me: () => app.me(),
+    myId: () => net.myId,
+    users: () => (net.role === 'host' || net.role === 'guest' ? users : []),
+    online: () => net.role === 'host' || net.role === 'guest',
+    toast: msg => ui.toast(msg),
+    sendMedia: d => net.sendMedia(d),
+    onLiveIn: (id, stream, name) => liveIn(id, stream, name),
+    onLiveGone: id => liveGone(id),
+    onLiveCount: () => renderLive(),
+});
+
+// ---- live sound from other people (a friend's Reason, a guitar) ------------------------
+
+const feeds = new Map();   // peerId -> { name, src, gain, meter, el, vol, mute }
+
+function liveIn(id, stream, name) {
+    ensureAudio();
+    liveGone(id, true);
+    // Chrome only lets a WebRTC stream into Web Audio while a media element holds it,
+    // so a silent <audio> keeps it flowing. What you hear goes through the mix below.
+    const el = new Audio();
+    el.muted = true;
+    el.srcObject = stream;
+    el.play().catch(() => { /* muted autoplay is allowed; if not, Web Audio still gets it in Firefox */ });
+    const src = ctx.createMediaStreamSource(stream), gain = ctx.createGain(), meter = ctx.createAnalyser();
+    meter.fftSize = 512;
+    const f = { name, src, gain, meter, el, vol: 0.9, mute: false };
+    gain.gain.value = f.vol * f.vol;
+    src.connect(gain).connect(engine.bus);
+    gain.connect(meter);
+    feeds.set(id, f);
+    renderLive();
+    ui.toast('Live sound from ' + name);
+}
+
+function liveGone(id, quiet) {
+    const f = feeds.get(id);
+    if (!f) return;
+    feeds.delete(id);
+    try { f.src.disconnect(); f.gain.disconnect(); } catch (e) { /* gone */ }
+    f.el.srcObject = null;
+    if (!quiet) renderLive();
+}
+
+function feedLevel(id) {
+    const f = feeds.get(id);
+    if (!f) return 0;
+    const a = f._buf || (f._buf = new Float32Array(512));
+    f.meter.getFloatTimeDomainData(a);
+    let pk = 0;
+    for (let i = 0; i < a.length; i++) pk = Math.max(pk, Math.abs(a[i]));
+    return pk;
+}
+
+/** The send button under Audio in, and one strip per incoming live feed. */
+function renderLive() {
+    const btn = $('#in-send');
+    if (btn) {
+        const on = media.sendingLive, n = media.liveCount();
+        btn.textContent = on ? '■ Stop live sound' + (n ? ' (' + n + ' hearing)' : '') : 'Send live to the room';
+        btn.classList.toggle('live', on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.disabled = !audioIn.live && !on;
+        btn.title = audioIn.live ? 'Everyone in the room hears this input live' : 'Pick an input first';
+    }
+    const box = $('#live-in');
+    if (!box) return;
+    box.textContent = '';
+    box.hidden = !feeds.size;
+    const h = document.createElement('h2');
+    h.textContent = 'Live in';
+    box.append(h);
+    for (const [id, f] of feeds) {
+        const vol = document.createElement('input');
+        Object.assign(vol, { type: 'range', min: 0, max: 1, step: 0.01, value: f.vol });
+        vol.setAttribute('aria-label', 'Volume of ' + f.name + "'s live sound");
+        vol.addEventListener('input', () => { f.vol = +vol.value; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); });
+        const mute = document.createElement('button');
+        mute.type = 'button';
+        mute.className = 'tog' + (f.mute ? ' on' : '');
+        mute.textContent = 'M';
+        mute.setAttribute('aria-label', 'Mute ' + f.name);
+        mute.addEventListener('click', () => { f.mute = !f.mute; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); renderLive(); });
+        const meter = document.createElement('span');
+        meter.className = 'meter';
+        meter.dataset.track = 'feed:' + id;
+        meter.append(document.createElement('i'));
+        const name = document.createElement('span');
+        name.className = 'feed-name';
+        name.textContent = '● ' + f.name;
+        const row = document.createElement('div');
+        row.className = 'feed';
+        row.append(name, vol, mute, meter);
+        box.append(row);
+    }
+}
+
+async function toggleLive() {
+    if (media.sendingLive) { media.stopLive(); return; }
+    if (!audioIn.live && !(await openInput())) return;
+    if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
+    renderLive();
+}
+window.soupjam = { app, net, media, helper, get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -148,6 +279,8 @@ function afterChange(op) {
     if (engine) engine.sync(project);
     ui.changed(op);
     if (op.t === 'sample') ensureBuffer(op.sid);
+    if (op.t === 'loop') { if (op.loop) ensureBuffer(op.loop.sid); dropStaleLoops(); }
+    if (plugins) plugins.changed(op);
     if (op.t === 'set' && op.path === 'bpm' && !transport.playing) transport = { ...transport, bpm: project.bpm };
     saveSoon();
 }
@@ -186,6 +319,7 @@ function setTransport(t) {
     };
     nextStep = null;
     ui.setPlaying(transport.playing);
+    if (engine) engine.stopLoops();   // they restart in place on the next step if still playing
     if (recSync && app.recState !== 'idle') {
         if (!transport.playing) {
             // A take waiting for its bar has nothing to line up with once the music stops;
@@ -232,7 +366,7 @@ function frame() {
         const p = Math.floor(posAt(net.hostNow() - lat));
         step = p >= 0 ? p % loopSteps(project) : -1;
     }
-    ui.frame(step, id => (id === 'input' ? audioIn.level() : engine ? engine.level(id) : 0));
+    ui.frame(step, id => (id === 'input' ? audioIn.level() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
     requestAnimationFrame(frame);
 }
 
@@ -261,7 +395,11 @@ function newSid() {
 /** The sample records the current song points at, and no others. */
 function usedSamples() {
     const used = new Set();
-    for (const id of project.order) { const t = project.tracks[id]; if (t && t.sample) used.add(t.sample.sid); }
+    for (const id of project.order) {
+        const t = project.tracks[id];
+        if (t && t.sample) used.add(t.sample.sid);
+        if (t && t.loop) used.add(t.loop.sid);
+    }
     return [...used].map(sid => recs.get(sid)).filter(Boolean);
 }
 
@@ -270,16 +408,27 @@ function addSample(rec) {
     if (!r) return;
     recs.set(r.sid, r);
     ensureBuffer(r.sid);
-    idbPut(r);
+    // Rendered loops change with every knob turn: they live in memory only.
+    if (!r.loop) idbPut(r);
     ui.renderInspector();
+}
+
+/** Forgets rendered loops that no track points at any more (they can be megabytes each). */
+function dropStaleLoops() {
+    const used = new Set(usedSamples().map(r => r.sid));
+    for (const [sid, r] of recs) if (r.loop && !used.has(sid)) { recs.delete(sid); buffers.delete(sid); }
 }
 
 function ensureBuffer(sid) {
     if (!ctx || buffers.has(sid)) return;
     const r = recs.get(sid);
     if (!r) return;
-    const pcm = new Int16Array(r.pcm), buf = ctx.createBuffer(1, pcm.length, r.sr), d = buf.getChannelData(0);
-    for (let i = 0; i < pcm.length; i++) d[i] = pcm[i] / 32768;
+    const pcm = new Int16Array(r.pcm), ch = r.ch === 2 ? 2 : 1, n = pcm.length / ch;
+    const buf = ctx.createBuffer(ch, n, r.sr);
+    for (let c = 0; c < ch; c++) {
+        const d = buf.getChannelData(c), at = c * n;
+        for (let i = 0; i < n; i++) d[i] = pcm[at + i] / 32768;
+    }
     buffers.set(sid, buf);
 }
 
@@ -398,7 +547,7 @@ async function toggleRecord(trackId) {
     setRecState('idle');
     // Rec opened the input only for this take: close it, so the browser's
     // microphone light goes off. An input picked under Audio in stays open.
-    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live) { audioIn.close(); audioIn.onChange(); } }
+    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live && !media.sendingLive) { audioIn.close(); audioIn.onChange(); } }
     if (take === 'silent') return ui.toast('Nothing came in — check the input and its gain');
     if (!take) return;
     const tr = project.tracks[trackId];
@@ -441,7 +590,12 @@ function bindInputPanel() {
         sel.value = cur;
         $('#audio-in').classList.toggle('live', audioIn.live);
     };
-    audioIn.onChange = () => { fill(); ui.renderInspector(); };
+    audioIn.onChange = () => {
+        // With the input off there is nothing to send.
+        if (!audioIn.live && media.sendingLive) media.stopLive();
+        fill(); ui.renderInspector(); renderLive();
+    };
+    $('#in-send').addEventListener('click', toggleLive);
     sel.addEventListener('change', async () => {
         // A choice made here is the person's own: Rec must not close it afterwards.
         recOpenedInput = false;
@@ -495,6 +649,7 @@ async function loadFile(file) {
             const rec = checkSample({ sid: s.sid, name: s.name, sr: s.sr, pcm: typeof s.pcm === 'string' ? unb64(s.pcm) : null });
             if (rec) { addSample(rec); net.sendSample(rec); }
         }
+        keepOwnSong = false;        // a song the person picked is theirs to save
         // Replace the song through ordinary ops so everyone in the room follows.
         for (const id of [...project.order]) app.op({ t: 'del', id });
         for (const k of ['bpm', 'swing', 'bars']) app.op({ t: 'set', path: k, v: p[k] });
@@ -520,11 +675,21 @@ function download(blob, name) {
 // ---- persistence (solo / host only: a guest's screen shows someone else's song) ------------
 
 function saveSoon() {
-    if (net.role === 'guest') return;
+    if (net.role === 'guest' || keepOwnSong) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(project)); } catch (e) { /* storage full */ }
-    }, 800);
+    saveTimer = setTimeout(writeSong, 800);
+}
+
+function writeSong() {
+    saveTimer = null;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(project)); } catch (e) { /* storage full */ }
+}
+
+/** Writes a waiting save now, before another song takes this one's place. */
+function flushSave() {
+    if (saveTimer === null) return;
+    clearTimeout(saveTimer);
+    writeSong();
 }
 
 function loadSong() {
@@ -559,33 +724,92 @@ async function idbLoadAll() {
 
 function myName() { return cleanText($('#name').value, 20) || 'Guest'; }
 
-function roomLink(code) { return location.origin + location.pathname + '?room=' + code; }
+/** The invite link. The key sits after the #, which a browser never sends to a server. */
+// A page served by the local helper lives at 127.0.0.1, which only this computer
+// can open. Its invite links point at the public SoupJam, where a friend joins
+// with nothing but a browser.
+const PUBLIC_PAGE = 'https://www.lucidsoup.com/soupjam/';
+
+function roomLink(code) {
+    const k = net.invite && net.invite.key;
+    const page = helper.present ? PUBLIC_PAGE : location.origin + location.pathname;
+    return page + '?room=' + code + (k ? '#k=' + k : '');
+}
+
+/** Reads a room code and key from a pasted invite link, or a bare code. */
+function parseInvite(text) {
+    const s = String(text || '').trim();
+    const m = s.match(/[?&]room=([A-Za-z0-9]{6})/), k = s.match(/[#&]k=([a-f0-9]{32})/);
+    if (m) return { code: m[1].toUpperCase(), key: k ? k[1] : null };
+    const bare = s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return { code: bare, key: null };
+}
+
+const KEY_STORE = 'soupjam.key.';   // per tab: a reload can knock again without the link
 
 async function share() {
     if (!net.code || net.role === 'offline') {
         ui.toast('Start or join a jam first');
         return;
     }
-    const url = roomLink(net.code);
-    try {
-        if (navigator.share) await navigator.share({ title: 'Join my SoupJam', text: 'Room ' + net.code, url });
-        else { await navigator.clipboard.writeText(url); ui.toast('Link copied — send it to a friend'); }
-    } catch (e) { /* share sheet dismissed */ }
+    if (net.role === 'guest') {
+        ui.toast('Only the host sends invite links. Ask them for one for your friend.');
+        return;
+    }
+    ui.renderInvite(invitePanel());
+    $('#invite-panel').hidden = false;
 }
+
+/** What the invite panel shows and does (host only). */
+function invitePanel() {
+    return {
+        link: roomLink(net.code),
+        expires: net.invite ? net.invite.expires : 0,
+        ttl: net.invite ? net.invite.ttl : '2h',
+        ttls: Object.keys(INVITE_TTLS),
+        async copy() {
+            const url = roomLink(net.code);
+            try {
+                if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Join my SoupJam', text: 'Room ' + net.code, url });
+                else { await navigator.clipboard.writeText(url); ui.toast('Link copied. Send it only to the people you want in.'); }
+            } catch (e) { /* share sheet dismissed */ }
+        },
+        renew(ttl) {
+            net.newInvite(ttl);
+            ui.renderInvite(invitePanel());
+            ui.toast('New link made. The old link no longer works.');
+        },
+    };
+}
+
+const DENIED = {
+    old: 'This invite link no longer works. Ask the host for a new one.',
+    nokey: 'You need the whole invite link, not only the room code.',
+    expired: 'This invite link has expired. Ask the host for a new one.',
+    busy: 'The host has too many people waiting. Try again in a minute.',
+    full: 'This jam is full.',
+    declined: 'The host did not let you in.',
+    timeout: 'The host did not answer in time. Try again.',
+};
 
 function status(state, detail) {
     document.body.dataset.net = state + (detail ? ':' + detail : '');
     const labels = {
         host: 'Hosting · room ' + detail, guest: 'In room ' + detail, connecting: detail,
         error: detail, taken: 'Room ' + detail + ' is in use', offline: detail || 'Solo',
+        waiting: 'Waiting for the host to let you in…', denied: DENIED[detail] || DENIED.declined,
     };
     ui.status(labels[state] || detail, state);
+    if (state === 'offline' || state === 'error' || state === 'denied') media.offline();
+    media.render();
     $('#room-code').textContent = net.code && (state === 'host' || state === 'guest') ? net.code : '—';
     if (state === 'host' || state === 'guest') {
         history.replaceState(null, '', '?room=' + net.code);
         $('#lobby').hidden = true;
+        // Plug-in tracks this browser rendered on its own are still its own in the room.
+        if (plugins && state === 'host') for (const id of project.order) { const t = project.tracks[id]; if (t.by === 'solo' && net.myId) app.op({ t: 'by', id, by: net.myId }); }
     }
-    if (state === 'error' || state === 'taken') {
+    if (state === 'error' || state === 'taken' || state === 'waiting' || state === 'denied') {
         const m = $('#lobby-msg');
         if (m && !$('#lobby').hidden) m.textContent = labels[state];
     }
@@ -602,9 +826,17 @@ function bindLobby() {
     const stored = localStorage.getItem(NAME_KEY);
     $('#name').value = cleanText(params.get('name') || '', 20) || stored || '';
     const code = (params.get('room') || '').toUpperCase();
+    // The key comes from the # of the invite link. It is moved out of the address
+    // bar at once (into this tab's own storage), so it is not left in the history.
+    const hashKey = (location.hash.match(/k=([a-f0-9]{32})/) || [])[1];
+    if (validCode(code) && validKey(hashKey)) sessionStorage.setItem(KEY_STORE + code, hashKey);
+    let inviteKey = validCode(code) ? sessionStorage.getItem(KEY_STORE + code) : null;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     if (validCode(code)) {
         $('#code').value = code;
-        $('#lobby-msg').textContent = 'You were invited to room ' + code + '.';
+        $('#lobby-msg').textContent = validKey(inviteKey)
+            ? 'You were invited to room ' + code + '. The host lets you in.'
+            : 'Room ' + code + ': paste the whole invite link the host sent you.';
         $('#join').classList.add('hot');
     }
     const remember = () => localStorage.setItem(NAME_KEY, myName());
@@ -618,40 +850,23 @@ function bindLobby() {
     $('#join').addEventListener('click', async () => {
         remember();
         const c = $('#code').value.trim().toUpperCase();
-        if (!validCode(c)) { $('#lobby-msg').textContent = 'Room codes are 6 letters/numbers.'; return; }
+        if (!validCode(c)) { $('#lobby-msg').textContent = 'Paste the invite link the host sent you.'; return; }
+        const key = sessionStorage.getItem(KEY_STORE + c) || inviteKey;
+        if (!validKey(key)) { $('#lobby-msg').textContent = DENIED.nokey; return; }
         ensureAudio();
-        if (!(await net.join(c))) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. Check the code.';
+        const ok = await net.join(c, 0, key);
+        if (!ok && !/^(denied|error)/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
     });
     $('#solo').addEventListener('click', () => { remember(); enterSolo(); });
-    $('#code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+    $('#code').addEventListener('input', e => {
+        // A pasted invite link fills in the code and keeps its key for this tab.
+        const inv = parseInvite(e.target.value);
+        if (inv.key && validCode(inv.code)) { sessionStorage.setItem(KEY_STORE + inv.code, inv.key); inviteKey = inv.key; }
+        e.target.value = inv.code;
+    });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
-
-    // Automated two-browser test hooks (used by the test script, never by people).
-    if (params.get('autotest') === 'host' && validCode(code)) { ensureAudio(); net.host(code); }
-    if (params.get('autotest') === 'guest' && validCode(code)) selfTest(code);
-}
-
-async function selfTest(code) {
-    const out = (k, v) => { document.body.dataset[k] = v; };
-    out('test', 'joining');
-    ensureAudio();
-    if (!(await net.join(code))) { out('test', 'join-failed'); return; }
-    out('tracks', String(project.order.length));
-    out('users', String(users.length));
-    await new Promise(r => setTimeout(r, 2500));
-    out('offset', String(Math.round(net.offset)));
-    out('rtt', String(Math.round(net.rtt || -1)));
-    // An edit must round-trip through the host and come back as an ordered broadcast.
-    const before = performance.now();
-    app.op({ t: 'set', path: 'bpm', v: 133 });
-    const t = project.tracks[project.order[0]];
-    app.op({ t: 'note', id: t.id, k: '7:31', v: { l: 1, v: 1 } });
-    await new Promise(r => setTimeout(r, 1500));
-    out('bpm', String(project.bpm));
-    out('note', String('7:31' in t.notes));
-    app.chat('hello from the test guest');
-    out('elapsed', String(Math.round(performance.now() - before)));
-    out('test', 'done');
+    $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
+    $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 }
 
 // ---- start ----------------------------------------------------------------------------------
@@ -665,6 +880,7 @@ window.addEventListener('unhandledrejection', e => {
 
 bindLobby();
 bindInputPanel();
+window.addEventListener('pagehide', () => net.leave());
 ui.full();
 ui.showPane('edit');
 idbLoadAll();

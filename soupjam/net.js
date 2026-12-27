@@ -12,13 +12,25 @@
    its own audio clock.
 
    If the host leaves, the earliest-joined guest claims the room id and becomes
-   the host with its copy of the song; everyone else reconnects to it. */
+   the host with its copy of the song; everyone else reconnects to it.
 
-import { COLORS, cleanText } from './state.js';
+   Who gets in: a room code alone is not enough. An invite link carries a secret
+   key after the # (the part of a link a browser never sends to any server), and
+   the key stops working when it expires or when the host makes a new link. Even
+   with a good key, the host sees each person's name and lets them in or not.
+   People who were already in the room are let back in by themselves when they
+   reconnect, so a dropped connection does not mean asking again. */
+
+import { COLORS, cleanText } from './state.js?v=2';
 
 const PREFIX = 'soupjam-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_SAMPLE_BYTES = 2 * 1024 * 1024;
+const MAX_LOOP_BYTES = 7 * 1024 * 1024;   // a rendered plug-in loop: stereo, up to about 40 s
+const KEY_RE = /^[a-f0-9]{32}$/;
+export const INVITE_TTLS = { '30m': 30 * 60e3, '2h': 2 * 3600e3, '12h': 12 * 3600e3, '1d': 24 * 3600e3 };
+const MAX_KNOCKS = 5;
+const KNOCK_WAIT_MS = 3 * 60e3;
 
 // Same STUN/TURN list as DrumSeek, so both pages behave the same on awkward networks.
 function iceConfig() {
@@ -47,6 +59,31 @@ export function newCode() {
     return Array.from(a, x => CODE_CHARS[x % CODE_CHARS.length]).join('');
 }
 
+export function newKey() {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function validKey(k) { return typeof k === 'string' && KEY_RE.test(k); }
+
+/** Compares two keys without stopping at the first differing character. */
+function sameKey(a, b) {
+    if (!validKey(a) || !validKey(b)) return false;
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return d === 0;
+}
+
+/** An invite as the host keeps it: { key, expires (wall-clock ms), ttl }. */
+export function cleanInvite(v) {
+    if (!v || typeof v !== 'object' || !validKey(v.key)) return null;
+    const expires = Number(v.expires);
+    if (!Number.isFinite(expires)) return null;
+    const ttl = Object.keys(INVITE_TTLS).includes(v.ttl) ? v.ttl : '2h';
+    return { key: v.key, expires, ttl };
+}
+
 export function validCode(c) { return typeof c === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(c); }
 
 export class Net {
@@ -69,7 +106,21 @@ export class Net {
         this.samples = [];          // best ping samples [{ rtt, off }]
         this.pingTimer = null;
         this.migrating = false;
+        this.invite = null;         // { key, expires, ttl } — the host's, and a copy on each guest
+        this.joinKey = null;        // the key from the link this browser was invited with
+        this.known = new Set();     // peer ids already let in: they get back in by themselves
+        this.knocks = new Map();    // host: peerId -> { entry, name, timer }
     }
+
+    /** Host: a fresh invite key. The old link stops working at once. */
+    newInvite(ttl = '2h') {
+        const t = Object.keys(INVITE_TTLS).includes(ttl) ? ttl : '2h';
+        this.invite = { key: newKey(), expires: Date.now() + INVITE_TTLS[t], ttl: t };
+        if (this.role === 'host') this._broadcast({ type: 'invite', invite: this.invite });
+        return this.invite;
+    }
+
+    inviteValid() { return !!(this.invite && this.invite.expires > Date.now()); }
 
     hostNow() { return performance.now() + (this.role === 'guest' ? this.offset : 0); }
 
@@ -79,13 +130,24 @@ export class Net {
 
     async host(code, isMigration) {
         const Peer = await loadPeer();
+        const keep = { invite: this.invite, known: new Set([...this.known, ...this.users.map(u => u.id)]) };
         this.close();
+        if (isMigration) {
+            // The new host carries on with the old host's invite and lets back in
+            // everyone who was already here.
+            this.invite = keep.invite;
+            this.known = keep.known;
+        } else {
+            this.known = new Set();
+            this.newInvite('2h');
+        }
         this.code = code;
         this.role = 'connecting';
         this.status('connecting', isMigration ? 'Taking over as host…' : 'Opening room…');
         return new Promise(resolve => {
             const peer = new Peer(PREFIX + code, { debug: 1, config: iceConfig() });
             this.peer = peer;
+            if (this.app.onPeer) this.app.onPeer(peer);
             const timer = setTimeout(() => { if (this.role === 'connecting') { this.status('error', 'Could not reach the PeerJS broker.'); resolve(false); } }, 15000);
             peer.on('open', () => {
                 clearTimeout(timer);
@@ -108,15 +170,25 @@ export class Net {
     }
 
     _hostAccept(conn) {
-        if (this.conns.size >= 15) { conn.on('open', () => conn.close()); return; }
+        // Side channels (screen control) are opened by media.js, not by people joining.
+        if (conn.metadata && conn.metadata.kind === 'ctl') { if (this.app.onCtl) this.app.onCtl(conn); else conn.close(); return; }
+        if (this.conns.size >= 15) {
+            conn.on('open', () => { try { conn.send({ type: 'denied', why: 'full' }); } catch (e) { /* */ } setTimeout(() => conn.close(), 400); });
+            return;
+        }
         const entry = { conn, user: null };
         this.conns.set(conn.peer, entry);
         conn.on('data', msg => this._hostMessage(entry, msg));
-        conn.on('close', () => this._hostDrop(conn.peer));
-        conn.on('error', () => this._hostDrop(conn.peer));
+        // Only this connection's own end counts: the same person may be back on a new one.
+        const gone = () => { if (this.conns.get(conn.peer) === entry) this._hostDrop(conn.peer); };
+        conn.on('close', gone);
+        conn.on('error', gone);
+        watchLink(conn, () => { gone(); try { conn.close(); } catch (e) { /* */ } });
     }
 
     _hostDrop(peerId) {
+        const k = this.knocks.get(peerId);
+        if (k) { clearTimeout(k.timer); this.knocks.delete(peerId); this.app.onKnocks(this.knockList()); }
         if (!this.conns.delete(peerId)) return;
         this.users = this.users.filter(u => u.id !== peerId);
         this._broadcast({ type: 'users', users: this.users });
@@ -127,23 +199,63 @@ export class Net {
     _hostMessage(entry, msg) {
         if (!msg || typeof msg !== 'object') return;
         const from = entry.conn.peer;
+        if (msg.type === 'bye') { this._hostDrop(from); setTimeout(() => { try { entry.conn.close(); } catch (e) { /* */ } }, 100); return; }
         if (msg.type !== 'hello' && !entry.user) return;
         switch (msg.type) {
             case 'hello': {
-                if (entry.user) return;
-                const used = new Set(this.users.map(u => u.color));
-                const color = COLORS.find(c => !used.has(c)) || COLORS[this.users.length % COLORS.length];
-                entry.user = { id: from, name: cleanText(msg.name, 20) || 'Guest', color };
-                this.users.push(entry.user);
-                entry.conn.send({
-                    type: 'welcome', you: entry.user, users: this.users, project: this.app.project,
-                    transport: this.app.transport(), hostNow: performance.now(),
-                });
-                for (const rec of this.app.sampleList()) entry.conn.send({ type: 'sample', rec });
-                this._broadcast({ type: 'users', users: this.users });
-                this.app.onUsers(this.users);
+                if (entry.user || this.knocks.has(from)) return;
+                const name = cleanText(msg.name, 20) || 'Guest';
+                if (this.known.has(from)) { this._admit(entry, name); break; }
+                if (!this.invite || !sameKey(msg.key, this.invite.key)) { this._deny(entry, msg.key ? 'old' : 'nokey'); break; }
+                if (!this.inviteValid()) { this._deny(entry, 'expired'); break; }
+                if (this.knocks.size >= MAX_KNOCKS) { this._deny(entry, 'busy'); break; }
+                // A good key gets you to the door, not in: the host decides.
+                const timer = setTimeout(() => this.decide(from, false, 'timeout'), KNOCK_WAIT_MS);
+                this.knocks.set(from, { entry, name, timer });
+                entry.conn.send({ type: 'waiting' });
+                this.app.onKnocks(this.knockList());
                 break;
             }
+            default: this._hostRoom(entry, msg, from); break;
+        }
+    }
+
+    knockList() { return [...this.knocks.entries()].map(([id, k]) => ({ id, name: k.name })); }
+
+    /** Host: let a waiting person in, or turn them away. */
+    decide(peerId, yes, why) {
+        const k = this.knocks.get(peerId);
+        if (!k) return;
+        clearTimeout(k.timer);
+        this.knocks.delete(peerId);
+        if (yes && k.entry.conn.open) this._admit(k.entry, k.name);
+        else this._deny(k.entry, why || 'declined');
+        this.app.onKnocks(this.knockList());
+    }
+
+    _deny(entry, why) {
+        try { entry.conn.send({ type: 'denied', why }); } catch (e) { /* gone already */ }
+        setTimeout(() => { try { entry.conn.close(); } catch (e) { /* */ } }, 400);
+    }
+
+    _admit(entry, name) {
+        const from = entry.conn.peer;
+        const used = new Set(this.users.map(u => u.color));
+        const color = COLORS.find(c => !used.has(c)) || COLORS[this.users.length % COLORS.length];
+        entry.user = { id: from, name, color };
+        this.known.add(from);
+        this.users.push(entry.user);
+        entry.conn.send({
+            type: 'welcome', you: entry.user, users: this.users, project: this.app.project,
+            transport: this.app.transport(), hostNow: performance.now(), invite: this.invite,
+        });
+        for (const rec of this.app.sampleList()) entry.conn.send({ type: 'sample', rec });
+        this._broadcast({ type: 'users', users: this.users });
+        this.app.onUsers(this.users);
+    }
+
+    _hostRoom(entry, msg, from) {
+        switch (msg.type) {
             case 'ping':
                 entry.conn.send({ type: 'pong', t0: msg.t0, th: performance.now() });
                 break;
@@ -160,6 +272,13 @@ export class Net {
                 this.app.onPresence(from, msg.data);
                 this._broadcast({ type: 'presence', from, data: msg.data }, from);
                 break;
+            case 'media': {
+                const data = cleanMedia(msg.data);
+                if (!data) return;
+                this.app.onMedia(from, data);
+                this._broadcast({ type: 'media', from, data }, from);
+                break;
+            }
             case 'chat': {
                 const text = cleanText(msg.text, 300);
                 if (!text) return;
@@ -187,36 +306,70 @@ export class Net {
 
     // ---- joining -------------------------------------------------------------
 
-    async join(code, attempt = 0) {
+    async join(code, attempt = 0, key) {
         const Peer = await loadPeer();
-        if (attempt === 0) this.close();
+        if (attempt === 0) { this.close(); this.joinKey = validKey(key) ? key : null; this.invite = null; }
         this.code = code;
         this.role = 'connecting';
         this.status('connecting', attempt ? 'Reconnecting…' : 'Joining ' + code + '…');
         return new Promise(resolve => {
             const peer = this.peer && !this.peer.destroyed ? this.peer : new Peer({ debug: 1, config: iceConfig() });
             this.peer = peer;
+            if (this.app.onPeer) this.app.onPeer(peer);
+            this._guestSide(peer);
+            // A retry after the host left stays quiet: _hostLost says how it ends.
+            const fail = msg => { if (this.role === 'guest') return; resolve(false); if (!attempt) this.status('error', msg); };
             const go = () => {
                 this.myId = peer.id;
                 const conn = peer.connect(PREFIX + code, { reliable: true });
+                let waiting = false;
                 const timer = setTimeout(() => {
-                    if (this.role !== 'guest') { try { conn.close(); } catch (e) { /* */ } resolve(false); this.status('error', 'No jam with code ' + code + ' answered.'); }
+                    if (this.role !== 'guest') { try { conn.close(); } catch (e) { /* */ } fail('No jam with code ' + code + ' answered.'); }
                 }, 12000);
+                const lost = () => {
+                    if (this.hostConn !== conn) return;
+                    if (waiting && this.role === 'connecting') {
+                        // The host went away while we stood at the door.
+                        this.hostConn = null;
+                        fail('The host left before letting you in.');
+                    } else this._hostLost();
+                };
                 conn.on('open', () => {
                     this.hostConn = conn;
-                    conn.send({ type: 'hello', name: this.app.me().name });
+                    conn.send({ type: 'hello', name: this.app.me().name, key: this.joinKey || (this.invite && this.invite.key) || undefined });
                 });
                 conn.on('data', msg => {
                     if (msg && msg.type === 'welcome') { clearTimeout(timer); resolve(true); }
+                    if (msg && msg.type === 'waiting' && this.role === 'connecting') {
+                        // At the door: the host has to say yes, which can take a while.
+                        clearTimeout(timer);
+                        waiting = true;
+                        this.status('waiting', code);
+                        return;
+                    }
+                    if (msg && msg.type === 'denied' && this.role === 'connecting') {
+                        clearTimeout(timer);
+                        this.hostConn = null;
+                        const why = ['old', 'nokey', 'expired', 'busy', 'full', 'declined', 'timeout'].includes(msg.why) ? msg.why : 'declined';
+                        this.status('denied', why);
+                        resolve(false);
+                        return;
+                    }
+                    if (msg && msg.type === 'bye') { lost(); return; }
                     this._guestMessage(msg);
                 });
-                conn.on('close', () => { if (this.hostConn === conn) this._hostLost(); });
-                conn.on('error', () => { if (this.hostConn === conn) this._hostLost(); });
+                conn.on('close', lost);
+                conn.on('error', lost);
+                watchLink(conn, () => { lost(); try { conn.close(); } catch (e) { /* */ } });
             };
             if (peer.open) go();
-            else peer.on('open', go);
+            else {
+                const broker = setTimeout(() => fail('Could not reach the PeerJS broker. Check your connection.'), 15000);
+                peer.on('open', () => { clearTimeout(broker); go(); });
+            }
             peer.on('error', err => {
-                if (err.type === 'peer-unavailable' && this.role !== 'guest') { resolve(false); this.status('error', 'No jam with code ' + code + '.'); }
+                if (err.type === 'peer-unavailable') fail('No jam with code ' + code + '.');
+                else if (!peer.open) fail('Could not reach the PeerJS broker. Check your connection.');
             });
         });
     }
@@ -228,6 +381,7 @@ export class Net {
                 this.role = 'guest';
                 this.migrating = false;
                 this.users = Array.isArray(msg.users) ? msg.users.slice(0, 16) : [];
+                this.invite = cleanInvite(msg.invite) || this.invite;
                 // Rough offset until the first pong arrives.
                 this.offset = (Number(msg.hostNow) || 0) - performance.now();
                 this.samples = [];
@@ -254,6 +408,7 @@ export class Net {
             case 'transport': this.app.setTransport(msg.t); break;
             case 'users': this.users = Array.isArray(msg.users) ? msg.users.slice(0, 16) : this.users; this.app.onUsers(this.users); break;
             case 'presence': this.app.onPresence(msg.from, msg.data); break;
+            case 'media': { const data = cleanMedia(msg.data); if (data && typeof msg.from === 'string') this.app.onMedia(msg.from, data); break; }
             case 'chat': {
                 const u = this.users.find(x => x.id === msg.from) || { name: '?', color: '#888' };
                 const text = cleanText(msg.text, 300);
@@ -261,8 +416,20 @@ export class Net {
                 break;
             }
             case 'sample': { const rec = checkSample(msg.rec); if (rec) this.app.onSample(rec); break; }
+            case 'invite': { const inv = cleanInvite(msg.invite); if (inv) this.invite = inv; break; }
             default: break;
         }
+    }
+
+    /** A guest answers side channels from other people in the room, and nothing else. */
+    _guestSide(peer) {
+        if (!this._hooked) this._hooked = new WeakSet();
+        if (this._hooked.has(peer)) return;
+        this._hooked.add(peer);
+        peer.on('connection', conn => {
+            if (conn.metadata && conn.metadata.kind === 'ctl' && this.app.onCtl) this.app.onCtl(conn);
+            else conn.on('open', () => conn.close());
+        });
     }
 
     _startPings() {
@@ -295,6 +462,10 @@ export class Net {
                     return;
                 }
             }
+            // The room id is still taken, so the host is there after all and only our
+            // own link broke: knock again with the key we have.
+            const key = this.invite && this.invite.key;
+            if (key && await this.join(this.code, 0, key)) return;
         } else {
             for (let i = 0; i < 12; i++) {
                 await sleep(2000 + i * 300);
@@ -303,7 +474,7 @@ export class Net {
         }
         this.migrating = false;
         this.role = 'offline';
-        this.status('offline', 'The jam ended. Your copy of the song is still here.');
+        this.status('offline', 'The jam ended. Press Save song to keep your copy.');
     }
 
     // ---- sending --------------------------------------------------------------
@@ -324,6 +495,14 @@ export class Net {
         else if (this.role === 'host') this._broadcast({ type: 'presence', from: this.myId, data });
     }
 
+    /** Tells the room that this browser started or stopped a share. */
+    sendMedia(data) {
+        const clean = cleanMedia(data);
+        if (!clean) return;
+        if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'media', data: clean });
+        else if (this.role === 'host') this._broadcast({ type: 'media', from: this.myId, data: clean });
+    }
+
     sendChat(text) {
         if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'chat', text });
         else if (this.role === 'host') this._broadcast({ type: 'chat', from: this.myId, text });
@@ -334,8 +513,16 @@ export class Net {
         else if (this.role === 'host') this._broadcast({ type: 'sample', rec });
     }
 
+    /** The page is closing: say so, so nobody has to wait for the link to time out. */
+    leave() {
+        if (this.role === 'host') for (const e of this.conns.values()) { try { e.conn.send({ type: 'bye' }); } catch (err) { /* */ } }
+        else if (this.hostConn) { try { this.hostConn.send({ type: 'bye' }); } catch (err) { /* */ } }
+    }
+
     close() {
         clearInterval(this.pingTimer);
+        for (const k of this.knocks.values()) clearTimeout(k.timer);
+        if (this.knocks.size) { this.knocks.clear(); if (this.app.onKnocks) this.app.onKnocks([]); }
         for (const e of this.conns.values()) { try { e.conn.close(); } catch (err) { /* */ } }
         this.conns.clear();
         if (this.hostConn) { const c = this.hostConn; this.hostConn = null; try { c.close(); } catch (err) { /* */ } }
@@ -345,15 +532,48 @@ export class Net {
     }
 }
 
-/** Validates a shared sample record: { sid, name, sr, pcm: ArrayBuffer of Int16 mono }. */
+const LINK_LOST_MS = 8000;
+
+/** Calls lost() once when a link dies without a goodbye. When the other browser
+ *  vanishes, WebRTC can sit at "disconnected" and PeerJS then never says "close".
+ *  A short network dropout goes back to "connected" and does not count. */
+function watchLink(conn, lost) {
+    const pc = conn.peerConnection;
+    if (!pc || !pc.addEventListener) return;
+    let timer = null, done = false;
+    const end = () => { if (!done) { done = true; clearTimeout(timer); lost(); } };
+    pc.addEventListener('iceconnectionstatechange', () => {
+        const s = pc.iceConnectionState;
+        if (s === 'failed') end();
+        else if (s === 'disconnected') { if (!timer) timer = setTimeout(end, LINK_LOST_MS); } else { clearTimeout(timer); timer = null; }
+    });
+}
+
+/** A share announcement carries on/off flags and nothing else. */
+export function cleanMedia(d) {
+    if (!d || typeof d !== 'object') return null;
+    const out = {};
+    for (const k of ['screen', 'live']) if (typeof d[k] === 'boolean') out[k] = d[k];
+    return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Validates a shared sample record: { sid, name, sr, pcm: ArrayBuffer of Int16, ch?, loop? }.
+ * A sample is mono. A rendered plug-in loop (loop: true) may be stereo (ch: 2, the
+ * left channel then the right) and larger, and is never kept in browser storage.
+ */
 export function checkSample(rec) {
     if (!rec || typeof rec !== 'object') return null;
     if (typeof rec.sid !== 'string' || !/^s[a-z0-9]{1,20}$/.test(rec.sid)) return null;
     const pcm = rec.pcm instanceof ArrayBuffer ? rec.pcm : (ArrayBuffer.isView(rec.pcm) ? rec.pcm.buffer.slice(rec.pcm.byteOffset, rec.pcm.byteOffset + rec.pcm.byteLength) : null);
-    if (!pcm || pcm.byteLength < 64 || pcm.byteLength > MAX_SAMPLE_BYTES || pcm.byteLength % 2) return null;
+    const loop = rec.loop === true, ch = loop && rec.ch === 2 ? 2 : 1;
+    const max = loop ? MAX_LOOP_BYTES : MAX_SAMPLE_BYTES;
+    if (!pcm || pcm.byteLength < 64 || pcm.byteLength > max || pcm.byteLength % (2 * ch)) return null;
     const sr = Number(rec.sr);
     if (!(sr >= 8000 && sr <= 48000)) return null;
-    return { sid: rec.sid, name: cleanText(rec.name, 24) || 'SAMPLE', sr, pcm };
+    const out = { sid: rec.sid, name: cleanText(rec.name, 24) || 'SAMPLE', sr, pcm };
+    if (loop) { out.loop = true; out.ch = ch; }
+    return out;
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

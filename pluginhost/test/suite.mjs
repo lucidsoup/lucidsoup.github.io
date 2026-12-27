@@ -22,7 +22,10 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const HOST = join(HERE, "..", "pluginhost");
+// PLUGINHOST_CMD runs the suite against another build, for example
+// "wine64 ../pluginhost.exe"; PLUGINHOST_SCAN points it at that build's fixtures.
+const CMD = (process.env.PLUGINHOST_CMD || join(HERE, "..", "pluginhost")).split(/\s+/).filter(Boolean);
+const SCAN = process.env.PLUGINHOST_SCAN || HERE;
 const PORT = Number(process.env.PORT || 7791);
 const TOKEN = "testtoken00000000000000000000000000000000000000";
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -106,13 +109,13 @@ function firstDiff(a, b, tol = 0) {
 
 // ---------------------------------------------------------------------- run
 
-const child = spawn(HOST, ["--scan", join(HERE), "--no-open", "--token", TOKEN, "--port", String(PORT)],
-   { stdio: ["ignore", "pipe", "pipe"] });
+const child = spawn(CMD[0], [...CMD.slice(1), "--scan", SCAN, "--no-open", "--token", TOKEN,
+   "--port", String(PORT)], { stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 child.stdout.on("data", (d) => (log += d));
 child.stderr.on("data", (d) => (log += d));
 
-async function waitUp(ms = 8000) {
+async function waitUp(ms = Number(process.env.PLUGINHOST_START_MS || 8000)) {
    const until = Date.now() + ms;
    while (Date.now() < until) {
       try { if ((await api("/api/health")).ok) return true; } catch {}
@@ -257,11 +260,15 @@ try {
    raw = await api("/api/render", { method: "POST", body: Buffer.from(short.subarray(0, short.length - 100)) });
    ok("a body shorter than it claims is refused", raw.status === 400, String(raw.status));
 
-   // --- the page is served, with the token baked in and no placeholder left
+   // --- the page is served, with the token baked in and no placeholder left.
+   // The token lives in the page's own script, which the page loads from the
+   // site folder, so that is where the substitution has to have happened.
    const page = await (await fetch(BASE + "/")).text();
    ok("the page is served", page.includes("<html") || page.includes("<!doctype"), page.slice(0, 60));
-   ok("the token was substituted into the page", page.includes(TOKEN));
-   ok("no placeholder was left behind", !page.includes("__PLUGINHOST_TOKEN__"));
+   ok("no placeholder was left behind in the page", !page.includes("__PLUGINHOST_TOKEN__"));
+   const script = await (await fetch(BASE + "/pluginhost/page.js")).text();
+   ok("the token was substituted into the page's script", script.includes(TOKEN));
+   ok("no placeholder was left behind in the script", !script.includes("__PLUGINHOST_TOKEN__"));
 } catch (e) {
    fail++;
    console.log("  FAIL  " + (e && e.message ? e.message : String(e)));

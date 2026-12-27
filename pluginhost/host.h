@@ -18,6 +18,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#include "compat.h"
+
 // Rendering happens in blocks like any host, so a plugin sees the buffer sizes
 // it expects rather than one enormous one it may refuse to allocate for.
 #define BLOCK 512
@@ -34,6 +36,22 @@ char *xstrdup(const char *s);
 bool  is_dir(const char *p);
 bool  is_file(const char *p);
 bool  ends_with(const char *s, const char *suf);
+
+// Paths handed to a plugin or to the system use the native separator, so a
+// Windows plugin that splits its own path on '\\' finds what it expects.
+#if defined(_WIN32)
+#define PATH_SEP_S "\\"
+#else
+#define PATH_SEP_S "/"
+#endif
+char *path_join(const char *dir, const char *name);  // malloc'd
+// The first regular file in dir, preferring one whose name ends in suffix
+// (when suffix is not NULL). malloc'd full path, or NULL.
+char *first_file_in(const char *dir, const char *suffix);
+// Append $env/sub to out[n..max) if the variable is set; returns the new n.
+int dirs_under_env(const char *env, const char *sub, char **out, int n, int max);
+// Append every entry of a path list variable (';' on Windows, ':' elsewhere).
+int dirs_from_list_env(const char *env, char **out, int n, int max);
 
 typedef struct {
    char  *s;

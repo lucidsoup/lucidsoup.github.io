@@ -16,9 +16,11 @@ export const MAX_BARS = 8;
 export const MAX_STEPS = STEPS_PER_BAR * MAX_BARS;
 export const MAX_TRACKS = 12;
 export const MAX_NOTES = 1024;
-export const ROWS = { drum: 8, synth: 24, sampler: 24 };
+export const ROWS = { drum: 8, synth: 24, sampler: 24, plugin: 24 };
 export const DRUM_NAMES = ['KICK', 'SNARE', 'CLAP', 'CL HAT', 'OP HAT', 'TOM', 'RIM', 'COWBELL'];
-export const TRACK_TYPES = ['drum', 'synth', 'sampler'];
+export const TRACK_TYPES = ['drum', 'synth', 'sampler', 'plugin'];
+export const MAX_FX = 2;            // VST3 effects on one track
+export const MAX_PARAMS = 64;       // parameters of one plug-in that the room can see and turn
 export const COLORS = ['#8A5CF6', '#2EC4B6', '#E84393', '#7EE8DD', '#F2C230', '#F28C28', '#5C8DFF', '#86DB5A'];
 
 /* Parameter specs: [key, label, min, max, default, step] or [key, label, [choices], default]. */
@@ -42,6 +44,11 @@ export const SPECS = {
         ['root', 'Pitch', -24, 24, 0, 1], ['start', 'Start', 0, 0.95, 0],
         ['attack', 'Attack', 0.001, 1, 0.002], ['release', 'Release', 0.01, 3, 0.15],
         ['oneshot', 'Mode', ['gate', 'one-shot'], 'one-shot'],
+    ],
+    // A VST3 instrument. The plug-in's own knobs live in pl.params; these are ours.
+    plugin: [
+        ['octave', 'Octave', 0, 7, 3, 1],
+        ['tune', 'Tune', ['432', 'as is'], '432'],
     ],
     master: [
         ['vol', 'Master', 0, 1, 0.8], ['filter', 'DJ filter', 0, 1, 0.5],
@@ -95,6 +102,10 @@ export function makeTrack(type, name, id, colorIndex) {
         p: defaults(type),
         notes: {},          // "row:step" -> { l: length in steps, v: velocity 0.1..1 }
         sample: null,       // { sid, name } for sampler tracks
+        pl: null,           // plugin tracks: the VST3 instrument (see cleanPlug)
+        fx: [],             // any track: up to MAX_FX VST3 effects, in order
+        by: '',             // who renders this track's plug-ins (a room member's id)
+        loop: null,         // { sid, bpm, bars, swing } — the rendered audio, when plug-ins are on
     };
 }
 
@@ -151,6 +162,45 @@ export function sanitizeProject(raw) {
     return p;
 }
 
+/**
+ * A plug-in as the room sees it: which one, and the parameters anyone may turn.
+ * { id, name, vendor, fmt, params: [{ i, n, lo, hi, d, st }], pv: { [i]: value } }
+ * The id is the helper's own, which for VST3 is the plug-in's class id, so the
+ * same plug-in has the same id on every computer.
+ */
+export function cleanPlug(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (typeof raw.id !== 'string' || !/^[A-Za-z0-9:._-]{1,200}$/.test(raw.id)) return null;
+    const out = {
+        id: raw.id, name: cleanText(raw.name, 40) || 'Plug-in', vendor: cleanText(raw.vendor, 40),
+        fmt: raw.fmt === 'clap' ? 'clap' : 'vst3', params: [], pv: {},
+    };
+    const seen = new Set();
+    for (const q of Array.isArray(raw.params) ? raw.params : []) {
+        if (out.params.length >= MAX_PARAMS) break;
+        if (!q || !Number.isInteger(q.i) || q.i < 0 || q.i > 0xffffffff || seen.has(q.i)) continue;
+        const lo = Number(q.lo), hi = Number(q.hi), d = Number(q.d);
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) continue;
+        seen.add(q.i);
+        out.params.push({ i: q.i, n: cleanText(q.n, 32) || 'Param', lo, hi, d: Number.isFinite(d) ? clamp(d, lo, hi) : lo, st: q.st === true });
+    }
+    const pv = raw.pv && typeof raw.pv === 'object' ? raw.pv : {};
+    for (const q of out.params) {
+        const v = Number(pv[q.i]);
+        if (Number.isFinite(v)) out.pv[q.i] = clamp(q.st ? Math.round(v) : v, q.lo, q.hi);
+    }
+    return out;
+}
+
+function cleanLoop(raw) {
+    if (!raw || typeof raw !== 'object' || typeof raw.sid !== 'string' || !/^s[a-z0-9]{1,20}$/.test(raw.sid)) return null;
+    const bpm = Number(raw.bpm), bars = Number(raw.bars), swing = Number(raw.swing);
+    if (!(bpm >= 50 && bpm <= 200) || !(bars >= 1 && bars <= MAX_BARS) || !(swing >= 0 && swing <= 0.6)) return null;
+    return { sid: raw.sid, bpm, bars: Math.round(bars), swing };
+}
+
+const cleanBy = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '');
+
 function sanitizeTrack(t) {
     if (!t || typeof t !== 'object' || !TRACK_TYPES.includes(t.type)) return null;
     if (typeof t.id !== 'string' || !/^t[a-z0-9]{1,16}$/.test(t.id)) return null;
@@ -177,6 +227,10 @@ function sanitizeTrack(t) {
     if (t.type === 'sampler' && t.sample && typeof t.sample.sid === 'string' && /^s[a-z0-9]{1,20}$/.test(t.sample.sid)) {
         out.sample = { sid: t.sample.sid, name: cleanText(t.sample.name, 24) || 'SAMPLE' };
     }
+    if (t.type === 'plugin') out.pl = cleanPlug(t.pl);
+    out.fx = (Array.isArray(t.fx) ? t.fx : []).slice(0, MAX_FX).map(cleanPlug).filter(Boolean);
+    out.by = cleanBy(t.by);
+    out.loop = cleanLoop(t.loop);
     return out;
 }
 
@@ -299,6 +353,55 @@ export function applyOp(p, op) {
             p.order.splice(i, 1);
             p.order.splice(to, 0, op.id);
             return { t: 'move', id: op.id, to };
+        }
+        case 'plug': {
+            // Sets or clears a plug-in slot: 'inst' (plugin tracks) or an effect index.
+            const t = p.tracks[op.id];
+            if (!t) return null;
+            const by = cleanBy(op.by);
+            if (op.slot === 'inst') {
+                if (t.type !== 'plugin') return null;
+                t.pl = op.pl === null ? null : cleanPlug(op.pl);
+                if (op.pl !== null && !t.pl) return null;
+            } else if (Number.isInteger(op.slot) && op.slot >= 0 && op.slot <= MAX_FX) {
+                if (op.pl === null) {
+                    if (op.slot >= t.fx.length) return null;
+                    t.fx.splice(op.slot, 1);
+                } else {
+                    const pl = cleanPlug(op.pl);
+                    if (!pl || op.slot > t.fx.length || (op.slot === t.fx.length && t.fx.length >= MAX_FX)) return null;
+                    t.fx[op.slot] = pl;
+                }
+            } else return null;
+            if (by) t.by = by;
+            t.loop = null;          // the old render no longer matches
+            return { t: 'plug', id: op.id, slot: op.slot, pl: op.slot === 'inst' ? t.pl : (op.pl === null ? null : t.fx[op.slot]), by: t.by };
+        }
+        case 'pv': {
+            const t = p.tracks[op.id];
+            if (!t) return null;
+            const pl = op.slot === 'inst' ? t.pl : (Number.isInteger(op.slot) ? t.fx[op.slot] : null);
+            if (!pl) return null;
+            const q = pl.params.find(x => x.i === op.k);
+            if (!q || !Number.isFinite(op.v)) return null;
+            pl.pv[q.i] = clamp(q.st ? Math.round(op.v) : op.v, q.lo, q.hi);
+            return { t: 'pv', id: op.id, slot: op.slot, k: q.i, v: pl.pv[q.i] };
+        }
+        case 'loop': {
+            const t = p.tracks[op.id];
+            if (!t) return null;
+            if (op.loop === null) { t.loop = null; return { t: 'loop', id: op.id, loop: null }; }
+            const l = cleanLoop(op.loop);
+            if (!l) return null;
+            t.loop = l;
+            return { t: 'loop', id: op.id, loop: l };
+        }
+        case 'by': {
+            const t = p.tracks[op.id];
+            const by = cleanBy(op.by);
+            if (!t || !by) return null;
+            t.by = by;
+            return { t: 'by', id: op.id, by };
         }
         case 'sample': {
             const t = p.tracks[op.id];

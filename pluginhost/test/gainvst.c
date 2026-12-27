@@ -32,7 +32,11 @@
 
 #include "vst3_c_api.h"
 
+#if defined(_WIN32)
+#define EXPORT __declspec(dllexport)
+#else
 #define EXPORT __attribute__((visibility("default")))
+#endif
 #define LATENCY 64
 #define MAXCH 2
 
@@ -522,6 +526,11 @@ static struct Steinberg_IPluginFactory2 the_factory = {&factory_vtbl};
 
 // -------------------------------------------------------------------- entry
 
+#if defined(_WIN32)
+// Windows names the entry pair differently, and InitDll takes no argument.
+EXPORT bool InitDll(void) { return true; }
+EXPORT bool ExitDll(void) { return true; }
+#endif
 EXPORT bool ModuleEntry(void *handle) { return true; }
 EXPORT bool ModuleExit(void) { return true; }
 EXPORT bool bundleEntry(void *handle) { return true; }

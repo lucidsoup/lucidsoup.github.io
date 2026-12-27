@@ -9,8 +9,13 @@
      captured    recorded sample-accurately against the AudioContext clock, which is
                  what lets a recording start exactly on a bar line of the shared loop.
 
-   Live input stays local; what the room hears is the recording, which main.js turns
-   into an ordinary shared sample. */
+   and, when the person turns it on,
+     sent live    to everyone in the room as a WebRTC audio track (media.js), for a
+                  friend playing along from another DAW such as Reason.
+
+   A recording is still the tight way to add a part: it lands on the bar line and
+   becomes an ordinary shared sample. Live sound arrives a moment late (the
+   network), which is fine to jam along to but not to loop. */
 
 const SETTINGS_KEY = 'soupjam.input.v1';
 const MAX_SECONDS = 20;
@@ -34,6 +39,9 @@ export class AudioIn {
 
     get live() { return !!this.stream; }
 
+    /** The input as a stereo stream for the room, or null while the input is off. */
+    get sendStream() { return this.stream && this.send ? this.send.stream : null; }
+
     save() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* storage full */ } }
 
     /** Input devices. Labels only appear once the person has allowed audio input. */
@@ -54,6 +62,10 @@ export class AudioIn {
         this.meter = ctx.createAnalyser();
         this.meter.fftSize = 512;
         this.cap = new AudioWorkletNode(ctx, 'soupjam-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        // The live send: the input after Gain, in stereo, as a MediaStream for WebRTC.
+        this.send = ctx.createMediaStreamDestination();
+        this.send.channelCount = 2;
+        this.gain.connect(this.send);
         const sink = ctx.createGain();
         sink.gain.value = 0;                       // keeps the tap running without being heard
         this.gain.connect(this.meter);
