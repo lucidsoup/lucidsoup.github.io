@@ -309,7 +309,12 @@ export class Control {
         }
         this.asks.delete(id);
         this._renderAsks();
-        if (this.grant || !this.media.mine) { this.helper.disarm().catch(() => {}); deny(this.grant ? 'busy' : 'noshare'); return; }
+        // The share or the asker can go away while the helper was answering.
+        if (this.grant || !this.media.mine || !a.conn.open) {
+            if (!this.grant) this.helper.disarm().catch(() => { /* it disarms by itself after 3 s */ });
+            deny(this.grant ? 'busy' : 'noshare');
+            return;
+        }
         const g = { id, conn: a.conn, keys: !!keys, screen };
         // The heartbeat: while this page keeps calling, the helper stays armed.
         g.timer = setInterval(() => { this.helper.arm(screen, g.keys).catch(() => this.stop('helper')); }, 1000);

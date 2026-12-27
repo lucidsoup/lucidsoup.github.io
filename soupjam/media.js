@@ -17,8 +17,8 @@
    the whole window, go full screen, change its volume, or be hidden on this
    device only. */
 
-import { cleanText } from './state.js';
-import { Control } from './control.js?v=2';
+import { cleanText } from './state.js?v=2';
+import { Control } from './control.js?v=3';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -45,7 +45,7 @@ export function musicSdp(sdp) {
     });
 }
 
-export { contentRect } from './control.js?v=2';
+export { contentRect } from './control.js?v=3';
 
 export class Media {
     /**
