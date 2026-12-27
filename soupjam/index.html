@@ -15,9 +15,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=3"></script>
+<script type="module" src="main.js?v=4"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -27,6 +27,8 @@
   <div class="room">
     <button id="lobby-open" class="pill" type="button" title="Start or join a jam">Room <b id="room-code">—</b></button>
     <button id="share" type="button" class="small" title="Invite people">Invite</button>
+    <button id="screen-btn" type="button" class="small screen-btn" title="Show your screen, a window or a tab to the room" aria-pressed="false" hidden>Share screen</button>
+    <button id="stage-btn" type="button" class="small" title="Show the shared screens" hidden>Screens</button>
     <span id="status" class="status"></span>
   </div>
   <div id="users" class="users" aria-label="People in this jam"></div>
@@ -99,6 +101,16 @@
     </div>
   </section>
 </main>
+
+<section id="stage" class="stage" hidden aria-label="Shared screens">
+  <header class="stage-bar">
+    <h2>Screens</h2>
+    <span class="hint">Encrypted between your browsers. Only people in this room can see them.</span>
+    <button id="stage-grow" type="button" class="small">Bigger</button>
+    <button id="stage-close" type="button" class="small" aria-label="Close the screens panel">Close</button>
+  </header>
+  <div id="stage-tiles" class="stage-tiles"></div>
+</section>
 
 <div id="lobby" class="lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
   <div class="lobby-card">

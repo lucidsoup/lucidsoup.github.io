@@ -86,6 +86,7 @@ export class Net {
         return new Promise(resolve => {
             const peer = new Peer(PREFIX + code, { debug: 1, config: iceConfig() });
             this.peer = peer;
+            if (this.app.onPeer) this.app.onPeer(peer);
             const timer = setTimeout(() => { if (this.role === 'connecting') { this.status('error', 'Could not reach the PeerJS broker.'); resolve(false); } }, 15000);
             peer.on('open', () => {
                 clearTimeout(timer);
@@ -160,6 +161,13 @@ export class Net {
                 this.app.onPresence(from, msg.data);
                 this._broadcast({ type: 'presence', from, data: msg.data }, from);
                 break;
+            case 'media': {
+                const data = cleanMedia(msg.data);
+                if (!data) return;
+                this.app.onMedia(from, data);
+                this._broadcast({ type: 'media', from, data }, from);
+                break;
+            }
             case 'chat': {
                 const text = cleanText(msg.text, 300);
                 if (!text) return;
@@ -196,6 +204,7 @@ export class Net {
         return new Promise(resolve => {
             const peer = this.peer && !this.peer.destroyed ? this.peer : new Peer({ debug: 1, config: iceConfig() });
             this.peer = peer;
+            if (this.app.onPeer) this.app.onPeer(peer);
             const go = () => {
                 this.myId = peer.id;
                 const conn = peer.connect(PREFIX + code, { reliable: true });
@@ -254,6 +263,7 @@ export class Net {
             case 'transport': this.app.setTransport(msg.t); break;
             case 'users': this.users = Array.isArray(msg.users) ? msg.users.slice(0, 16) : this.users; this.app.onUsers(this.users); break;
             case 'presence': this.app.onPresence(msg.from, msg.data); break;
+            case 'media': { const data = cleanMedia(msg.data); if (data && typeof msg.from === 'string') this.app.onMedia(msg.from, data); break; }
             case 'chat': {
                 const u = this.users.find(x => x.id === msg.from) || { name: '?', color: '#888' };
                 const text = cleanText(msg.text, 300);
@@ -324,6 +334,14 @@ export class Net {
         else if (this.role === 'host') this._broadcast({ type: 'presence', from: this.myId, data });
     }
 
+    /** Tells the room that this browser started or stopped a share. */
+    sendMedia(data) {
+        const clean = cleanMedia(data);
+        if (!clean) return;
+        if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'media', data: clean });
+        else if (this.role === 'host') this._broadcast({ type: 'media', from: this.myId, data: clean });
+    }
+
     sendChat(text) {
         if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'chat', text });
         else if (this.role === 'host') this._broadcast({ type: 'chat', from: this.myId, text });
@@ -343,6 +361,14 @@ export class Net {
         this.peer = null;
         this.role = 'offline';
     }
+}
+
+/** A share announcement carries on/off flags and nothing else. */
+export function cleanMedia(d) {
+    if (!d || typeof d !== 'object') return null;
+    const out = {};
+    for (const k of ['screen', 'live']) if (typeof d[k] === 'boolean') out[k] = d[k];
+    return Object.keys(out).length ? out : null;
 }
 
 /** Validates a shared sample record: { sid, name, sr, pcm: ArrayBuffer of Int16 mono }. */

@@ -211,13 +211,15 @@ export class UI {
     }
 
     renderTracks() {
+        // Someone typing a new name keeps their text box; the list catches up after.
+        if (this.renaming) { this.tracksDirty = true; return; }
         const list = $('#track-list');
         list.textContent = '';
         for (const id of this.p.order) {
             const t = this.p.tracks[id];
             const here = [...this.remote.values()].filter(u => u.track === id);
             const li = el('li', { class: 'track' + (id === this.sel ? ' sel' : ''), style: '--tc:' + t.color });
-            const pick = el('button', { class: 'tname', 'aria-label': 'Edit ' + t.name, onclick: () => { this.select(id); if (this.mobile.matches) this.showPane('edit'); } }, [
+            const pick = el('button', { class: 'tname', 'aria-label': 'Edit ' + t.name, title: 'Double-click to rename', onclick: () => { this.select(id); if (this.mobile.matches) this.showPane('edit'); }, ondblclick: e => { e.preventDefault(); this.renameInline(li, id); } }, [
                 el('span', { class: 'swatch' }),
                 el('span', { class: 'tn', text: t.name }),
                 el('span', { class: 'tt', text: t.type }),
@@ -237,6 +239,35 @@ export class UI {
         for (const type of ['drum', 'synth', 'sampler']) $('#add-' + type).disabled = full;
     }
 
+    /** Swaps the track's name in the list for a text box. Enter keeps it, Esc puts it back. */
+    renameInline(li, id) {
+        const t = this.p.tracks[id];
+        const tn = li.querySelector('.tn');
+        if (!t || !tn) return;
+        const box = el('input', { class: 'tn-edit', value: t.name, maxlength: 20, 'aria-label': 'New name for ' + t.name });
+        let done = false;
+        this.renaming = id;
+        const finish = keep => {
+            if (done) return;
+            done = true;
+            this.renaming = null;
+            this.tracksDirty = false;
+            const v = box.value.trim();
+            if (keep && v && v !== t.name) this.app.op({ t: 'set', path: 'tr.' + id + '.name', v });
+            this.renderTracks();
+        };
+        box.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            e.stopPropagation();
+        });
+        box.addEventListener('blur', () => finish(true));
+        box.addEventListener('click', e => e.stopPropagation());
+        tn.replaceWith(box);
+        box.focus();
+        box.select();
+    }
+
     select(id) {
         this.sel = id;
         this.renderTracks();
@@ -252,8 +283,9 @@ export class UI {
         const t = this.p.tracks[this.sel];
         if (!t) { box.append(el('p', { class: 'hint', text: 'Add a track to start.' })); return; }
         const head = el('div', { class: 'insp-head', style: '--tc:' + t.color });
-        const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name' });
+        const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name', title: 'Type to rename this track for everyone' });
         name.addEventListener('change', () => this.app.op({ t: 'set', path: 'tr.' + t.id + '.name', v: name.value }));
+        name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
         head.append(name,
             el('button', { class: 'small', text: 'Clear', onclick: () => { if (confirm('Clear every note on ' + t.name + ' for everyone?')) this.app.op({ t: 'clear', id: t.id }); } }),
             el('button', { class: 'small danger', text: 'Delete', onclick: () => { if (confirm('Delete ' + t.name + ' for everyone?')) this.app.op({ t: 'del', id: t.id }); } }));

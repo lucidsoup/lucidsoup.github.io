@@ -11,9 +11,10 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
 import { Engine, renderWav } from './audio.js';
-import { Net, newCode, validCode, checkSample } from './net.js';
-import { UI } from './ui.js?v=2';
+import { Net, newCode, validCode, checkSample } from './net.js?v=2';
+import { UI } from './ui.js?v=3';
 import { AudioIn } from './input.js?v=1';
+import { Media } from './media.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -100,8 +101,11 @@ const app = {
         for (const u of users) if (!after.has(u.id) && u.id !== net.myId) ui.chatLine(null, u.name + ' left', true);
         users = list;
         ui.renderUsers(list);
+        media.usersChanged();
     },
     onPresence(id, data) { if (id !== net.myId) ui.setRemote(id, data); },
+    onPeer(peer) { media.attach(peer); peer.on('open', () => media.reconcile()); },
+    onMedia(from, data) { if (from !== net.myId) media.onMedia(from, data); },
     onChat(user, text) { ui.chatLine(user, text); },
     onSample(rec) { addSample(rec); },
     // Only samples the song uses go to someone joining. Everything else in this
@@ -139,7 +143,15 @@ const app = {
 
 const net = new Net(app);
 const ui = new UI(app);
-window.soupjam = { app, net, get project() { return project; } };   // handy from the console
+const media = new Media({
+    me: () => app.me(),
+    myId: () => net.myId,
+    users: () => (net.role === 'host' || net.role === 'guest' ? users : []),
+    online: () => net.role === 'host' || net.role === 'guest',
+    toast: msg => ui.toast(msg),
+    sendMedia: d => net.sendMedia(d),
+});
+window.soupjam = { app, net, media, get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -573,6 +585,8 @@ function status(state, detail) {
         error: detail, taken: 'Room ' + detail + ' is in use', offline: detail || 'Solo',
     };
     ui.status(labels[state] || detail, state);
+    if (state === 'offline' || state === 'error') media.offline();
+    media.render();
     $('#room-code').textContent = net.code && (state === 'host' || state === 'guest') ? net.code : '—';
     if (state === 'host' || state === 'guest') {
         history.replaceState(null, '', '?room=' + net.code);
