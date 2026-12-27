@@ -20,14 +20,28 @@ CPPFLAGS  += -I$(CLAP_DIR)/include -I$(VST3_DIR)
 LDLIBS    += -lm
 
 UNAME := $(shell uname -s)
-ifneq ($(UNAME),Darwin)
-  LDLIBS += -ldl
+ifeq ($(UNAME),Darwin)
+  # Quartz events and the Accessibility check, for remote control (untested).
+  LDLIBS += -framework ApplicationServices -lpthread
+else
+  # X11 is not linked: input_x11.c opens it with dlopen when control is asked for.
+  LDLIBS += -ldl -lpthread
 endif
 
-SRC  := host.c clap_backend.c vst3_backend.c
-HDRS := host.h $(CLAP_DIR)/include/clap/clap.h $(VST3_DIR)/vst3_c_api.h
+# Each input_*.c compiles to nothing except on its own platform, so one list
+# serves all three.
+SRC  := host.c compat.c control.c clap_backend.c vst3_backend.c \
+        input_x11.c input_win.c input_mac.c
+HDRS := host.h compat.h control.h $(CLAP_DIR)/include/clap/clap.h $(VST3_DIR)/vst3_c_api.h
 
-.PHONY: all clean distclean test
+# Windows, cross-compiled with mingw-w64. Static libgcc, so the .exe needs no
+# extra DLL next to it; ws2_32 for sockets, bcrypt for the token, shell32 to
+# open the browser and read the wide command line, user32 for remote control.
+WINCC      ?= x86_64-w64-mingw32-gcc
+WIN_CFLAGS ?= -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter
+WIN_LIBS   := -static-libgcc -lws2_32 -lbcrypt -lshell32 -luser32 -lm
+
+.PHONY: all clean distclean test win win-test-plugins test-win
 all: pluginhost
 
 $(CLAP_DIR)/include/clap/clap.h:
@@ -56,8 +70,39 @@ test/gainvst.vst3: test/gainvst.c $(HDRS)
 test: pluginhost test/gainplug.clap test/gainvst.vst3
 	./test/run.sh
 
+# ------------------------------------------------------------------ Windows
+
+win: pluginhost.exe
+
+pluginhost.exe: $(SRC) $(HDRS)
+	$(WINCC) $(WIN_CFLAGS) $(CPPFLAGS) -o $@ $(SRC) $(WIN_LIBS)
+
+# The same two fixtures as Windows DLLs. They live in wintest/, outside the
+# folder the Linux suite scans, so they never overwrite or confuse the Linux
+# ones that `make test` uses. gainvst is the older single-file layout: a DLL
+# named .vst3.
+win-test-plugins: wintest/gainplug.clap wintest/gainvst.vst3 wintest/winprobe.exe
+
+wintest/gainplug.clap: test/gainplug.c $(HDRS)
+	@mkdir -p wintest
+	$(WINCC) $(WIN_CFLAGS) $(CPPFLAGS) -shared -static-libgcc -o $@ test/gainplug.c
+
+wintest/gainvst.vst3: test/gainvst.c $(HDRS)
+	@mkdir -p wintest
+	$(WINCC) $(WIN_CFLAGS) $(CPPFLAGS) -shared -static-libgcc -o $@ test/gainvst.c
+
+# Reads the cursor and key state, so the Wine run can check remote control.
+wintest/winprobe.exe: test/winprobe.c
+	@mkdir -p wintest
+	$(WINCC) $(WIN_CFLAGS) -o $@ test/winprobe.c -static-libgcc
+
+# The node suite against pluginhost.exe under Wine, where Wine runs at all.
+test-win: win win-test-plugins
+	./test/run-wine.sh
+
 clean:
-	rm -f pluginhost test/gainplug.clap test/gainvst.vst3
+	rm -f pluginhost pluginhost.exe test/gainplug.clap test/gainvst.vst3
+	rm -rf wintest
 
 distclean: clean
 	rm -rf $(CLAP_DIR) $(VST3_DIR)

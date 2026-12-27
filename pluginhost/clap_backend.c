@@ -4,8 +4,6 @@
 // and are shared with VST3.
 
 #define _GNU_SOURCE
-#include <dirent.h>
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,31 +80,21 @@ static bool claims(const char *path) { return ends_with(path, ".clap"); }
 // The directories the CLAP specification tells hosts to look in, plus anything
 // named in CLAP_PATH, which is how a plugin kept somewhere else gets found.
 static int dirs(char **out, int max) {
-   int   n = 0;
-   char  buf[4096];
-   const char *home = getenv("HOME");
-#if defined(__APPLE__)
+   int n = 0;
+#if defined(_WIN32)
+   // The specification names these two. The second is per user and needs no
+   // administrator to install into.
+   n = dirs_under_env("COMMONPROGRAMFILES", "CLAP", out, n, max);
+   n = dirs_under_env("LOCALAPPDATA", "Programs\\Common\\CLAP", out, n, max);
+#elif defined(__APPLE__)
    if (n < max) out[n++] = xstrdup("/Library/Audio/Plug-Ins/CLAP");
-   if (home && n < max) {
-      snprintf(buf, sizeof buf, "%s/Library/Audio/Plug-Ins/CLAP", home);
-      out[n++] = xstrdup(buf);
-   }
+   n = dirs_under_env("HOME", "Library/Audio/Plug-Ins/CLAP", out, n, max);
 #else
    if (n < max) out[n++] = xstrdup("/usr/lib/clap");
    if (n < max) out[n++] = xstrdup("/usr/local/lib/clap");
-   if (home && n < max) {
-      snprintf(buf, sizeof buf, "%s/.clap", home);
-      out[n++] = xstrdup(buf);
-   }
+   n = dirs_under_env("HOME", ".clap", out, n, max);
 #endif
-   const char *env = getenv("CLAP_PATH");
-   if (env && *env) {
-      char *copy = xstrdup(env), *save = NULL;
-      for (char *t = strtok_r(copy, ":", &save); t && n < max; t = strtok_r(NULL, ":", &save))
-         out[n++] = xstrdup(t);
-      free(copy);
-   }
-   return n;
+   return dirs_from_list_env("CLAP_PATH", out, n, max);
 }
 
 // On Linux and Windows a .clap is the shared library itself. On macOS it is a
@@ -115,19 +103,9 @@ static int dirs(char **out, int max) {
 static char *resolve_dso(const char *bundle) {
    if (is_file(bundle)) return xstrdup(bundle);
    if (!is_dir(bundle)) return NULL;
-   char macos[3072];
-   if (snprintf(macos, sizeof macos, "%s/Contents/MacOS", bundle) >= (int)sizeof macos) return NULL;
-   DIR *d = opendir(macos);
-   if (!d) return NULL;
-   char          *out = NULL;
-   struct dirent *e;
-   while ((e = readdir(d))) {
-      if (e->d_name[0] == '.') continue;
-      char p[4096];
-      if (snprintf(p, sizeof p, "%s/%s", macos, e->d_name) >= (int)sizeof p) continue;
-      if (is_file(p)) { out = xstrdup(p); break; }
-   }
-   closedir(d);
+   char *macos = path_join(bundle, "Contents" PATH_SEP_S "MacOS");
+   char *out = first_file_in(macos, NULL);
+   free(macos);
    return out;
 }
 
@@ -139,22 +117,22 @@ static void scan(const char *bundle, const Backend *self) {
    if (!dso) return;
    if (verbose) say("  opening %s", dso);
 
-   void *lib = dlopen(dso, RTLD_LOCAL | RTLD_NOW);
+   void *lib = lib_open(dso);
    if (!lib) {
-      say("  skipped %s: %s", bundle, dlerror());
+      say("  skipped %s: %s", bundle, lib_error());
       free(dso);
       return;
    }
-   const clap_plugin_entry_t *entry = dlsym(lib, "clap_entry");
+   const clap_plugin_entry_t *entry = lib_sym(lib, "clap_entry");
    if (!entry || !entry->init || !entry->get_factory) {
       say("  skipped %s: no clap_entry", bundle);
-      dlclose(lib);
+      lib_close(lib);
       free(dso);
       return;
    }
    if (!entry->init(bundle)) {
       say("  skipped %s: entry init() refused", bundle);
-      dlclose(lib);
+      lib_close(lib);
       free(dso);
       return;
    }
@@ -187,7 +165,7 @@ static void scan(const char *bundle, const Backend *self) {
       }
    }
    if (entry->deinit) entry->deinit();
-   dlclose(lib);
+   lib_close(lib);
    free(dso);
 }
 
@@ -215,7 +193,7 @@ static void unload(void) {
       if (open_plug.plug->destroy) open_plug.plug->destroy(open_plug.plug);
    }
    if (open_plug.entry && open_plug.entry->deinit) open_plug.entry->deinit();
-   if (open_plug.lib) dlclose(open_plug.lib);
+   if (open_plug.lib) lib_close(open_plug.lib);
    free(open_plug.dso);
    free(open_plug.id);
    memset(&open_plug, 0, sizeof open_plug);
@@ -240,23 +218,23 @@ static const char *load(const Found *f, double rate) {
    const char *bare = strchr(f->id, ':');
    bare = bare ? bare + 1 : f->id;
 
-   void *lib = dlopen(f->dso, RTLD_LOCAL | RTLD_NOW);
+   void *lib = lib_open(f->dso);
    if (!lib) return "The plugin file would not open.";
-   const clap_plugin_entry_t *entry = dlsym(lib, "clap_entry");
+   const clap_plugin_entry_t *entry = lib_sym(lib, "clap_entry");
    if (!entry || !entry->init(f->bundle)) {
-      dlclose(lib);
+      lib_close(lib);
       return "The plugin refused to initialise.";
    }
    const clap_plugin_factory_t *fac = entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
    if (!fac || !fac->create_plugin) {
       if (entry->deinit) entry->deinit();
-      dlclose(lib);
+      lib_close(lib);
       return "The plugin has no CLAP factory.";
    }
    const clap_plugin_t *p = fac->create_plugin(fac, &the_host, bare);
    if (!p) {
       if (entry->deinit) entry->deinit();
-      dlclose(lib);
+      lib_close(lib);
       return "The plugin would not instantiate.";
    }
    open_plug.lib = lib;
