@@ -35,6 +35,7 @@ let recTimer = null;
 // A bar-synced take remembers the tempo it was cut for, so a change can cancel it.
 let recSync = null;            // { bpm } while a synced take is armed or recording
 let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
+let recOpening = false;        // Rec is waiting for the input to open: ignore more presses
 let saveTimer = null;
 
 // ---- app surface used by the UI and the network ---------------------------------------
@@ -357,10 +358,16 @@ function setRecState(s) {
 async function toggleRecord(trackId) {
     if (app.recState === 'armed') { audioIn.cancel(); return; }
     if (app.recState === 'rec') { audioIn.stop(); return; }
-    const openedHere = !audioIn.live;
-    if (openedHere && !(await openInput())) return;
-    if (openedHere) recOpenedInput = true;
-    if (ctx.state !== 'running') await ctx.resume();
+    if (recOpening) return;
+    recOpening = true;
+    try {
+        const openedHere = !audioIn.live;
+        if (openedHere && !(await openInput())) return;
+        if (openedHere) recOpenedInput = true;
+        if (ctx.state !== 'running') await ctx.resume();
+    } finally {
+        recOpening = false;
+    }
 
     let from, to, at = null, bars = 0;
     if (app.recLength !== 'free' && transport.playing) {
