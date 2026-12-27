@@ -11,11 +11,37 @@
 // offset 0 returns the input unchanged, sample for sample. If the compensation
 // is off by even one frame, the test sees it.
 
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <clap/clap.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#define nap_ms(n) Sleep(n)
+#else
+#include <time.h>
+static void nap_ms(int n) {
+   struct timespec ts = {n / 1000, (long)(n % 1000) * 1000000L};
+   nanosleep(&ts, NULL);
+}
+#endif
+
+// GAINPLUG_SLOW_MS makes every process() call sleep that long. It exists for
+// one test: proving that a slow render does not make the rest of the host wait.
+static int slow_ms = -1;
+static int slowness(void) {
+   if (slow_ms < 0) {
+      const char *v = getenv("GAINPLUG_SLOW_MS");
+      slow_ms = v ? atoi(v) : 0;
+      if (slow_ms < 0 || slow_ms > 1000) slow_ms = 0;
+   }
+   return slow_ms;
+}
 
 #define LATENCY 64
 #define MAXCH 2
@@ -146,6 +172,7 @@ static void CLAP_ABI pl_reset(const clap_plugin_t *p) {
 
 static clap_process_status CLAP_ABI pl_process(const clap_plugin_t *p, const clap_process_t *pr) {
    Gain *g = p->plugin_data;
+   if (slowness()) nap_ms(slowness());
    apply(g, pr->in_events, UINT32_MAX);  // everything at block granularity: exactness beats nuance
 
    if (!pr->audio_outputs || !pr->audio_outputs[0].data32) return CLAP_PROCESS_ERROR;
