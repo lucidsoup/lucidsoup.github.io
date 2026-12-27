@@ -64,10 +64,13 @@ pluginhost: $(SRC) $(HDRS)
 test/gainplug.clap: test/gainplug.c $(HDRS)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -shared -fPIC -fvisibility=hidden -o $@ test/gainplug.c $(LDLIBS)
 
+test/toneplug.clap: test/toneplug.c $(HDRS)
+	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE $(CPPFLAGS) -shared -fPIC -fvisibility=hidden -o $@ test/toneplug.c $(LDLIBS)
+
 test/gainvst.vst3: test/gainvst.c $(HDRS)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -shared -fPIC -fvisibility=hidden -o $@ test/gainvst.c $(LDLIBS)
 
-test: pluginhost test/gainplug.clap test/gainvst.vst3
+test: pluginhost test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
 	./test/run.sh
 
 # ------------------------------------------------------------------ Windows
@@ -101,7 +104,7 @@ test-win: win win-test-plugins
 	./test/run-wine.sh
 
 clean:
-	rm -f pluginhost pluginhost.exe test/gainplug.clap test/gainvst.vst3
+	rm -f pluginhost pluginhost.exe test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
 	rm -rf wintest
 
 distclean: clean

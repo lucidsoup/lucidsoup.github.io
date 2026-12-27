@@ -26,6 +26,7 @@ import { COLORS, cleanText } from './state.js';
 const PREFIX = 'soupjam-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_SAMPLE_BYTES = 2 * 1024 * 1024;
+const MAX_LOOP_BYTES = 7 * 1024 * 1024;   // a rendered plug-in loop: stereo, up to about 40 s
 const KEY_RE = /^[a-f0-9]{32}$/;
 export const INVITE_TTLS = { '30m': 30 * 60e3, '2h': 2 * 3600e3, '12h': 12 * 3600e3, '1d': 24 * 3600e3 };
 const MAX_KNOCKS = 5;
@@ -504,15 +505,23 @@ export function cleanMedia(d) {
     return Object.keys(out).length ? out : null;
 }
 
-/** Validates a shared sample record: { sid, name, sr, pcm: ArrayBuffer of Int16 mono }. */
+/**
+ * Validates a shared sample record: { sid, name, sr, pcm: ArrayBuffer of Int16, ch?, loop? }.
+ * A sample is mono. A rendered plug-in loop (loop: true) may be stereo (ch: 2, the
+ * left channel then the right) and larger, and is never kept in browser storage.
+ */
 export function checkSample(rec) {
     if (!rec || typeof rec !== 'object') return null;
     if (typeof rec.sid !== 'string' || !/^s[a-z0-9]{1,20}$/.test(rec.sid)) return null;
     const pcm = rec.pcm instanceof ArrayBuffer ? rec.pcm : (ArrayBuffer.isView(rec.pcm) ? rec.pcm.buffer.slice(rec.pcm.byteOffset, rec.pcm.byteOffset + rec.pcm.byteLength) : null);
-    if (!pcm || pcm.byteLength < 64 || pcm.byteLength > MAX_SAMPLE_BYTES || pcm.byteLength % 2) return null;
+    const loop = rec.loop === true, ch = loop && rec.ch === 2 ? 2 : 1;
+    const max = loop ? MAX_LOOP_BYTES : MAX_SAMPLE_BYTES;
+    if (!pcm || pcm.byteLength < 64 || pcm.byteLength > max || pcm.byteLength % (2 * ch)) return null;
     const sr = Number(rec.sr);
     if (!(sr >= 8000 && sr <= 48000)) return null;
-    return { sid: rec.sid, name: cleanText(rec.name, 24) || 'SAMPLE', sr, pcm };
+    const out = { sid: rec.sid, name: cleanText(rec.name, 24) || 'SAMPLE', sr, pcm };
+    if (loop) { out.loop = true; out.ch = ch; }
+    return out;
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

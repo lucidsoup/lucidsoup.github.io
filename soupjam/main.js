@@ -10,12 +10,13 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
-import { Engine, renderWav } from './audio.js';
+import { Engine, renderWav } from './audio.js?v=2';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
-import { UI } from './ui.js?v=3';
+import { UI } from './ui.js?v=4';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=3';
 import { Helper } from './helper.js?v=1';
+import { Plugins } from './plugins.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -38,6 +39,7 @@ let recTimer = null;
 let recSync = null;            // { bpm } while a synced take is armed or recording
 let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
 let saveTimer = null;
+let plugins = null;            // VST3 hosting, when the local helper serves this page
 
 // ---- app surface used by the UI and the network ---------------------------------------
 
@@ -147,6 +149,20 @@ const app = {
 const net = new Net(app);
 const ui = new UI(app);
 const helper = new Helper();
+if (helper.present) {
+    plugins = new Plugins({
+        get project() { return project; },
+        op: o => app.op(o),
+        myId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
+        users: () => users,
+        toast: m => ui.toast(m),
+        shareLoop: rec => { addSample(rec); net.sendSample(rec); },
+        get buffers() { ensureAudio(); return buffers; },
+        ui,
+    }, helper);
+    app.plugins = plugins;
+    helper.health().then(() => plugins.scan()).then(() => { ui.full(); plugins.renderAllMine(); });
+}
 const media = new Media({
     helper,
     me: () => app.me(),
@@ -260,6 +276,8 @@ function afterChange(op) {
     if (engine) engine.sync(project);
     ui.changed(op);
     if (op.t === 'sample') ensureBuffer(op.sid);
+    if (op.t === 'loop') { if (op.loop) ensureBuffer(op.loop.sid); dropStaleLoops(); }
+    if (plugins) plugins.changed(op);
     if (op.t === 'set' && op.path === 'bpm' && !transport.playing) transport = { ...transport, bpm: project.bpm };
     saveSoon();
 }
@@ -298,6 +316,7 @@ function setTransport(t) {
     };
     nextStep = null;
     ui.setPlaying(transport.playing);
+    if (engine) engine.stopLoops();   // they restart in place on the next step if still playing
     if (recSync && app.recState !== 'idle') {
         if (!transport.playing) {
             // A take waiting for its bar has nothing to line up with once the music stops;
@@ -373,7 +392,11 @@ function newSid() {
 /** The sample records the current song points at, and no others. */
 function usedSamples() {
     const used = new Set();
-    for (const id of project.order) { const t = project.tracks[id]; if (t && t.sample) used.add(t.sample.sid); }
+    for (const id of project.order) {
+        const t = project.tracks[id];
+        if (t && t.sample) used.add(t.sample.sid);
+        if (t && t.loop) used.add(t.loop.sid);
+    }
     return [...used].map(sid => recs.get(sid)).filter(Boolean);
 }
 
@@ -382,16 +405,27 @@ function addSample(rec) {
     if (!r) return;
     recs.set(r.sid, r);
     ensureBuffer(r.sid);
-    idbPut(r);
+    // Rendered loops change with every knob turn: they live in memory only.
+    if (!r.loop) idbPut(r);
     ui.renderInspector();
+}
+
+/** Forgets rendered loops that no track points at any more (they can be megabytes each). */
+function dropStaleLoops() {
+    const used = new Set(usedSamples().map(r => r.sid));
+    for (const [sid, r] of recs) if (r.loop && !used.has(sid)) { recs.delete(sid); buffers.delete(sid); }
 }
 
 function ensureBuffer(sid) {
     if (!ctx || buffers.has(sid)) return;
     const r = recs.get(sid);
     if (!r) return;
-    const pcm = new Int16Array(r.pcm), buf = ctx.createBuffer(1, pcm.length, r.sr), d = buf.getChannelData(0);
-    for (let i = 0; i < pcm.length; i++) d[i] = pcm[i] / 32768;
+    const pcm = new Int16Array(r.pcm), ch = r.ch === 2 ? 2 : 1, n = pcm.length / ch;
+    const buf = ctx.createBuffer(ch, n, r.sr);
+    for (let c = 0; c < ch; c++) {
+        const d = buf.getChannelData(c), at = c * n;
+        for (let i = 0; i < n; i++) d[i] = pcm[at + i] / 32768;
+    }
     buffers.set(sid, buf);
 }
 
@@ -745,6 +779,8 @@ function status(state, detail) {
     if (state === 'host' || state === 'guest') {
         history.replaceState(null, '', '?room=' + net.code);
         $('#lobby').hidden = true;
+        // Plug-in tracks this browser rendered on its own are still its own in the room.
+        if (plugins && state === 'host') for (const id of project.order) { const t = project.tracks[id]; if (t.by === 'solo' && net.myId) app.op({ t: 'by', id, by: net.myId }); }
     }
     if (state === 'error' || state === 'taken' || state === 'waiting' || state === 'denied') {
         const m = $('#lobby-msg');
@@ -803,6 +839,7 @@ function bindLobby() {
     });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
+    $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 
     // Automated two-browser test hooks (used by the test script, never by people).
     if (params.get('autotest') === 'host' && validCode(code)) {
