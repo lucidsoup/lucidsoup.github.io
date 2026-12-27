@@ -15,9 +15,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=4"></script>
+<script type="module" src="main.js?v=5"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -102,6 +102,16 @@
   </section>
 </main>
 
+<div id="knocks" class="knocks" hidden aria-live="assertive"></div>
+
+<div id="invite-panel" class="lobby" role="dialog" aria-modal="true" aria-labelledby="invite-title" hidden>
+  <div class="lobby-card invite-card">
+    <h1 id="invite-title">Invite</h1>
+    <div id="invite-body"></div>
+    <button id="invite-close" type="button" class="small">Done</button>
+  </div>
+</div>
+
 <section id="stage" class="stage" hidden aria-label="Shared screens">
   <header class="stage-bar">
     <h2>Screens</h2>
@@ -120,12 +130,12 @@
     <label class="field">Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="Guest"></label>
     <button id="start" type="button" class="big">Start a jam</button>
     <div class="join-row">
-      <input id="code" maxlength="6" placeholder="ROOM CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code">
+      <input id="code" maxlength="400" placeholder="INVITE LINK" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Invite link">
       <button id="join" type="button" class="big">Join</button>
     </div>
     <button id="solo" type="button" class="link">or just play on my own</button>
     <p id="lobby-msg" class="msg" aria-live="polite"></p>
-    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server, and only people with the room code can join.</p>
+    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server. Only people with your invite link can knock, and you let each one in.</p>
   </div>
 </div>
 

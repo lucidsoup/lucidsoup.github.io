@@ -11,7 +11,7 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
 import { Engine, renderWav } from './audio.js';
-import { Net, newCode, validCode, checkSample } from './net.js?v=2';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
 import { UI } from './ui.js?v=3';
 import { AudioIn } from './input.js?v=1';
 import { Media } from './media.js?v=1';
@@ -106,6 +106,8 @@ const app = {
     onPresence(id, data) { if (id !== net.myId) ui.setRemote(id, data); },
     onPeer(peer) { media.attach(peer); peer.on('open', () => media.reconcile()); },
     onMedia(from, data) { if (from !== net.myId) media.onMedia(from, data); },
+    onKnocks(list) { ui.renderKnocks(list, (id, yes) => net.decide(id, yes)); },
+    onCtl(conn) { media.onCtl(conn); },
     onChat(user, text) { ui.chatLine(user, text); },
     onSample(rec) { addSample(rec); },
     // Only samples the song uses go to someone joining. Everything else in this
@@ -564,35 +566,83 @@ async function idbLoadAll() {
 
 function myName() { return cleanText($('#name').value, 20) || 'Guest'; }
 
-function roomLink(code) { return location.origin + location.pathname + '?room=' + code; }
+/** The invite link. The key sits after the #, which a browser never sends to a server. */
+function roomLink(code) {
+    const k = net.invite && net.invite.key;
+    return location.origin + location.pathname + '?room=' + code + (k ? '#k=' + k : '');
+}
+
+/** Reads a room code and key from a pasted invite link, or a bare code. */
+function parseInvite(text) {
+    const s = String(text || '').trim();
+    const m = s.match(/[?&]room=([A-Za-z0-9]{6})/), k = s.match(/[#&]k=([a-f0-9]{32})/);
+    if (m) return { code: m[1].toUpperCase(), key: k ? k[1] : null };
+    const bare = s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return { code: bare, key: null };
+}
+
+const KEY_STORE = 'soupjam.key.';   // per tab: a reload can knock again without the link
 
 async function share() {
     if (!net.code || net.role === 'offline') {
         ui.toast('Start or join a jam first');
         return;
     }
-    const url = roomLink(net.code);
-    try {
-        if (navigator.share) await navigator.share({ title: 'Join my SoupJam', text: 'Room ' + net.code, url });
-        else { await navigator.clipboard.writeText(url); ui.toast('Link copied — send it to a friend'); }
-    } catch (e) { /* share sheet dismissed */ }
+    if (net.role === 'guest') {
+        ui.toast('Only the host sends invite links. Ask them for one for your friend.');
+        return;
+    }
+    ui.renderInvite(invitePanel());
+    $('#invite-panel').hidden = false;
 }
+
+/** What the invite panel shows and does (host only). */
+function invitePanel() {
+    return {
+        link: roomLink(net.code),
+        expires: net.invite ? net.invite.expires : 0,
+        ttl: net.invite ? net.invite.ttl : '2h',
+        ttls: Object.keys(INVITE_TTLS),
+        async copy() {
+            const url = roomLink(net.code);
+            try {
+                if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Join my SoupJam', text: 'Room ' + net.code, url });
+                else { await navigator.clipboard.writeText(url); ui.toast('Link copied. Send it only to the people you want in.'); }
+            } catch (e) { /* share sheet dismissed */ }
+        },
+        renew(ttl) {
+            net.newInvite(ttl);
+            ui.renderInvite(invitePanel());
+            ui.toast('New link made. The old link no longer works.');
+        },
+    };
+}
+
+const DENIED = {
+    old: 'This invite link no longer works. Ask the host for a new one.',
+    nokey: 'You need the whole invite link, not only the room code.',
+    expired: 'This invite link has expired. Ask the host for a new one.',
+    busy: 'The host has too many people waiting. Try again in a minute.',
+    declined: 'The host did not let you in.',
+    timeout: 'The host did not answer in time. Try again.',
+};
 
 function status(state, detail) {
     document.body.dataset.net = state + (detail ? ':' + detail : '');
     const labels = {
         host: 'Hosting · room ' + detail, guest: 'In room ' + detail, connecting: detail,
         error: detail, taken: 'Room ' + detail + ' is in use', offline: detail || 'Solo',
+        waiting: 'Waiting for the host to let you in…', denied: DENIED[detail] || DENIED.declined,
     };
     ui.status(labels[state] || detail, state);
-    if (state === 'offline' || state === 'error') media.offline();
+    if (state === 'offline' || state === 'error' || state === 'denied') media.offline();
     media.render();
     $('#room-code').textContent = net.code && (state === 'host' || state === 'guest') ? net.code : '—';
     if (state === 'host' || state === 'guest') {
         history.replaceState(null, '', '?room=' + net.code);
         $('#lobby').hidden = true;
     }
-    if (state === 'error' || state === 'taken') {
+    if (state === 'error' || state === 'taken' || state === 'waiting' || state === 'denied') {
         const m = $('#lobby-msg');
         if (m && !$('#lobby').hidden) m.textContent = labels[state];
     }
@@ -609,9 +659,17 @@ function bindLobby() {
     const stored = localStorage.getItem(NAME_KEY);
     $('#name').value = cleanText(params.get('name') || '', 20) || stored || '';
     const code = (params.get('room') || '').toUpperCase();
+    // The key comes from the # of the invite link. It is moved out of the address
+    // bar at once (into this tab's own storage), so it is not left in the history.
+    const hashKey = (location.hash.match(/k=([a-f0-9]{32})/) || [])[1];
+    if (validCode(code) && validKey(hashKey)) sessionStorage.setItem(KEY_STORE + code, hashKey);
+    let inviteKey = validCode(code) ? sessionStorage.getItem(KEY_STORE + code) : null;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     if (validCode(code)) {
         $('#code').value = code;
-        $('#lobby-msg').textContent = 'You were invited to room ' + code + '.';
+        $('#lobby-msg').textContent = validKey(inviteKey)
+            ? 'You were invited to room ' + code + '. The host lets you in.'
+            : 'Room ' + code + ': paste the whole invite link the host sent you.';
         $('#join').classList.add('hot');
     }
     const remember = () => localStorage.setItem(NAME_KEY, myName());
@@ -625,24 +683,40 @@ function bindLobby() {
     $('#join').addEventListener('click', async () => {
         remember();
         const c = $('#code').value.trim().toUpperCase();
-        if (!validCode(c)) { $('#lobby-msg').textContent = 'Room codes are 6 letters/numbers.'; return; }
+        if (!validCode(c)) { $('#lobby-msg').textContent = 'Paste the invite link the host sent you.'; return; }
+        const key = sessionStorage.getItem(KEY_STORE + c) || inviteKey;
+        if (!validKey(key)) { $('#lobby-msg').textContent = DENIED.nokey; return; }
         ensureAudio();
-        if (!(await net.join(c))) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. Check the code.';
+        const ok = await net.join(c, 0, key);
+        if (!ok && !/^denied/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
     });
     $('#solo').addEventListener('click', () => { remember(); enterSolo(); });
-    $('#code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+    $('#code').addEventListener('input', e => {
+        // A pasted invite link fills in the code and keeps its key for this tab.
+        const inv = parseInvite(e.target.value);
+        if (inv.key && validCode(inv.code)) { sessionStorage.setItem(KEY_STORE + inv.code, inv.key); inviteKey = inv.key; }
+        e.target.value = inv.code;
+    });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
+    $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
 
     // Automated two-browser test hooks (used by the test script, never by people).
-    if (params.get('autotest') === 'host' && validCode(code)) { ensureAudio(); net.host(code); }
-    if (params.get('autotest') === 'guest' && validCode(code)) selfTest(code);
+    if (params.get('autotest') === 'host' && validCode(code)) {
+        ensureAudio();
+        net.host(code).then(okHost => {
+            if (!okHost || !validKey(inviteKey)) return;
+            net.invite = { key: inviteKey, expires: Date.now() + INVITE_TTLS['2h'], ttl: '2h' };
+            if (params.get('admit') === 'auto') app.onKnocks = list => list.forEach(k => net.decide(k.id, true));
+        });
+    }
+    if (params.get('autotest') === 'guest' && validCode(code)) selfTest(code, inviteKey);
 }
 
-async function selfTest(code) {
+async function selfTest(code, key) {
     const out = (k, v) => { document.body.dataset[k] = v; };
     out('test', 'joining');
     ensureAudio();
-    if (!(await net.join(code))) { out('test', 'join-failed'); return; }
+    if (!(await net.join(code, 0, key))) { out('test', 'join-failed'); return; }
     out('tracks', String(project.order.length));
     out('users', String(users.length));
     await new Promise(r => setTimeout(r, 2500));

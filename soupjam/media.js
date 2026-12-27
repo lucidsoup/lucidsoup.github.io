@@ -193,6 +193,12 @@ export class Media {
         call.on('error', gone);
     }
 
+    /** A side channel from someone in the room (screen control). */
+    onCtl(conn) {
+        if (!this._member(conn.peer)) { conn.on('open', () => conn.close()); return; }
+        conn.on('open', () => conn.close());   // control arrives in a later step
+    }
+
     /** A room message: someone started or stopped a share. */
     onMedia(from, data) {
         if (!data || typeof data !== 'object') return;

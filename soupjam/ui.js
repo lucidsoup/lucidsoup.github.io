@@ -368,6 +368,48 @@ export class UI {
         if (!system && this.mobile.matches && document.body.dataset.pane !== 'chat') $('#tab-chat').classList.add('ping');
     }
 
+    /** People at the door (host only): one card each, with Let in and No. */
+    renderKnocks(list, decide) {
+        const box = $('#knocks');
+        if (!box) return;
+        box.textContent = '';
+        for (const k of list) {
+            box.append(el('div', { class: 'knock', role: 'alertdialog', 'aria-label': k.name + ' wants to join' }, [
+                el('p', {}, [el('b', { text: k.name }), document.createTextNode(' wants to join with your invite link.')]),
+                el('div', { class: 'knock-btns' }, [
+                    el('button', { class: 'small go', type: 'button', text: 'Let in', onclick: () => decide(k.id, true) }),
+                    el('button', { class: 'small', type: 'button', text: 'No', onclick: () => decide(k.id, false) }),
+                ]),
+            ]));
+        }
+        box.hidden = !list.length;
+        if (list.length) this.toast(list[list.length - 1].name + ' is waiting to join');
+    }
+
+    /** The invite panel (host only): the link, how long it works, and a way to cancel it. */
+    renderInvite(v) {
+        const box = $('#invite-body');
+        if (!box) return;
+        box.textContent = '';
+        const left = Math.max(0, v.expires - Date.now());
+        const mins = Math.round(left / 60000);
+        const when = left <= 0 ? 'It has expired.' : mins < 90 ? 'It works for ' + mins + ' more minutes.' : 'It works for ' + Math.round(mins / 60) + ' more hours.';
+        const link = el('input', { class: 'invite-link', readonly: '', value: v.link, 'aria-label': 'Invite link' });
+        link.addEventListener('focus', () => link.select());
+        const names = { '30m': '30 minutes', '2h': '2 hours', '12h': '12 hours', '1d': '1 day' };
+        const ttl = el('select', { 'aria-label': 'How long a new link works' });
+        for (const t of v.ttls) ttl.append(el('option', { value: t, text: names[t] || t }));
+        ttl.value = v.ttl;
+        box.append(
+            el('p', { class: 'hint', text: 'Send this link only to the people you want in. You still let each person in yourself. ' + when }),
+            el('div', { class: 'invite-row' }, [link, el('button', { class: 'small go', type: 'button', text: 'Copy link', onclick: () => v.copy() })]),
+            el('div', { class: 'invite-row' }, [
+                el('span', { class: 'hint', text: 'New link works for' }), ttl,
+                el('button', { class: 'small', type: 'button', text: 'Make a new link', title: 'The old link stops working', onclick: () => v.renew(ttl.value) }),
+            ]),
+        );
+    }
+
     toast(msg) {
         const t = $('#toast');
         t.textContent = msg;

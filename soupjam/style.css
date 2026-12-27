@@ -223,3 +223,14 @@ button.link { background: none; border: none; color: var(--mint); text-decoratio
   .stage.big .stage-tiles { grid-template-columns: 1fr; }
 }
 .tn-edit { font-weight: 700; min-width: 0; width: 100%; background: var(--deep); border: 1px solid var(--violet); border-radius: 6px; padding: 2px 6px; }
+
+/* ---- invites and the door ---- */
+.knocks { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 60; display: grid; gap: 8px; width: min(420px, calc(100vw - 24px)); }
+.knock { background: var(--void); border: 1px solid var(--teal); border-radius: 14px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+.knock p { margin: 0 0 8px; }
+.knock-btns { display: flex; gap: 8px; }
+button.small.go { background: var(--teal); color: #10201E; border-color: var(--teal); font-weight: 700; }
+.invite-card { max-width: 520px; text-align: left; }
+.invite-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.invite-link { flex: 1; min-width: 200px; font-family: var(--mono); font-size: 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.invite-row select { background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
