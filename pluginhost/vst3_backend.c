@@ -19,8 +19,6 @@
 //     other, and they have to be introduced to each other by hand.
 
 #define _GNU_SOURCE
-#include <dirent.h>
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -240,41 +238,35 @@ static HostApp host_app = {{&hostapp_vtbl}};
 static bool claims(const char *path) { return ends_with(path, ".vst3"); }
 
 static int dirs(char **out, int max) {
-   int         n = 0;
-   char        buf[4096];
-   const char *home = getenv("HOME");
-#if defined(__APPLE__)
+   int n = 0;
+#if defined(_WIN32)
+   // Steinberg's two: the shared folder every installer uses, and the per-user
+   // one that needs no administrator.
+   n = dirs_under_env("COMMONPROGRAMFILES", "VST3", out, n, max);
+   n = dirs_under_env("LOCALAPPDATA", "Programs\\Common\\VST3", out, n, max);
+#elif defined(__APPLE__)
    if (n < max) out[n++] = xstrdup("/Library/Audio/Plug-Ins/VST3");
-   if (home && n < max) {
-      snprintf(buf, sizeof buf, "%s/Library/Audio/Plug-Ins/VST3", home);
-      out[n++] = xstrdup(buf);
-   }
+   n = dirs_under_env("HOME", "Library/Audio/Plug-Ins/VST3", out, n, max);
 #else
    if (n < max) out[n++] = xstrdup("/usr/lib/vst3");
    if (n < max) out[n++] = xstrdup("/usr/local/lib/vst3");
-   if (home && n < max) {
-      snprintf(buf, sizeof buf, "%s/.vst3", home);
-      out[n++] = xstrdup(buf);
-   }
+   n = dirs_under_env("HOME", ".vst3", out, n, max);
 #endif
-   const char *env = getenv("VST3_PATH");
-   if (env && *env) {
-      char *copy = xstrdup(env), *save = NULL;
-      for (char *t = strtok_r(copy, ":", &save); t && n < max; t = strtok_r(NULL, ":", &save))
-         out[n++] = xstrdup(t);
-      free(copy);
-   }
-   return n;
+   return dirs_from_list_env("VST3_PATH", out, n, max);
 }
 
 // A .vst3 is normally a bundle, and where the library sits inside it depends on
-// the platform: Contents/x86_64-linux/… on Linux, Contents/MacOS/… on a Mac.
-// It is also allowed to be a plain shared library with a .vst3 name.
+// the platform: Contents/x86_64-linux/… on Linux, Contents/MacOS/… on a Mac,
+// Contents/x86_64-win/X.vst3 on Windows. It is also allowed to be a plain
+// shared library with a .vst3 name, which is the older Windows layout and what
+// most Windows installers still put down.
 static char *resolve_dso(const char *bundle) {
    if (is_file(bundle)) return xstrdup(bundle);
    if (!is_dir(bundle)) return NULL;
    const char *subs[] = {
-#if defined(__APPLE__)
+#if defined(_WIN32)
+      "Contents\\x86_64-win",
+#elif defined(__APPLE__)
       "Contents/MacOS",
 #elif defined(__aarch64__)
       "Contents/aarch64-linux", "Contents/arm64-linux",
@@ -283,40 +275,43 @@ static char *resolve_dso(const char *bundle) {
 #endif
       NULL};
    for (int i = 0; subs[i]; i++) {
-      char dir[3072];
-      if (snprintf(dir, sizeof dir, "%s/%s", bundle, subs[i]) >= (int)sizeof dir) continue;
-      DIR *d = opendir(dir);
-      if (!d) continue;
-      char          *out = NULL;
-      struct dirent *e;
-      while ((e = readdir(d))) {
-         if (e->d_name[0] == '.') continue;
-         char p[4096];
-         if (snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
-         if (is_file(p)) { out = xstrdup(p); break; }
-      }
-      closedir(d);
+      char *dir = path_join(bundle, subs[i]);
+#if defined(_WIN32)
+      // A Windows bundle folder can also hold a .pdb or a helper DLL; the
+      // module is the one named .vst3.
+      char *out = first_file_in(dir, ".vst3");
+#else
+      char *out = first_file_in(dir, NULL);
+#endif
+      free(dir);
       if (out) return out;
    }
    return NULL;
 }
 
 typedef bool(SMTG_STDMETHODCALLTYPE *ModuleEntryFn)(void *);
+typedef bool(SMTG_STDMETHODCALLTYPE *InitDllFn)(void);
 typedef bool(SMTG_STDMETHODCALLTYPE *ModuleExitFn)(void);
 typedef struct Steinberg_IPluginFactory *(SMTG_STDMETHODCALLTYPE *GetFactoryFn)(void);
 
-// The entry symbol is named per platform, and nothing but the name differs.
-static ModuleEntryFn entry_of(void *lib) {
-   ModuleEntryFn f = (ModuleEntryFn)dlsym(lib, "ModuleEntry");
-   if (!f) f = (ModuleEntryFn)dlsym(lib, "bundleEntry");
-   if (!f) f = (ModuleEntryFn)dlsym(lib, "InitDll");
-   return f;
+// The entry and exit symbols are named per platform. Both are optional: a
+// module that exports neither just wants GetPluginFactory called. Windows'
+// InitDll takes no argument at all, unlike the other two, so it is called
+// through its own type rather than handed a handle it never declared.
+static bool module_enter(void *lib) {
+#if defined(_WIN32)
+   InitDllFn init = (InitDllFn)lib_sym(lib, "InitDll");
+   if (init) return init();
+#endif
+   ModuleEntryFn f = (ModuleEntryFn)lib_sym(lib, "ModuleEntry");
+   if (!f) f = (ModuleEntryFn)lib_sym(lib, "bundleEntry");
+   return f ? f(lib) : true;
 }
-static ModuleExitFn exit_of(void *lib) {
-   ModuleExitFn f = (ModuleExitFn)dlsym(lib, "ModuleExit");
-   if (!f) f = (ModuleExitFn)dlsym(lib, "bundleExit");
-   if (!f) f = (ModuleExitFn)dlsym(lib, "ExitDll");
-   return f;
+static void module_leave(void *lib) {
+   ModuleExitFn f = (ModuleExitFn)lib_sym(lib, "ExitDll");
+   if (!f) f = (ModuleExitFn)lib_sym(lib, "ModuleExit");
+   if (!f) f = (ModuleExitFn)lib_sym(lib, "bundleExit");
+   if (f) f();
 }
 
 // A class id is 16 raw bytes; it has to survive in a URL and a JSON string, so
@@ -342,23 +337,22 @@ static void scan(const char *bundle, const Backend *self) {
    if (!dso) return;
    if (verbose) say("  opening %s", dso);
 
-   void *lib = dlopen(dso, RTLD_LOCAL | RTLD_NOW);
+   void *lib = lib_open(dso);
    if (!lib) {
-      say("  skipped %s: %s", bundle, dlerror());
+      say("  skipped %s: %s", bundle, lib_error());
       free(dso);
       return;
    }
-   ModuleEntryFn enter = entry_of(lib);
-   GetFactoryFn  getfac = (GetFactoryFn)dlsym(lib, "GetPluginFactory");
+   GetFactoryFn getfac = (GetFactoryFn)lib_sym(lib, "GetPluginFactory");
    if (!getfac) {
       say("  skipped %s: no GetPluginFactory", bundle);
-      dlclose(lib);
+      lib_close(lib);
       free(dso);
       return;
    }
-   if (enter && !enter(lib)) {
+   if (!module_enter(lib)) {
       say("  skipped %s: module entry refused", bundle);
-      dlclose(lib);
+      lib_close(lib);
       free(dso);
       return;
    }
@@ -414,9 +408,8 @@ static void scan(const char *bundle, const Backend *self) {
       }
       fac->lpVtbl->release(fac);
    }
-   ModuleExitFn leave = exit_of(lib);
-   if (leave) leave();
-   dlclose(lib);
+   module_leave(lib);
+   lib_close(lib);
    free(dso);
 }
 
@@ -464,9 +457,8 @@ static void unload(void) {
       op.comp->lpVtbl->release(op.comp);
    }
    if (op.lib) {
-      ModuleExitFn leave = exit_of(op.lib);
-      if (leave) leave();
-      dlclose(op.lib);
+      module_leave(op.lib);
+      lib_close(op.lib);
    }
    free(op.id);
    free_buffers();
@@ -505,12 +497,11 @@ static const char *load(const Found *f, double rate) {
    Steinberg_TUID cid;
    if (!hex_cid(hex, cid)) return "That plugin id is not a VST3 class id.";
 
-   void *lib = dlopen(f->dso, RTLD_LOCAL | RTLD_NOW);
+   void *lib = lib_open(f->dso);
    if (!lib) return "The plugin file would not open.";
-   ModuleEntryFn enter = entry_of(lib);
-   GetFactoryFn  getfac = (GetFactoryFn)dlsym(lib, "GetPluginFactory");
-   if (!getfac || (enter && !enter(lib))) {
-      dlclose(lib);
+   GetFactoryFn getfac = (GetFactoryFn)lib_sym(lib, "GetPluginFactory");
+   if (!getfac || !module_enter(lib)) {
+      lib_close(lib);
       return "The plugin module refused to start.";
    }
    op.lib = lib;
