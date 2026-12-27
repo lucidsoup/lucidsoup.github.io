@@ -7,6 +7,18 @@ const { Net, newKey } = await import(root + '/net.js');
 const { Media } = await import(root + '/media.js');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 
+function fakeHelper(log) {
+    return {
+        present: true, canControl: true, armed: null,
+        async health() { return { control: true }; },
+        async screens() { return [{ index: 0, x: 0, y: 0, w: 2560, h: 1440, primary: true }, { index: 1, x: 2560, y: 0, w: 1920, h: 1080, primary: false }]; },
+        async keys() { return ['KeyA']; },
+        async arm(screen, keys) { this.armed = { screen, keys }; log.push('arm ' + screen + ' ' + keys); return { ok: true }; },
+        async disarm() { this.armed = null; log.push('disarm'); return { ok: true }; },
+        async input(evs) { log.push(...evs.map(e => 'in ' + e.join(','))); return { ok: true, paused: false }; },
+    };
+}
+
 function person(name) {
     const st = { name, status: [], knocks: [], users: [], project: { v: 1, bpm: 120, swing: 0, bars: 2, master: {}, tracks: {}, order: [] } };
     const app = {
@@ -18,7 +30,8 @@ function person(name) {
     };
     const net = new Net(app);
     st.net = net;
-    st.media = new Media({ me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n) => { st.live.set(id, n); }, onLiveGone: id => st.live.delete(id) });
+    st.hlog = [];
+    st.media = new Media({ helper: fakeHelper(st.hlog), me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n) => { st.live.set(id, n); }, onLiveGone: id => st.live.delete(id) });
     st.live = new Map();
     return st;
 }
@@ -75,6 +88,48 @@ ok(fakeCall.closed, 'a call from outside the room is hung up');
 A.media.stopScreen();
 await wait(40);
 ok(!H.media.tiles.has(A.net.myId) && !B.media.tiles.has(A.net.myId), 'stopping removes the tile everywhere');
+
+// ---- remote control ----
+await wait(20);
+const hid = H.net.myId;
+A.media.control.ask(hid, true);
+await wait(40);
+ok(H.media.control.asks.has(A.net.myId), 'host sees Theo ask for control');
+ok(A.media.control.stateFor(hid) === 'asking', 'Theo waits for an answer');
+await H.media.control.answer(A.net.myId, true, true);
+await wait(40);
+ok(H.hlog.includes('arm 1 true'), 'helper armed on the shared screen (1920x1080 = screen 1), with keys');
+ok(A.media.control.stateFor(hid) === 'on', 'Theo has control');
+A.media.control._send(hid, [1, 0, '', 0.5, 0.25], [5, 0, 'KeyA', 0, 0], [1, 0, '', NaN, 1], [9, 0, '', 0, 0]);
+await wait(40);
+ok(H.hlog.includes('in 1,0,,0.5,0.25') && H.hlog.includes('in 5,0,KeyA,0,0'), 'moves and keys reach the helper');
+ok(!H.hlog.some(l => l.startsWith('in 9') || l.includes('NaN')), 'bad events are dropped');
+// Sam opens his own channel and tries to send input without a grant.
+const bconn = B.net.peer.connect(hid, { metadata: { kind: 'ctl' } });
+await wait(30);
+const before = H.hlog.length;
+bconn.send({ t: 'in', ev: [[1, 0, '', 0.1, 0.1]] });
+await wait(30);
+ok(H.hlog.length === before, 'input from someone without a grant is ignored');
+B.media.control.ask(hid, true);
+await wait(40);
+ok(B.media.control.stateFor(hid) === null && !H.media.control.asks.has(B.net.myId), 'a second person is told someone else has control');
+H.media.control.stop('host');
+await wait(40);
+ok(H.hlog[H.hlog.length - 1] === 'disarm' && A.media.control.stateFor(hid) === null, 'Stop disarms the helper and ends it for Theo');
+A.media.control.ask(hid, false);
+await wait(30);
+await H.media.control.answer(A.net.myId, true, false);
+await wait(30);
+const mark = H.hlog.length;
+A.media.control._send(hid, [5, 0, 'KeyA', 0, 0], [1, 0, '', 0.9, 0.9]);
+await wait(30);
+ok(H.hlog.includes('arm 1 false') && !H.hlog.slice(mark).some(l => l.startsWith('in 5')) && H.hlog.slice(mark).includes('in 1,0,,0.9,0.9'), 'mouse-only grant drops keys and keeps the mouse');
+H.media.stopScreen();
+await wait(40);
+ok(H.hlog[H.hlog.length - 1] === 'disarm' && !H.media.control.grant, 'stopping the share ends control');
+await H.media.startScreen();
+await wait(60);
 
 // ---- live sound (a friend's Reason) ----
 const { fakeStream } = await import('./fakes.mjs');

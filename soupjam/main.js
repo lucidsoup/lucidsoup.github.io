@@ -14,7 +14,8 @@ import { Engine, renderWav } from './audio.js';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
 import { UI } from './ui.js?v=3';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=2';
+import { Media } from './media.js?v=3';
+import { Helper } from './helper.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -145,7 +146,9 @@ const app = {
 
 const net = new Net(app);
 const ui = new UI(app);
+const helper = new Helper();
 const media = new Media({
+    helper,
     me: () => app.me(),
     myId: () => net.myId,
     users: () => (net.role === 'host' || net.role === 'guest' ? users : []),
@@ -249,7 +252,7 @@ async function toggleLive() {
     if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
     renderLive();
 }
-window.soupjam = { app, net, media, get project() { return project; } };   // handy from the console
+window.soupjam = { app, net, media, helper, get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 

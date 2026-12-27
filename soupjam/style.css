@@ -246,3 +246,16 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .feed input[type="range"] { accent-color: var(--teal); width: 100%; }
 .feed-name { color: var(--mint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed .meter { grid-column: 4; }
+
+/* ---- remote control ---- */
+.ctl-asks { top: 140px; }
+.ctl-ask { border-color: var(--pink); }
+.ctl-banner {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  background: #3A0F25; color: #FFD0E4; border: 2px solid var(--pink); border-radius: 999px;
+  box-shadow: 0 0 0 4px rgba(232, 67, 147, 0.25); font-weight: 700; font-size: 14px;
+}
+.tile.controlling { border-color: var(--pink); box-shadow: 0 0 0 2px var(--pink); }
+.tile.controlling video { cursor: crosshair; }
+.tile video:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }

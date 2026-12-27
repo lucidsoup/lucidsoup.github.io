@@ -784,6 +784,10 @@ static void route_static(Reply *r, const char *head, const char *raw_path) {
       return;
    }
    if (mark) replace_all(&b, mark, token);
+   // The public page asks the browser to upgrade http requests to https. Served
+   // from 127.0.0.1 over plain http, that would send its own calls to an https
+   // port nobody listens on, so the local copy leaves the directive out.
+   if (!strcmp(path, "/soupjam/index.html")) replace_all(&b, "; upgrade-insecure-requests", "");
    reply_take(r, 200, "OK", type, b.s, b.len);
    // An SVG opened on its own is a document that can run script in this
    // origin. As a picture in a page it is unaffected by this.

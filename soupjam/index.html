@@ -7,6 +7,10 @@
      included, from /vendor), so script-src names no other host. connect-src keeps wss:
      because the PeerJS broker that introduces the browsers is a websocket. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+<!-- Filled in only when the local SoupJam helper (pluginhost) serves this page on
+     127.0.0.1. On the public site it stays as written, and SoupJam runs without
+     plug-ins and without remote control. -->
+<meta name="soupjam-helper-token" content="__SOUPJAM_HELPER_TOKEN__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#23192D">
 <meta name="description" content="SoupJam: make music together in real time. Drums, synths and samples in your browser, on any phone, tablet or computer.">
@@ -15,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=6"></script>
+<script type="module" src="main.js?v=7"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -115,6 +119,8 @@
 </main>
 
 <div id="knocks" class="knocks" hidden aria-live="assertive"></div>
+<div id="ctl-asks" class="knocks ctl-asks" hidden aria-live="assertive"></div>
+<div id="ctl-banner" class="ctl-banner" role="status" hidden></div>
 
 <div id="invite-panel" class="lobby" role="dialog" aria-modal="true" aria-labelledby="invite-title" hidden>
   <div class="lobby-card invite-card">

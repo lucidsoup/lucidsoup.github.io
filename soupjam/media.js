@@ -18,6 +18,7 @@
    device only. */
 
 import { cleanText } from './state.js';
+import { Control } from './control.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -44,13 +45,7 @@ export function musicSdp(sdp) {
     });
 }
 
-/** Where the picture really sits inside a <video> drawn with object-fit: contain. */
-export function contentRect(boxW, boxH, vidW, vidH) {
-    if (!(boxW > 0 && boxH > 0 && vidW > 0 && vidH > 0)) return { x: 0, y: 0, w: boxW || 0, h: boxH || 0 };
-    const s = Math.min(boxW / vidW, boxH / vidH);
-    const w = vidW * s, h = vidH * s;
-    return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
-}
+export { contentRect } from './control.js?v=1';
 
 export class Media {
     /**
@@ -65,6 +60,7 @@ export class Media {
         this.liveOut = null;            // our live sound: { stream, calls, retry, label }
         this.liveIn = new Map();        // peerId -> call carrying their live sound
         this.big = false;
+        this.control = new Control(this, app.helper || { present: false, health: async () => null, canControl: false });
         this._bindStatic();
     }
 
@@ -130,6 +126,7 @@ export class Media {
     stopScreen() {
         const m = this.mine;
         if (!m) return;
+        this.control.stop('share');
         this.mine = null;
         this._endOut(m);
         m.stream.getTracks().forEach(t => t.stop());
@@ -253,7 +250,7 @@ export class Media {
     /** A side channel from someone in the room (screen control). */
     onCtl(conn) {
         if (!this._member(conn.peer)) { conn.on('open', () => conn.close()); return; }
-        conn.on('open', () => conn.close());   // control arrives in a later step
+        this.control.incoming(conn);
     }
 
     /** A room message: someone started or stopped a share. */
@@ -269,6 +266,7 @@ export class Media {
     usersChanged() {
         const ids = new Set(this.app.users().map(u => u.id));
         for (const id of [...this.tiles.keys()]) if (id !== 'me' && !ids.has(id)) this._dropTile(id);
+        if (this.control.grant && !ids.has(this.control.grant.id)) this.control.stop('left');
         for (const id of [...this.liveIn.keys()]) if (!ids.has(id)) { const c = this.liveIn.get(id); this.liveIn.delete(id); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(id); }
         this.reconcile();
         this.render();
@@ -322,9 +320,11 @@ export class Media {
         const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 1, class: 'tile-vol', 'aria-label': 'Volume for ' + name, title: 'Volume of the shared sound' });
         vol.addEventListener('input', () => { video.volume = +vol.value; if (video.muted && +vol.value > 0 && !mine) video.muted = false; });
         const hasAudio = stream.getAudioTracks().length > 0;
+        const ctlBtn = mine ? null : el('button', { class: 'small ctl-btn', type: 'button', text: 'Ask to control', title: 'Ask to use their mouse and keyboard. They decide.', onclick: () => this.control.ask(id, true) });
         const tools = el('div', { class: 'tile-tools' }, [
             !mine && hasAudio ? vol : null,
             el('button', { class: 'small', text: 'Full screen', type: 'button', onclick: () => { (video.requestFullscreen || video.webkitEnterFullscreen || (() => {})).call(video); } }),
+            ctlBtn,
             mine
                 ? el('button', { class: 'small danger', text: 'Stop sharing', type: 'button', onclick: () => this.stopScreen() })
                 : el('button', { class: 'small', text: 'Hide', type: 'button', title: 'Hide it on this device only', onclick: () => { const t = this.tiles.get(id); if (t) { t.hidden = true; this.render(); } } }),
@@ -336,7 +336,8 @@ export class Media {
         ]);
         const box = el('figure', { class: 'tile' + (mine ? ' mine' : '') }, [video, el('figcaption', {}, [label, tools])]);
         $('#stage-tiles').append(box);
-        const t = { call, stream, box, video, name, hidden: false, mine: !!mine, note: label.lastChild };
+        const t = { call, stream, box, video, name, hidden: false, mine: !!mine, note: label.lastChild, ctl: ctlBtn };
+        if (!mine) this.control.bindTile(id, t);
         this.tiles.set(id, t);
         const play = video.play();
         if (play && play.catch) play.catch(() => {
@@ -354,6 +355,7 @@ export class Media {
         const t = this.tiles.get(id);
         if (!t) return;
         this.tiles.delete(id);
+        if (id !== 'me') this.control.end(id);
         try { t.video.srcObject = null; } catch (e) { /* */ }
         t.box.remove();
         if (t.call) { try { t.call.close(); } catch (e) { /* */ } }
@@ -371,7 +373,13 @@ export class Media {
         }
         const others = [...this.tiles.entries()].filter(([id]) => id !== 'me');
         const visible = [...this.tiles.values()].filter(t => !t.hidden);
-        for (const t of this.tiles.values()) t.box.hidden = t.hidden;
+        for (const [id, t] of this.tiles) {
+            t.box.hidden = t.hidden;
+            if (!t.ctl) continue;
+            const st = this.control.stateFor(id);
+            t.ctl.textContent = st === 'on' ? '■ Stop control' : st === 'asking' ? 'Asking… (cancel)' : 'Ask to control';
+            t.box.classList.toggle('controlling', st === 'on');
+        }
         if (stageBtn) {
             stageBtn.hidden = this.tiles.size === 0;
             stageBtn.textContent = 'Screens · ' + this.tiles.size;
