@@ -32,6 +32,9 @@ const buffers = new Map();     // sid -> AudioBuffer
 let users = [];
 const audioIn = new AudioIn();
 let recTimer = null;
+// A bar-synced take remembers the tempo it was cut for, so a change can cancel it.
+let recSync = null;            // { bpm } while a synced take is armed or recording
+let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
 let saveTimer = null;
 
 // ---- app surface used by the UI and the network ---------------------------------------
@@ -101,7 +104,9 @@ const app = {
     onPresence(id, data) { if (id !== net.myId) ui.setRemote(id, data); },
     onChat(user, text) { ui.chatLine(user, text); },
     onSample(rec) { addSample(rec); },
-    sampleList: () => [...recs.values()],
+    // Only samples the song uses go to someone joining. Everything else in this
+    // browser (old takes, files from other songs) stays on this device.
+    sampleList: () => usedSamples(),
     onStatus(state, detail) { status(state, detail); },
 
     // UI callbacks.
@@ -180,8 +185,18 @@ function setTransport(t) {
     };
     nextStep = null;
     ui.setPlaying(transport.playing);
-    // A take waiting for its bar has nothing to line up with once the music stops.
-    if (!transport.playing && app.recState === 'armed') audioIn.cancel();
+    if (recSync && app.recState !== 'idle') {
+        if (!transport.playing) {
+            // A take waiting for its bar has nothing to line up with once the music stops;
+            // one already recording ends here and keeps what it has.
+            if (app.recState === 'armed') { audioIn.cancel(); ui.toast('Music stopped, so the take was cancelled'); }
+            else { audioIn.stop(); ui.toast('Music stopped, so the take ended here'); }
+        } else if (transport.bpm !== recSync.bpm) {
+            // The bar lines it was cut for have moved: a take at the old tempo would not loop.
+            audioIn.cancel();
+            ui.toast('The tempo changed, so the take was cancelled. Press Rec again.');
+        }
+    }
 }
 
 /** Host clock ms → this browser's AudioContext time, compensating for output latency. */
@@ -240,6 +255,13 @@ function newSid() {
     const a = new Uint32Array(2);
     crypto.getRandomValues(a);
     return 's' + a[0].toString(36) + a[1].toString(36).slice(0, 4);
+}
+
+/** The sample records the current song points at, and no others. */
+function usedSamples() {
+    const used = new Set();
+    for (const id of project.order) { const t = project.tracks[id]; if (t && t.sample) used.add(t.sample.sid); }
+    return [...used].map(sid => recs.get(sid)).filter(Boolean);
 }
 
 function addSample(rec) {
@@ -335,7 +357,9 @@ function setRecState(s) {
 async function toggleRecord(trackId) {
     if (app.recState === 'armed') { audioIn.cancel(); return; }
     if (app.recState === 'rec') { audioIn.stop(); return; }
-    if (!audioIn.live && !(await openInput())) return;
+    const openedHere = !audioIn.live;
+    if (openedHere && !(await openInput())) return;
+    if (openedHere) recOpenedInput = true;
     if (ctx.state !== 'running') await ctx.resume();
 
     let from, to, at = null, bars = 0;
@@ -349,6 +373,7 @@ async function toggleRecord(trackId) {
         to = from + bars * 16 * stepMs / 1000;
         at = bar % loopSteps(project);
         if (to - from > MAX_SAMPLE_SECONDS) ui.toast('Takes are capped at ' + MAX_SAMPLE_SECONDS + ' s at this tempo');
+        recSync = { bpm: transport.bpm };
         setRecState('armed');
         ui.toast('Armed — recording starts on the next bar');
         clearTimeout(recTimer);
@@ -362,7 +387,11 @@ async function toggleRecord(trackId) {
 
     const take = await audioIn.capture(from, to);
     clearTimeout(recTimer);
+    recSync = null;
     setRecState('idle');
+    // Rec opened the input only for this take: close it, so the browser's
+    // microphone light goes off. An input picked under Audio in stays open.
+    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live) { audioIn.close(); audioIn.onChange(); } }
     if (take === 'silent') return ui.toast('Nothing came in — check the input and its gain');
     if (!take) return;
     const tr = project.tracks[trackId];
@@ -407,6 +436,8 @@ function bindInputPanel() {
     };
     audioIn.onChange = () => { fill(); ui.renderInspector(); };
     sel.addEventListener('change', async () => {
+        // A choice made here is the person's own: Rec must not close it afterwards.
+        recOpenedInput = false;
         if (!sel.value) { audioIn.close(); fill(); ui.renderInspector(); return; }
         if (await openInput(sel.value === '*' ? '' : sel.value)) ui.toast('Input on' + (audioIn.label ? ': ' + audioIn.label : ''));
     });
