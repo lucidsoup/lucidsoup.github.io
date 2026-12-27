@@ -28,6 +28,12 @@
 // audibly over the first few milliseconds. Discarded afterwards.
 #define PREROLL 4096
 
+// Where the song is while a block renders, for plugins that keep time with it
+// (synced delays, arpeggiators). song_bpm is 0 when the caller gave no tempo;
+// song_pos counts frames from the first beat and stays 0 through the preroll.
+extern double  song_bpm;
+extern int64_t song_pos;
+
 // ---------------------------------------------------------------- small stuff
 
 void  say(const char *fmt, ...);

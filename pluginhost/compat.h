@@ -71,6 +71,23 @@ char     path_list_sep(void);          // ';' on Windows, ':' elsewhere
 uint64_t now_ms(void);                 // monotonic
 void     sleep_ms(unsigned ms);
 
+// Plugins on Windows expect COM and a message queue on the thread that calls
+// them. Call plugin_thread_init once on that thread; plugin_pump then delivers
+// waiting messages for up to ms (0: only what is already there). Both do
+// nothing elsewhere.
+void plugin_thread_init(void);
+void plugin_pump(unsigned ms);
+// A number that changes when the file or folder at path changes; 0 if missing.
+uint64_t file_stamp(const char *path);
+// Run this program again as `self --probe path out`, hidden, and kill it after
+// ms. False if this platform cannot, and the caller has to do the work itself.
+bool run_probe(const char *self, const char *path, const char *out, unsigned ms);
+// Leave now, without running any plugin's clean-up code.
+void quit_now(int code);
+void file_remove(const char *path);
+// The folder for this program's own notes (made if needed), or NULL.
+char *notes_dir(void);
+
 // ---------------------------------------------------------- shared libraries
 
 void       *lib_open(const char *path);

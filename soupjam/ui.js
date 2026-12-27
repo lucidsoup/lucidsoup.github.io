@@ -35,6 +35,30 @@ function fmt(spec, v) {
     return Math.round(v * 100) + '';
 }
 
+/** A round dial: turn(0..1, where the coloured arc starts). It sweeps 270 degrees. */
+function makeDial() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs) => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        return e;
+    };
+    const ring = { cx: 24, cy: 24, r: 20, pathLength: 360, transform: 'rotate(135 24 24)' };
+    const dial = mk('svg', { class: 'dial', viewBox: '0 0 48 48', 'aria-hidden': 'true' });
+    const arc = mk('circle', { ...ring, class: 'd-arc' });
+    const hand = mk('line', { class: 'd-hand', x1: 24, y1: 17, x2: 24, y2: 11 });
+    dial.append(mk('circle', { ...ring, class: 'd-track', 'stroke-dasharray': '270 360' }), arc,
+        mk('circle', { class: 'd-cap', cx: 24, cy: 24, r: 14.5 }), hand);
+    const turn = (f, zero) => {
+        f = Math.min(1, Math.max(0, f)) || 0;
+        const from = Math.min(f, zero) * 270, len = Math.abs(f - zero) * 270;
+        arc.setAttribute('stroke-dasharray', len.toFixed(1) + ' 360');
+        arc.setAttribute('stroke-dashoffset', (-from).toFixed(1));
+        hand.setAttribute('transform', 'rotate(' + (f * 270 - 135).toFixed(1) + ' 24 24)');
+    };
+    return { dial, turn };
+}
+
 export class UI {
     constructor(app) {
         this.app = app;
@@ -119,37 +143,88 @@ export class UI {
         };
     }
 
-    _slider(spec, value, onChange) {
+    /** One setting: a rotary knob, or a menu when the spec lists choices.
+        The knob is drawn over a real range input, which keeps the value, the
+        steps, the keyboard and screen readers working; the dial only turns it. */
+    _knob(spec, value, onChange) {
         const [key, label] = spec;
-        const row = el('label', { class: 'knob' });
+        const menu = Array.isArray(spec[2]);
+        const row = el('label', { class: 'knob' + (menu ? ' pick' : '') });
         const name = el('span', { class: 'k-name', text: label });
-        const out = el('output', { class: 'k-val' });
-        let input;
-        if (Array.isArray(spec[2])) {
-            input = el('select', { 'aria-label': label });
-            for (const c of spec[2]) input.append(el('option', { value: c, text: c }));
-            input.value = value;
-            input.addEventListener('change', () => onChange(input.value));
-            out.textContent = '';
-        } else {
-            const step = spec[5] || (spec[3] - spec[2]) / 200;
-            input = el('input', { type: 'range', min: spec[2], max: spec[3], step, value, 'aria-label': label });
-            out.textContent = fmt(spec, value);
-            const send = this._throttle(v => onChange(v));
-            input.addEventListener('input', () => { out.textContent = fmt(spec, +input.value); send(+input.value); });
-            input.addEventListener('dblclick', () => {
-                input.value = spec[4];
-                out.textContent = fmt(spec, spec[4]);
-                onChange(spec[4]);
-            });
-        }
         row.dataset.key = key;
-        row.append(name, input, out);
-        row._set = v => {
-            if (document.activeElement === input) return;  // don't fight the hand on it
-            input.value = v;
-            if (!Array.isArray(spec[2])) out.textContent = fmt(spec, v);
+        if (menu) {
+            const sel = el('select', { 'aria-label': label });
+            for (const c of spec[2]) sel.append(el('option', { value: c, text: c }));
+            sel.value = value;
+            sel.addEventListener('change', () => onChange(sel.value));
+            row.append(name, sel);
+            row._set = v => { if (document.activeElement !== sel) sel.value = v; };
+            return row;
+        }
+        const lo = spec[2], hi = spec[3];
+        const step = spec[5] || (hi - lo) / 200;
+        const input = el('input', { type: 'range', min: lo, max: hi, step, value, 'aria-label': label });
+        const out = el('output', { class: 'k-val' });
+        const { dial, turn } = makeDial();
+        const zero = key === 'filter' ? 0.5 : lo < 0 && hi > 0 ? -lo / (hi - lo) : 0;  // two-way knobs fill from the middle
+        const show = v => {
+            out.textContent = fmt(spec, v);
+            input.setAttribute('aria-valuetext', out.textContent);
+            turn((v - lo) / (hi - lo), zero);
         };
+        const send = this._throttle(v => onChange(v));
+        let drag = null, touched = -1e9, tap = -1e9;
+        const put = v => {
+            const was = input.value;
+            input.value = v;                       // the input rounds it to a step
+            if (input.value === was) return;
+            touched = performance.now();
+            show(+input.value);
+            send(+input.value);
+        };
+        const reset = () => put(spec[4]);
+        input.addEventListener('input', () => { touched = performance.now(); show(+input.value); send(+input.value); });
+        dial.addEventListener('pointerdown', e => {
+            if (e.button || drag) return;
+            e.preventDefault();
+            input.focus({ preventScroll: true });
+            if (performance.now() - tap < 350) { tap = -1e9; reset(); return; }
+            dial.setPointerCapture(e.pointerId);
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY, v: +input.value, moved: 0 };
+            row.classList.add('turning');
+        });
+        dial.addEventListener('pointermove', e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const d = (drag.y - e.clientY) + (e.clientX - drag.x);  // up or right turns it up
+            drag.x = e.clientX; drag.y = e.clientY;
+            drag.moved += Math.abs(d);
+            if (drag.moved < 3) return;                             // a tap is not a turn
+            drag.v = Math.min(hi, Math.max(lo, drag.v + d * (hi - lo) / (e.shiftKey ? 1200 : 170)));
+            put(drag.v);
+        });
+        const drop = e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            tap = drag.moved < 3 ? performance.now() : -1e9;
+            drag = null;
+            row.classList.remove('turning');
+        };
+        dial.addEventListener('pointerup', drop);
+        dial.addEventListener('pointercancel', drop);
+        dial.addEventListener('lostpointercapture', drop);
+        // Only the knob you picked up turns with the wheel, so scrolling past is safe.
+        dial.addEventListener('wheel', e => {
+            if (document.activeElement !== input || !e.deltaY) return;
+            e.preventDefault();
+            put(+input.value - Math.sign(e.deltaY) * (spec[5] || (hi - lo) / (e.shiftKey ? 200 : 50)));
+        }, { passive: false });
+        dial.addEventListener('click', e => e.preventDefault());
+        row.append(name, input, dial, out);
+        row._set = v => {
+            if (drag || performance.now() - touched < 300) return;  // don't fight the hand on it
+            input.value = v;
+            show(v);
+        };
+        show(+value);
         return row;
     }
 
@@ -158,7 +233,7 @@ export class UI {
         box.textContent = '';
         this.masterRows = {};
         for (const s of SPECS.master) {
-            const r = this._slider(s, this.p.master[s[0]], v => this.app.op({ t: 'set', path: 'master.' + s[0], v }));
+            const r = this._knob(s, this.p.master[s[0]], v => this.app.op({ t: 'set', path: 'master.' + s[0], v }));
             this.masterRows[s[0]] = r;
             box.append(r);
         }
@@ -323,18 +398,18 @@ export class UI {
             box.append(sm);
         }
         if (t.type === 'plugin') box.append(this._plugRow(t, 'inst', t.pl));
-        const grid = el('div', { class: 'knobs' });
+        const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
         for (const s of SPECS[t.type]) {
-            const r = this._slider(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
+            const r = this._knob(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
             this.inspectorRows['p.' + s[0]] = r;
             grid.append(r);
         }
         for (const s of SPECS.mix) {
-            const r = this._slider(s, t.mix[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.mix.' + s[0], v }));
+            const r = this._knob(s, t.mix[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.mix.' + s[0], v }));
             this.inspectorRows['mix.' + s[0]] = r;
             grid.append(r);
         }
-        // On phones the sliders fold away so the note grid gets the screen.
+        // On phones the knobs fold away so the note grid gets the screen.
         const fold = el('details', { class: 'knob-box' });
         if (!this.mobile.matches) fold.open = true;
         fold.append(el('summary', { text: 'Sound & mix' }), grid);
@@ -386,13 +461,13 @@ export class UI {
         if (slot === 'inst') { const n = this._renderNote(t); if (n) wrap.append(n); }
         if (!P && slot === 'inst' && !pl) wrap.append(el('p', { class: 'hint', text: 'Plug-ins need the SoupJam helper on the computer that plays them. Someone who runs it can choose one.' }));
         if (pl && pl.params.length) {
-            const grid = el('div', { class: 'knobs' });
+            const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
             for (const q of pl.params) {
                 // VST3 values are 0..1; CLAP values are the plug-in's own units.
                 const show = x => (q.lo === 0 && q.hi === 1 && !q.st ? Math.round(x * 100) + '' : Math.abs(x) >= 100 ? Math.round(x) + '' : (+x.toFixed(2)) + '');
                 const spec = [String(q.i), q.n, q.lo, q.hi, q.d, q.st ? 1 : undefined, show];
                 const v = Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d;
-                const r = this._slider(spec, v, val => this.app.op({ t: 'pv', id: t.id, slot, k: q.i, v: val }));
+                const r = this._knob(spec, v, val => this.app.op({ t: 'pv', id: t.id, slot, k: q.i, v: val }));
                 r.title = q.n;
                 this.inspectorRows['pv.' + slot + '.' + q.i] = r;
                 grid.append(r);

@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <process.h>
+#include <ole2.h>
 #include <shellapi.h>
 
 // UTF-8 to UTF-16 and back. Both return malloc'd strings, NULL on failure.
@@ -171,6 +172,90 @@ char path_list_sep(void) { return ';'; }
 
 uint64_t now_ms(void) { return (uint64_t)GetTickCount64(); }
 void     sleep_ms(unsigned ms) { Sleep(ms); }
+
+void plugin_thread_init(void) {
+   OleInitialize(NULL);
+   MSG m;
+   PeekMessageW(&m, NULL, 0, 0, PM_NOREMOVE);  // makes the queue exist
+}
+void plugin_pump(unsigned ms) {
+   uint64_t until = now_ms() + ms;
+   for (;;) {
+      MSG m;
+      while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
+         TranslateMessage(&m);
+         DispatchMessageW(&m);
+         if (ms && now_ms() >= until) return;
+      }
+      uint64_t t = now_ms();
+      if (t >= until) return;
+      MsgWaitForMultipleObjects(0, NULL, FALSE, (DWORD)(until - t), QS_ALLINPUT);
+   }
+}
+uint64_t file_stamp(const char *path) {
+   wchar_t *w = wide(path);
+   if (!w) return 0;
+   WIN32_FILE_ATTRIBUTE_DATA a;
+   BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, &a);
+   free(w);
+   if (!ok) return 0;
+   uint64_t t = ((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+   return t ^ ((uint64_t)a.nFileSizeLow << 20);
+}
+bool run_probe(const char *self, const char *path, const char *out, unsigned ms) {
+   Buf b = {0};
+   buf_str(&b, "\"");
+   buf_str(&b, self);
+   buf_str(&b, "\" --probe \"");
+   buf_str(&b, path);  // a Windows path cannot contain a quote
+   buf_str(&b, "\" \"");
+   buf_str(&b, out);
+   buf_str(&b, "\"");
+   wchar_t *cmd = wide(b.s);
+   free(b.s);
+   if (!cmd) return true;
+   STARTUPINFOW        si;
+   PROCESS_INFORMATION pi;
+   memset(&si, 0, sizeof si);
+   memset(&pi, 0, sizeof pi);
+   si.cb = sizeof si;
+   // A job, so anything the plugin itself starts goes with it.
+   HANDLE job = CreateJobObjectW(NULL, NULL);
+   if (job) {
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION li;
+      memset(&li, 0, sizeof li);
+      li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
+   }
+   if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, NULL,
+                      &si, &pi)) {
+      if (job) AssignProcessToJobObject(job, pi.hProcess);
+      ResumeThread(pi.hThread);
+      if (WaitForSingleObject(pi.hProcess, ms) != WAIT_OBJECT_0) TerminateProcess(pi.hProcess, 1);
+      WaitForSingleObject(pi.hProcess, 2000);
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+   }
+   if (job) CloseHandle(job);
+   free(cmd);
+   return true;
+}
+void file_remove(const char *path) {
+   wchar_t *w = wide(path);
+   if (w) DeleteFileW(w);
+   free(w);
+}
+void quit_now(int code) { TerminateProcess(GetCurrentProcess(), (UINT)code); }
+char *notes_dir(void) {
+   char *base = env_get("LOCALAPPDATA");
+   if (!base) return NULL;
+   char *d = path_join(base, "SoupJamHelper");
+   free(base);
+   wchar_t *w = wide(d);
+   if (w) CreateDirectoryW(w, NULL);
+   free(w);
+   return d;
+}
 
 static char lib_err[512];
 void *lib_open(const char *path) {
@@ -608,5 +693,17 @@ bool thread_start(void (*fn)(void *), void *arg) {
    }
    return true;
 }
+
+
+void     plugin_thread_init(void) {}
+void     plugin_pump(unsigned ms) { (void)ms; }
+uint64_t file_stamp(const char *path) { (void)path; return 0; }
+bool     run_probe(const char *self, const char *path, const char *out, unsigned ms) {
+   (void)self; (void)path; (void)out; (void)ms;
+   return false;
+}
+void  file_remove(const char *path) { remove(path); }
+void  quit_now(int code) { _exit(code); }
+char *notes_dir(void) { return NULL; }
 
 #endif

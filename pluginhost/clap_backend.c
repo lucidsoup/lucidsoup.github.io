@@ -391,6 +391,27 @@ static bool process(const Evt *ev, uint32_t nev, float **in, float **out, uint32
    pr.in_events = &ins;
    pr.out_events = &outs;
 
+   clap_event_transport_t tr;
+   memset(&tr, 0, sizeof tr);
+   if (song_bpm > 0) {
+      double secs = (double)song_pos / open_plug.rate;
+      double beats = secs * song_bpm / 60.0;
+      tr.header.size = sizeof tr;
+      tr.header.type = CLAP_EVENT_TRANSPORT;
+      tr.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+      tr.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE |
+                 CLAP_TRANSPORT_HAS_SECONDS_TIMELINE | CLAP_TRANSPORT_HAS_TIME_SIGNATURE |
+                 CLAP_TRANSPORT_IS_PLAYING;
+      tr.tempo = song_bpm;
+      tr.song_pos_seconds = (clap_sectime)(secs * (double)CLAP_SECTIME_FACTOR);
+      tr.song_pos_beats = (clap_beattime)(beats * (double)CLAP_BEATTIME_FACTOR);
+      tr.bar_number = (int32_t)(beats / 4.0);
+      tr.bar_start = (clap_beattime)tr.bar_number * 4 * CLAP_BEATTIME_FACTOR;
+      tr.tsig_num = 4;
+      tr.tsig_denom = 4;
+      pr.transport = &tr;
+   }
+
    host_is_audio = true;
    int st = p->process(p, &pr);
    host_is_audio = false;

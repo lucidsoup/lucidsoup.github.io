@@ -12,11 +12,11 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=3';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=6';
-import { UI } from './ui.js?v=5';
+import { UI } from './ui.js?v=6';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=5';
-import { Helper } from './helper.js?v=1';
-import { Plugins } from './plugins.js?v=2';
+import { Helper } from './helper.js?v=2';
+import { Plugins } from './plugins.js?v=3';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -582,7 +582,7 @@ function bindInputPanel() {
         ['offset', 'Rec trim', -100, 250, 0, 1],
     ];
     for (const s of specs) {
-        const r = ui._slider(s, audioIn.settings[s[0]], v => audioIn.set(s[0], v));
+        const r = ui._knob(s, audioIn.settings[s[0]], v => audioIn.set(s[0], v));
         if (s[0] === 'offset') r.title = 'Milliseconds to shift bar-synced takes later (+) or earlier (−) if they land off the beat';
         if (s[0] === 'monitor') r.title = 'Hear the input live through the master. Use headphones, or leave off if your interface monitors directly';
         knobs.append(r);

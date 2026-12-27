@@ -100,12 +100,23 @@ button:disabled { opacity: 0.4; cursor: default; }
 .insp-name:hover, .insp-name:focus { border-color: var(--line); background: var(--deep); }
 .sample-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .sname { color: var(--mint); font-family: var(--mono); font-size: 13px; }
-.knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; margin-top: 8px; }
-.knob { display: grid; grid-template-columns: 62px 1fr 44px; align-items: center; gap: 6px; font-size: 12.5px; }
-.k-name { color: var(--dim); }
-.knob input[type="range"] { width: 100%; accent-color: var(--violet); min-height: 28px; }
-.knob select { background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 4px; grid-column: 2 / 4; }
-.k-val { font-family: var(--mono); font-size: 12px; color: var(--ink); text-align: right; }
+.knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 12px 6px; margin-top: 8px; }
+.knob { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; font-size: 12.5px; }
+.k-name { color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-val { font-family: var(--mono); font-size: 12px; color: var(--ink); text-align: center; }
+/* The range input under the dial: out of sight, still there for the keyboard. */
+.knob input[type="range"] { position: absolute; left: 50%; top: 40px; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.dial { width: 48px; height: 48px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 50%; }
+.dial circle, .dial line { fill: none; stroke-width: 4; stroke-linecap: round; }
+.dial .d-track { stroke: var(--line); }
+.dial .d-arc { stroke: var(--kc, var(--violet)); }
+.dial .d-cap { fill: #33273F; stroke: var(--line); stroke-width: 1; }
+.dial .d-hand { stroke: var(--ink); stroke-width: 3; }
+.dial:hover .d-cap, .knob.turning .d-cap { fill: #44345A; }
+.knob input:focus-visible + .dial { outline: 2px solid var(--mint); outline-offset: 1px; }
+.knob.turning .k-val { color: var(--mint); }
+.knob.pick { justify-content: flex-start; }
+.knob select { width: 100%; min-width: 0; margin-top: 9px; background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 5px 2px; min-height: 30px; font-size: 12px; }
 .knob-box summary {
   cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
   font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; padding: 4px 0;
@@ -119,7 +130,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* side: master + chat */
 #side { display: flex; flex-direction: column; gap: 14px; }
-#master.knobs, #in-knobs.knobs { grid-template-columns: 1fr; }
 .in-row { display: flex; align-items: center; gap: 8px; }
 #in-dev { flex: 1; min-width: 0; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; }
 .meter.in-meter { width: 48px; height: 8px; flex: none; }
@@ -180,9 +190,10 @@ button.link { background: none; border: none; color: var(--mint); text-decoratio
   body:not([data-pane="edit"]) #edit,
   body:not([data-pane="mix"]):not([data-pane="chat"]) #side { display: none; }
   body[data-pane="mix"] #chat, body[data-pane="chat"] #mix { display: none; }
-  .knobs { grid-template-columns: 1fr; }
-  .knob { grid-template-columns: 70px 1fr 48px; font-size: 14px; }
-  .knob input[type="range"] { min-height: 36px; }
+  .knobs { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 16px 8px; }
+  .knob { font-size: 14px; }
+  .dial { width: 58px; height: 58px; }
+  .knob select { min-height: 42px; font-size: 14px; }
   button.small, .filebtn { min-height: 42px; padding: 9px 14px; }
   .tog { width: 40px; height: 38px; }
   .rec-len, #in-dev { min-height: 42px; }

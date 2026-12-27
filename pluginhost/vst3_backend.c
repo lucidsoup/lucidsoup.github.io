@@ -200,6 +200,276 @@ static Steinberg_tresult SMTG_STDMETHODCALLTYPE e_add(void *me, struct Steinberg
 static struct Steinberg_Vst_IEventListVtbl events_vtbl = {e_qi,    one_ref, one_ref,
                                                           e_count, e_get,   e_add};
 
+// The message objects. A plugin whose processor and editor are separate classes
+// has them talk through these, and many (everything made with JUCE, which is
+// most of what is out there) show no parameters at all until they have.
+typedef struct Attr {
+   char        *id;
+   int          kind;  // 'i', 'f' or 'b' (text is kept as bytes)
+   int64_t      i;
+   double       f;
+   void        *data;
+   uint32_t     size;
+   struct Attr *next;
+} Attr;
+
+typedef struct {
+   struct Steinberg_Vst_IAttributeList base;
+   long                                refs;
+   Attr                               *first;
+} Attrs;
+
+typedef struct {
+   struct Steinberg_Vst_IMessage base;
+   long                          refs;
+   char                         *id;
+   Attrs                        *attrs;
+} Message;
+
+static long ref_up(long *n) { return __atomic_add_fetch(n, 1, __ATOMIC_ACQ_REL); }
+static long ref_down(long *n) { return __atomic_sub_fetch(n, 1, __ATOMIC_ACQ_REL); }
+
+static Attr *attr_find(Attrs *l, const char *id) {
+   for (Attr *a = l->first; a && id; a = a->next)
+      if (!strcmp(a->id, id)) return a;
+   return NULL;
+}
+static Attr *attr_slot(Attrs *l, const char *id, int kind) {
+   if (!id) return NULL;
+   Attr *a = attr_find(l, id);
+   if (!a) {
+      a = xmalloc(sizeof *a);
+      memset(a, 0, sizeof *a);
+      a->id = xstrdup(id);
+      a->next = l->first;
+      l->first = a;
+   }
+   free(a->data);
+   a->data = NULL;
+   a->size = 0;
+   a->kind = kind;
+   return a;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_qi(void *me, const Steinberg_TUID iid,
+                                                      void **obj) {
+   if (tuid_eq(iid, Steinberg_Vst_IAttributeList_iid) || tuid_eq(iid, Steinberg_FUnknown_iid)) {
+      ref_up(&((Attrs *)me)->refs);
+      *obj = me;
+      return Steinberg_kResultOk;
+   }
+   *obj = NULL;
+   return Steinberg_kNoInterface;
+}
+static Steinberg_uint32 SMTG_STDMETHODCALLTYPE al_ref(void *me) {
+   return (Steinberg_uint32)ref_up(&((Attrs *)me)->refs);
+}
+static Steinberg_uint32 SMTG_STDMETHODCALLTYPE al_unref(void *me) {
+   Attrs *l = me;
+   long   left = ref_down(&l->refs);
+   if (left > 0) return (Steinberg_uint32)left;
+   while (l->first) {
+      Attr *a = l->first;
+      l->first = a->next;
+      free(a->id);
+      free(a->data);
+      free(a);
+   }
+   free(l);
+   return 0;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_seti(void *me, const char *id,
+                                                        Steinberg_int64 v) {
+   Attr *a = attr_slot(me, id, 'i');
+   if (!a) return Steinberg_kInvalidArgument;
+   a->i = v;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_geti(void *me, const char *id,
+                                                        Steinberg_int64 *v) {
+   Attr *a = attr_find(me, id);
+   if (!a || a->kind != 'i' || !v) return Steinberg_kResultFalse;
+   *v = a->i;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_setf(void *me, const char *id, double v) {
+   Attr *a = attr_slot(me, id, 'f');
+   if (!a) return Steinberg_kInvalidArgument;
+   a->f = v;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_getf(void *me, const char *id, double *v) {
+   Attr *a = attr_find(me, id);
+   if (!a || a->kind != 'f' || !v) return Steinberg_kResultFalse;
+   *v = a->f;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_setb(void *me, const char *id, const void *data,
+                                                        Steinberg_uint32 size) {
+   if (!data && size) return Steinberg_kInvalidArgument;
+   Attr *a = attr_slot(me, id, 'b');
+   if (!a) return Steinberg_kInvalidArgument;
+   a->data = xmalloc((size_t)size + 2);
+   if (size) memcpy(a->data, data, size);
+   a->size = size;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_getb(void *me, const char *id, const void **data,
+                                                        Steinberg_uint32 *size) {
+   Attr *a = attr_find(me, id);
+   if (!a || a->kind != 'b' || !data || !size) return Steinberg_kResultFalse;
+   *data = a->data;
+   *size = a->size;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_sets(void *me, const char *id,
+                                                        const Steinberg_Vst_TChar *s) {
+   if (!s) return Steinberg_kInvalidArgument;
+   uint32_t n = 0;
+   while (s[n]) n++;
+   return al_setb(me, id, s, (n + 1) * (uint32_t)sizeof *s);
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE al_gets(void *me, const char *id,
+                                                        Steinberg_Vst_TChar *s,
+                                                        Steinberg_uint32 bytes) {
+   Attr *a = attr_find(me, id);
+   if (!a || a->kind != 'b' || !s || bytes < sizeof *s) return Steinberg_kResultFalse;
+   uint32_t n = (a->size < bytes ? a->size : bytes) / (uint32_t)sizeof *s;
+   if (!n) return Steinberg_kResultFalse;
+   memcpy(s, a->data, n * sizeof *s);
+   s[n - 1] = 0;
+   return Steinberg_kResultOk;
+}
+static struct Steinberg_Vst_IAttributeListVtbl attrs_vtbl = {
+   al_qi, al_ref, al_unref, al_seti, al_geti, al_setf, al_getf, al_sets, al_gets, al_setb, al_getb};
+
+static Attrs *attrs_new(void) {
+   Attrs *l = xmalloc(sizeof *l);
+   memset(l, 0, sizeof *l);
+   l->base.lpVtbl = &attrs_vtbl;
+   l->refs = 1;
+   return l;
+}
+
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE m_qi(void *me, const Steinberg_TUID iid,
+                                                     void **obj) {
+   if (tuid_eq(iid, Steinberg_Vst_IMessage_iid) || tuid_eq(iid, Steinberg_FUnknown_iid)) {
+      ref_up(&((Message *)me)->refs);
+      *obj = me;
+      return Steinberg_kResultOk;
+   }
+   *obj = NULL;
+   return Steinberg_kNoInterface;
+}
+static Steinberg_uint32 SMTG_STDMETHODCALLTYPE m_ref(void *me) {
+   return (Steinberg_uint32)ref_up(&((Message *)me)->refs);
+}
+static Steinberg_uint32 SMTG_STDMETHODCALLTYPE m_unref(void *me) {
+   Message *m = me;
+   long     left = ref_down(&m->refs);
+   if (left > 0) return (Steinberg_uint32)left;
+   al_unref(m->attrs);
+   free(m->id);
+   free(m);
+   return 0;
+}
+static Steinberg_FIDString SMTG_STDMETHODCALLTYPE m_id(void *me) { return ((Message *)me)->id; }
+static void SMTG_STDMETHODCALLTYPE m_setid(void *me, Steinberg_FIDString id) {
+   Message *m = me;
+   char    *copy = id ? xstrdup(id) : NULL;
+   free(m->id);
+   m->id = copy;
+}
+static struct Steinberg_Vst_IAttributeList *SMTG_STDMETHODCALLTYPE m_attrs(void *me) {
+   return (struct Steinberg_Vst_IAttributeList *)((Message *)me)->attrs;
+}
+static struct Steinberg_Vst_IMessageVtbl message_vtbl = {m_qi,    m_ref,   m_unref,
+                                                         m_id,    m_setid, m_attrs};
+
+// A stream in memory, to carry the processor's state across to the editor.
+typedef struct {
+   struct Steinberg_IBStream base;
+   Buf                       b;
+   int64_t                   at;
+} Stream;
+
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE s_qi(void *me, const Steinberg_TUID iid,
+                                                     void **obj) {
+   if (tuid_eq(iid, Steinberg_IBStream_iid) || tuid_eq(iid, Steinberg_FUnknown_iid)) {
+      *obj = me;
+      return Steinberg_kResultOk;
+   }
+   *obj = NULL;
+   return Steinberg_kNoInterface;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE s_read(void *me, void *to, Steinberg_int32 n,
+                                                       Steinberg_int32 *got) {
+   Stream *s = me;
+   int64_t left = (int64_t)s->b.len - s->at;
+   if (n < 0 || !to) return Steinberg_kInvalidArgument;
+   if (left < 0) left = 0;
+   if (n > left) n = (Steinberg_int32)left;
+   if (n) memcpy(to, s->b.s + s->at, (size_t)n);
+   s->at += n;
+   if (got) *got = n;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE s_write(void *me, void *from, Steinberg_int32 n,
+                                                        Steinberg_int32 *put) {
+   Stream *s = me;
+   if (n < 0 || (n && !from) || s->at > (int64_t)s->b.len) return Steinberg_kInvalidArgument;
+   int64_t over = (int64_t)s->b.len - s->at;  // written over, the rest is added
+   if (over > n) over = n;
+   if (over) memcpy(s->b.s + s->at, from, (size_t)over);
+   if (n > over) buf_add(&s->b, (const char *)from + over, (size_t)(n - over));
+   s->at += n;
+   if (put) *put = n;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE s_seek(void *me, Steinberg_int64 pos,
+                                                       Steinberg_int32 mode, Steinberg_int64 *now) {
+   Stream *s = me;
+   int64_t to = pos + (mode == 1 ? s->at : mode == 2 ? (int64_t)s->b.len : 0);
+   if (to < 0 || to > (int64_t)s->b.len) return Steinberg_kResultFalse;
+   s->at = to;
+   if (now) *now = to;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE s_tell(void *me, Steinberg_int64 *now) {
+   if (!now) return Steinberg_kInvalidArgument;
+   *now = ((Stream *)me)->at;
+   return Steinberg_kResultOk;
+}
+static struct Steinberg_IBStreamVtbl stream_vtbl = {s_qi,    one_ref, one_ref, s_read,
+                                                    s_write, s_seek,  s_tell};
+
+// Editors report knob moves and changes here. There is no window to turn knobs
+// in, so there is nothing to do but say thank you.
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE ch_qi(void *me, const Steinberg_TUID iid,
+                                                      void **obj) {
+   if (tuid_eq(iid, Steinberg_Vst_IComponentHandler_iid) || tuid_eq(iid, Steinberg_FUnknown_iid)) {
+      *obj = me;
+      return Steinberg_kResultOk;
+   }
+   *obj = NULL;
+   return Steinberg_kNoInterface;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE ch_edit(void *me, Steinberg_Vst_ParamID id) {
+   (void)me; (void)id;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE ch_perform(void *me, Steinberg_Vst_ParamID id,
+                                                           Steinberg_Vst_ParamValue v) {
+   (void)me; (void)id; (void)v;
+   return Steinberg_kResultOk;
+}
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE ch_restart(void *me, Steinberg_int32 flags) {
+   (void)me; (void)flags;
+   return Steinberg_kResultOk;
+}
+static struct Steinberg_Vst_IComponentHandlerVtbl handler_vtbl = {
+   ch_qi, one_ref, one_ref, ch_edit, ch_perform, ch_edit, ch_restart};
+static struct Steinberg_Vst_IComponentHandler handler = {&handler_vtbl};
+
 // Plugins ask the host who it is during initialize(). Handing them nothing is
 // legal and makes a surprising number of them bail, so this answers.
 typedef struct {
@@ -225,9 +495,22 @@ static Steinberg_tresult SMTG_STDMETHODCALLTYPE ha_name(void *me, Steinberg_Vst_
 }
 static Steinberg_tresult SMTG_STDMETHODCALLTYPE ha_create(void *me, Steinberg_TUID cid,
                                                           Steinberg_TUID iid, void **obj) {
-   (void)me; (void)cid; (void)iid;
+   (void)me; (void)iid;
    *obj = NULL;
-   return Steinberg_kNoInterface;  // message objects are not used here
+   if (tuid_eq(cid, Steinberg_Vst_IMessage_iid)) {
+      Message *m = xmalloc(sizeof *m);
+      memset(m, 0, sizeof *m);
+      m->base.lpVtbl = &message_vtbl;
+      m->refs = 1;
+      m->attrs = attrs_new();
+      *obj = m;
+      return Steinberg_kResultOk;
+   }
+   if (tuid_eq(cid, Steinberg_Vst_IAttributeList_iid)) {
+      *obj = attrs_new();
+      return Steinberg_kResultOk;
+   }
+   return Steinberg_kNoInterface;
 }
 static struct Steinberg_Vst_IHostApplicationVtbl hostapp_vtbl = {ha_qi, one_ref, one_ref, ha_name,
                                                                  ha_create};
@@ -422,6 +705,7 @@ static struct {
    struct Steinberg_Vst_IAudioProcessor *proc;
    struct Steinberg_Vst_IEditController *ctrl;
    bool                                  ctrl_separate;
+   struct Steinberg_Vst_IConnectionPoint *link_comp, *link_ctrl;
    double                                rate;
    uint32_t in_bus[MAXBUS], out_bus[MAXBUS];
    int      n_in_bus, n_out_bus;
@@ -447,6 +731,14 @@ static void free_buffers(void) {
 static void unload(void) {
    if (op.proc && op.processing) op.proc->lpVtbl->setProcessing(op.proc, 0);
    if (op.comp && op.active) op.comp->lpVtbl->setActive(op.comp, 0);
+   if (op.link_comp && op.link_ctrl) {
+      op.link_comp->lpVtbl->disconnect(op.link_comp, op.link_ctrl);
+      op.link_ctrl->lpVtbl->disconnect(op.link_ctrl, op.link_comp);
+   }
+   if (op.link_comp) op.link_comp->lpVtbl->release(op.link_comp);
+   if (op.link_ctrl) op.link_ctrl->lpVtbl->release(op.link_ctrl);
+   if (op.ctrl) op.ctrl->lpVtbl->setComponentHandler(op.ctrl, NULL);
+   if (op.ctrl && !op.ctrl_separate) op.ctrl->lpVtbl->release(op.ctrl);
    if (op.ctrl && op.ctrl_separate) {
       op.ctrl->lpVtbl->terminate(op.ctrl);
       op.ctrl->lpVtbl->release(op.ctrl);
@@ -484,6 +776,34 @@ static int buses(struct Steinberg_Vst_IComponent *c, Steinberg_Vst_BusDirection 
       c->lpVtbl->activateBus(c, Steinberg_Vst_MediaTypes_kAudio, dir, i, 1);
    }
    return (int)n;
+}
+
+// The processor and the editor start out strangers. Connect them, give the
+// editor someone to report to, and hand it the state the processor is in, so
+// its knobs show what will be heard.
+static void introduce(void) {
+   if (!op.ctrl) return;
+   if (op.ctrl_separate) {
+      if (op.comp->lpVtbl->queryInterface(op.comp, Steinberg_Vst_IConnectionPoint_iid,
+                                          (void **)&op.link_comp) != Steinberg_kResultOk)
+         op.link_comp = NULL;
+      if (op.ctrl->lpVtbl->queryInterface(op.ctrl, Steinberg_Vst_IConnectionPoint_iid,
+                                          (void **)&op.link_ctrl) != Steinberg_kResultOk)
+         op.link_ctrl = NULL;
+      if (op.link_comp && op.link_ctrl) {
+         op.link_comp->lpVtbl->connect(op.link_comp, op.link_ctrl);
+         op.link_ctrl->lpVtbl->connect(op.link_ctrl, op.link_comp);
+      }
+   }
+   op.ctrl->lpVtbl->setComponentHandler(op.ctrl, &handler);
+   if (op.ctrl_separate) {
+      Stream s = {.base = {&stream_vtbl}};
+      if (op.comp->lpVtbl->getState(op.comp, &s.base) == Steinberg_kResultOk && s.b.len) {
+         s.at = 0;
+         op.ctrl->lpVtbl->setComponentState(op.ctrl, &s.base);
+      }
+      free(s.b.s);
+   }
 }
 
 static const char *load(const Found *f, double rate) {
@@ -555,6 +875,7 @@ static const char *load(const Found *f, double rate) {
       }
    }
    fac->lpVtbl->release(fac);
+   introduce();
 
    op.n_in_bus = buses(op.comp, Steinberg_Vst_BusDirections_kInput, op.in_bus);
    op.n_out_bus = buses(op.comp, Steinberg_Vst_BusDirections_kOutput, op.out_bus);
@@ -747,7 +1068,26 @@ static bool process(const Evt *ev, uint32_t nev, float **in, float **out, uint32
    data.outputParameterChanges = NULL;
    data.inputEvents = events.count ? (struct Steinberg_Vst_IEventList *)&events : NULL;
    data.outputEvents = NULL;
-   data.processContext = NULL;
+   struct Steinberg_Vst_ProcessContext pc;
+   memset(&pc, 0, sizeof pc);
+   pc.sampleRate = op.rate;
+   pc.projectTimeSamples = song_pos;
+   pc.continousTimeSamples = steady;
+   pc.state = Steinberg_Vst_ProcessContext_StatesAndFlags_kPlaying |
+              Steinberg_Vst_ProcessContext_StatesAndFlags_kContTimeValid;
+   if (song_bpm > 0) {
+      double beats = (double)song_pos / op.rate * song_bpm / 60.0;
+      pc.tempo = song_bpm;
+      pc.timeSigNumerator = 4;
+      pc.timeSigDenominator = 4;
+      pc.projectTimeMusic = beats;
+      pc.barPositionMusic = (double)((int64_t)(beats / 4.0)) * 4.0;
+      pc.state |= Steinberg_Vst_ProcessContext_StatesAndFlags_kTempoValid |
+                  Steinberg_Vst_ProcessContext_StatesAndFlags_kTimeSigValid |
+                  Steinberg_Vst_ProcessContext_StatesAndFlags_kProjectTimeMusicValid |
+                  Steinberg_Vst_ProcessContext_StatesAndFlags_kBarPositionValid;
+   }
+   data.processContext = &pc;
 
    for (int d = 0; d < 2; d++) {
       int nb = d == 0 ? op.n_in_bus : op.n_out_bus;

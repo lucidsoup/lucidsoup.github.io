@@ -92,11 +92,11 @@ export class Helper {
 
     async plugins() { const j = await this._fetch('/api/plugins'); return Array.isArray(j.plugins) ? j.plugins : []; }
 
-    params(id, rate) { return this._fetch('/api/params?id=' + encodeURIComponent(id) + '&rate=' + (rate | 0)); }
+    params(id, rate) { return this._fetch('/api/params?id=' + encodeURIComponent(id) + '&rate=' + (rate | 0) + '&fresh=1'); }
 
     /**
      * Renders audio through one plug-in, offline (faster than real time).
-     * req: { id, rate, channels, frames, params: [[id, value]], notes: [[start, length, key, channel, velocity]], input: [Float32Array per channel] | null }
+     * req: { id, rate, bpm, channels, frames, params: [[id, value]], notes: [[start, length, key, channel, velocity]], input: [Float32Array per channel] | null }
      * Returns { channels: [Float32Array], status }.
      */
     async render(req) {
@@ -104,7 +104,7 @@ export class Helper {
         const idPad = (enc.length + 3) & ~3;
         const params = req.params || [], notes = req.notes || [];
         const inCh = req.input ? req.input.length : 0;
-        const size = 28 + idPad + params.length * 12 + notes.length * 20 + inCh * req.frames * 4;
+        const size = 28 + idPad + params.length * 12 + notes.length * 20 + inCh * req.frames * 4 + 8;
         const buf = new ArrayBuffer(size), v = new DataView(buf);
         v.setUint32(0, 0x3148504c, true);
         v.setUint32(4, req.rate, true);
@@ -122,6 +122,7 @@ export class Helper {
             at += 20;
         }
         for (let c = 0; c < inCh; c++) { new Float32Array(buf, at, req.frames).set(req.input[c].subarray(0, req.frames)); at += req.frames * 4; }
+        v.setFloat64(at, req.bpm || 0, true);     // so synced delays and arpeggios follow the room
         const out = await this._fetch('/api/render', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: buf });
         const h = new DataView(out);
         if (h.getUint32(0, true) !== 0x3148504c) throw new Error('The helper sent something unexpected');

@@ -39,7 +39,7 @@ HDRS := host.h compat.h control.h $(CLAP_DIR)/include/clap/clap.h $(VST3_DIR)/vs
 # open the browser and read the wide command line, user32 for remote control.
 WINCC      ?= x86_64-w64-mingw32-gcc
 WIN_CFLAGS ?= -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter
-WIN_LIBS   := -static-libgcc -lws2_32 -lbcrypt -lshell32 -luser32 -lm
+WIN_LIBS   := -static-libgcc -lws2_32 -lbcrypt -lshell32 -luser32 -lole32 -lm
 
 .PHONY: all clean distclean test win win-test-plugins test-win
 all: pluginhost

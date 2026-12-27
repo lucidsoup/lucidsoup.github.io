@@ -54,7 +54,7 @@ GET  /                     the page, with a fresh token baked into it
 GET  /soupjam/ and others  the site files (see "The site")
 GET  /api/health           what is loaded, and what this helper can do
 GET  /api/plugins          everything the scan found
-GET  /api/params?id=…      a plugin's ports and its parameters
+GET  /api/params?id=…      a plugin's ports and its parameters (&fresh=1: reload it first)
 POST /api/render           audio in, audio out
      /api/control/*        remote control (see "Remote control")
 POST /api/input            remote control input
@@ -103,7 +103,15 @@ plugin on Windows is one DLL file with the name `X.clap`.
 ./pluginhost --scan /my/plugins --port 9000 --verbose
 ```
 
-Scanning opens each plugin, reads its descriptors and closes it again. That
+Scanning opens each plugin, reads its descriptors and closes it again.
+
+On Windows each new or changed plugin file is opened in a separate short-lived
+process, six at a time, with a limit of 25 seconds. A plugin that crashes or
+hangs there is left out and named in the log. What was found is kept in
+`%LOCALAPPDATA%\SoupJamHelper\plugins.txt`, so later starts take a second or
+two. `--rescan` looks at everything again.
+
+On Linux and macOS plugins are opened in the helper itself. That
 means a plugin that crashes on load takes the scanner with it — run with
 `--verbose` and the last path printed is the one that did it, then start again
 without that folder.
@@ -145,8 +153,8 @@ the page never learn which kind a plugin is, beyond printing a label.
 ## Windows
 
 The helper runs on Windows 11 x64. The build is a cross-compile with
-mingw-w64. The suite runs against that build under Wine. It was not run on a
-real Windows computer before this release.
+mingw-w64. The suite runs against that build under Wine, and it passes on a real
+Windows 11 computer with a build made by `zig cc`.
 
 ### Build on Linux or in WSL
 
@@ -562,6 +570,8 @@ release on disarm and the heartbeat timeout.
 |---|---|
 | `--port N` | listen on `127.0.0.1:N` (default 7777) |
 | `--scan PATH` | also scan this folder, or load this one `.clap` |
+| `--only-scan` | leave out the usual plugin folders and look only at `--scan` paths |
+| `--rescan` | look at every plugin again, not only new or changed ones (Windows) |
 | `--page FILE` | serve this `page.html` at `/` |
 | `--site DIR` | serve the files in `DIR` (see [The site](#the-site-soupjam)) |
 | `--allow-control` | permit remote control (see [Remote control](#remote-control)) |

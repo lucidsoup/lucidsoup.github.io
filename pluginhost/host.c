@@ -190,13 +190,56 @@ static const Backend *backends[] = {&clap_backend, &vst3_backend};
 static Found *found = NULL;
 static int    nfound = 0, cfound = 0;
 
+static void probe_write(const Found *f);
+static bool probing(void);
+static int  port;
+
 void found_push(Found f) {
+   if (probing()) {
+      probe_write(&f);
+      return;
+   }
    if (nfound == cfound) {
       cfound = cfound ? cfound * 2 : 16;
       found = realloc(found, (size_t)cfound * sizeof *found);
       if (!found) exit(1);
    }
    found[nfound++] = f;
+}
+
+// Opening a plugin runs its code, and among a hundred of them one will crash,
+// hang or put up a dialog. So on Windows each file is opened first in a copy of
+// this program (--probe) that may die without taking anything with it, and what
+// it found is remembered until the file changes. Elsewhere it is opened here.
+typedef struct {
+   char          *path;
+   const Backend *be;
+   uint64_t       stamp;
+   char          *text;  // what the probe wrote: one line per plugin
+   bool           known; // text came from the notes of an earlier start
+} Bundle;
+
+static Bundle *bundles = NULL;
+static int     nbundles = 0, cbundles = 0;
+static char   *self_path = NULL;
+static FILE   *probe_out = NULL;
+
+static bool probing(void) { return probe_out != NULL; }
+
+static void bundle_add(const char *path, const Backend *be) {
+   for (int i = 0; i < nbundles; i++)
+      if (!strcmp(bundles[i].path, path)) return;
+   if (nbundles == cbundles) {
+      cbundles = cbundles ? cbundles * 2 : 64;
+      bundles = realloc(bundles, (size_t)cbundles * sizeof *bundles);
+      if (!bundles) exit(1);
+   }
+   Bundle b = {.path = xstrdup(path), .be = be};
+   // A bundle folder keeps its date when the plugin inside is updated.
+   char *in = path_join(path, "Contents" PATH_SEP_S "x86_64-win");
+   b.stamp = file_stamp(path) ^ (file_stamp(in) * 3u);
+   free(in);
+   bundles[nbundles++] = b;
 }
 
 static void scan_dir(const char *dir, int depth) {
@@ -212,7 +255,7 @@ static void scan_dir(const char *dir, int depth) {
       for (int i = 0; i < NBACKENDS; i++)
          if (backends[i]->claims(name)) owner = backends[i];
       if (owner)
-         owner->scan(p, owner);
+         bundle_add(p, owner);
       else if (is_dir(p))
          scan_dir(p, depth + 1);
       free(p);
@@ -223,7 +266,7 @@ static void scan_dir(const char *dir, int depth) {
 static void scan_one(const char *path) {
    for (int i = 0; i < NBACKENDS; i++)
       if (backends[i]->claims(path)) {
-         backends[i]->scan(path, backends[i]);
+         bundle_add(path, backends[i]);
          return;
       }
    if (is_dir(path))
@@ -232,8 +275,132 @@ static void scan_one(const char *path) {
       say("  not a directory, a .clap or a .vst3: %s", path);
 }
 
-static void scan_all(char **extra, int nextra) {
-   for (int i = 0; i < NBACKENDS; i++) {
+// One plugin per line, tab-separated. Written as each is found and flushed at
+// once, so a plugin that crashes on the way out still counts.
+static void probe_field(const char *s) {
+   for (; s && *s; s++) fputc((unsigned char)*s < 0x20 ? ' ' : *s, probe_out);
+}
+static void probe_write(const Found *f) {
+   const char *v[] = {f->id, f->name, f->vendor, f->version, f->descr, f->features, f->dso};
+   for (int i = 0; i < 7; i++) {
+      if (i) fputc('\t', probe_out);
+      probe_field(v[i]);
+   }
+   fputc('\n', probe_out);
+   fflush(probe_out);
+}
+
+static void read_found(const Bundle *b) {
+   char *copy = xstrdup(b->text), *line = copy;
+   while (line && *line) {
+      char *eol = strchr(line, '\n');
+      if (!eol) break;  // cut off halfway: not to be trusted
+      *eol = 0;
+      char *f[7];
+      int   n = 0;
+      for (char *p = line; n < 7; p++) {
+         f[n++] = p;
+         p = strchr(p, '\t');
+         if (!p) break;
+         *p = 0;
+      }
+      bool dup = false;
+      for (int i = 0; n == 7 && i < nfound; i++)
+         if (!strcmp(found[i].id, f[0])) dup = true;
+      if (n == 7 && f[0][0] && !dup) {
+         Found got = {.bundle = xstrdup(b->path), .dso = xstrdup(f[6]), .id = xstrdup(f[0]),
+                      .name = xstrdup(f[1]), .vendor = xstrdup(f[2]), .version = xstrdup(f[3]),
+                      .descr = xstrdup(f[4]), .features = xstrdup(f[5]), .be = b->be};
+         found_push(got);
+      }
+      line = eol + 1;
+   }
+   free(copy);
+}
+
+static char *slurp(const char *path) {
+   FILE *f = file_open(path, "rb");
+   if (!f) return NULL;
+   Buf    b = {0};
+   char   tmp[4096];
+   size_t n;
+   while ((n = fread(tmp, 1, sizeof tmp, f)) > 0) buf_add(&b, tmp, n);
+   fclose(f);
+   return b.s ? b.s : xstrdup("");
+}
+
+#define PROBE_MS 25000
+#define PROBERS 6
+#define NOTES_HEAD "soupjam-plugins 1\n"
+
+static Mutex probe_mu;
+static int   probe_next = 0, probe_left = 0;
+static char *probe_dir = NULL;
+
+static void prober(void *arg) {
+   (void)arg;
+   for (;;) {
+      mutex_lock(&probe_mu);
+      while (probe_next < nbundles && bundles[probe_next].text) probe_next++;
+      int i = probe_next < nbundles ? probe_next++ : -1;
+      if (i < 0) probe_left--;
+      mutex_unlock(&probe_mu);
+      if (i < 0) return;
+      char name[64];
+      snprintf(name, sizeof name, "probe-%d-%d.txt", port, i);
+      char *out = path_join(probe_dir, name);
+      run_probe(self_path, bundles[i].path, out, PROBE_MS);
+      char *t = slurp(out);
+      file_remove(out);
+      free(out);
+      if (!t || !t[0]) say("  no usable plugin in %s", bundles[i].path);
+      bundles[i].text = t ? t : xstrdup("");
+   }
+}
+
+// The notes: "=stamp<TAB>path" and then that file's plugin lines.
+static void notes_read(const char *file) {
+   char *all = slurp(file);
+   if (!all || strncmp(all, NOTES_HEAD, strlen(NOTES_HEAD))) {
+      free(all);
+      return;
+   }
+   char *p = all + strlen(NOTES_HEAD);
+   while (p && *p == '=') {
+      char *eol = strchr(p, '\n'), *tab = strchr(p, '\t');
+      if (!eol || !tab || tab > eol) break;
+      *eol = 0;
+      char *body = eol + 1, *next = body;
+      while (*next && *next != '=') {
+         char *e = strchr(next, '\n');
+         next = e ? e + 1 : next + strlen(next);
+      }
+      uint64_t stamp = strtoull(p + 1, NULL, 16);
+      for (int i = 0; i < nbundles; i++)
+         if (!bundles[i].text && bundles[i].stamp == stamp && !strcmp(bundles[i].path, tab + 1)) {
+            char *t = xmalloc((size_t)(next - body) + 1);
+            memcpy(t, body, (size_t)(next - body));
+            t[next - body] = 0;
+            bundles[i].text = t;
+            bundles[i].known = true;
+         }
+      p = next;
+   }
+   free(all);
+}
+
+static void notes_write(const char *file) {
+   FILE *f = file_open(file, "wb");
+   if (!f) return;
+   fputs(NOTES_HEAD, f);
+   for (int i = 0; i < nbundles; i++)
+      if (bundles[i].text)
+         fprintf(f, "=%llx\t%s\n%s", (unsigned long long)bundles[i].stamp, bundles[i].path, bundles[i].text);
+   fclose(f);
+}
+
+static void scan_all(char **extra, int nextra, bool usual, bool rescan) {
+   for (int i = 0; usual && i < NBACKENDS; i++) {
       char *dirs[8];
       int   n = backends[i]->dirs(dirs, 8);
       for (int k = 0; k < n; k++) {
@@ -242,6 +409,51 @@ static void scan_all(char **extra, int nextra) {
       }
    }
    for (int i = 0; i < nextra; i++) scan_one(extra[i]);
+
+   probe_dir = notes_dir();
+   if (!probe_dir || !self_path) {
+      for (int i = 0; i < nbundles; i++) bundles[i].be->scan(bundles[i].path, bundles[i].be);
+      return;
+   }
+   char *notes = path_join(probe_dir, "plugins.txt");
+   if (usual && !rescan) notes_read(notes);
+   int fresh = 0;
+   for (int i = 0; i < nbundles; i++)
+      if (!bundles[i].text) fresh++;
+   if (fresh) {
+      say("pluginhost: looking at %d new or changed plugin file%s. The first time takes a while.",
+          fresh, fresh == 1 ? "" : "s");
+      mutex_init(&probe_mu);
+      probe_left = PROBERS;
+      for (int i = 0; i < PROBERS; i++)
+         if (!thread_start(prober, NULL)) {
+            mutex_lock(&probe_mu);
+            probe_left--;
+            mutex_unlock(&probe_mu);
+         }
+      for (bool busy = true; busy;) {
+         sleep_ms(50);
+         mutex_lock(&probe_mu);
+         busy = probe_left > 0;
+         mutex_unlock(&probe_mu);
+      }
+      if (usual) notes_write(notes);
+   }
+   free(notes);
+   for (int i = 0; i < nbundles; i++)
+      if (bundles[i].text) read_found(&bundles[i]);
+}
+
+// --probe FILE OUT: open one plugin file, write down what is in it, and leave.
+static int probe_main(const char *path, const char *out) {
+   probe_out = file_open(out, "wb");
+   if (!probe_out) return 1;
+   plugin_thread_init();
+   for (int i = 0; i < NBACKENDS; i++)
+      if (backends[i]->claims(path)) backends[i]->scan(path, backends[i]);
+   fclose(probe_out);
+   quit_now(0);
+   return 0;
 }
 
 // ----------------------------------------------------------- the loaded plugin
@@ -274,6 +486,8 @@ static const char *load(const char *id, double rate) {
       cur_id = NULL;
       return err;
    }
+   // Many plugins finish loading (presets, samples) through posted messages.
+   if (!cur_id || strcmp(cur_id, id)) plugin_pump(300);
    cur_be = f->be;
    free(cur_id);
    cur_id = xstrdup(id);
@@ -293,6 +507,9 @@ static int evt_cmp(const void *a, const void *b) {
    uint32_t x = ((const Evt *)a)->time, y = ((const Evt *)b)->time;
    return x < y ? -1 : x > y ? 1 : 0;
 }
+
+double  song_bpm = 0;
+int64_t song_pos = 0;
 
 static const char *render(const Req *rq, Res *out) {
    const char *err = load(rq->id, (double)rq->rate);
@@ -355,6 +572,7 @@ static const char *render(const Req *rq, Res *out) {
    nev = n;
    qsort(evs, nev, sizeof *evs, evt_cmp);
 
+   plugin_pump(0);
    be->begin();
 
    bool     okay = true;
@@ -386,6 +604,8 @@ static const char *render(const Req *rq, Res *out) {
          cursor++;
       }
 
+      if ((pos / BLOCK) % 32 == 0) plugin_pump(0);
+      song_pos = pos > in_off ? (int64_t)(pos - in_off) : 0;
       okay = be->process(blk, nblk, in_ch ? inbuf : NULL, outbuf, len);
       if (!okay) break;
 
@@ -824,7 +1044,9 @@ static void route_plugins(Reply *r) {
    reply_json(r, &b);
 }
 
-static void route_params(Reply *r, const char *id, int rate) {
+static void route_params(Reply *r, const char *id, int rate, bool fresh) {
+   // fresh: the values it starts with, not what an earlier render left behind.
+   if (fresh) unload_current();
    const char *err = load(id, rate > 0 ? rate : 48000);
    if (err) {
       reply_error(r, 400, "Bad Request", err);
@@ -955,6 +1177,10 @@ static void route_render(Reply *r, const unsigned char *body, size_t len) {
    }
    rq.in = (channels && frames) ? (const float *)(body + at) : NULL;
 
+   // A caller that keeps a tempo adds it after everything else, as one f64.
+   double bpm = len >= need + 8 ? rdf64(body + need) : 0;
+   song_bpm = bpm >= 10 && bpm <= 1000 ? bpm : 0;
+
    Res         res = {0};
    const char *err = render(&rq, &res);
 
@@ -1023,6 +1249,7 @@ typedef struct Job {
    int                  kind;
    const char          *id;
    int                  rate;
+   bool                 fresh;
    const unsigned char *body;
    size_t               len;
    Reply               *reply;
@@ -1074,7 +1301,7 @@ static void plugin_thread(void) {
       mutex_unlock(&jobs_mu);
 
       if (j->kind == JOB_PARAMS)
-         route_params(j->reply, j->id, j->rate);
+         route_params(j->reply, j->id, j->rate, j->fresh);
       else
          route_render(j->reply, j->body, j->len);
 
@@ -1323,7 +1550,7 @@ static void route(Reply *r, Conn *c) {
       return;
    }
    if (!strcmp(path, "/api/params")) {
-      char id[1024] = {0}, rv[32] = {0};
+      char id[1024] = {0}, rv[32] = {0}, fv[8] = {0};
       int  rate = 48000;
       query_get(query, "id", id, sizeof id);
       if (query_get(query, "rate", rv, sizeof rv)) rate = atoi(rv);
@@ -1331,7 +1558,8 @@ static void route(Reply *r, Conn *c) {
          reply_error(r, 400, "Bad Request", "Which plugin?");
          return;
       }
-      Job j = {.kind = JOB_PARAMS, .id = id, .rate = rate};
+      bool fresh = query_get(query, "fresh", fv, sizeof fv) && fv[0] == '1';
+      Job  j = {.kind = JOB_PARAMS, .id = id, .rate = rate, .fresh = fresh};
       plugin_job(r, &j);
       return;
    }
@@ -1474,6 +1702,9 @@ int main(int argc, char **argv) {
    char **extra = xmalloc((size_t)argc * sizeof *extra);
    int    nextra = 0;
    int    no_open = 0;
+   bool   usual = true, rescan = false;
+
+   if (argc == 4 && !strcmp(argv[1], "--probe")) return probe_main(argv[2], argv[3]);
    bool   allow_control = false;
    char  *site_arg = NULL;
 
@@ -1486,6 +1717,10 @@ int main(int argc, char **argv) {
          site_arg = argv[++i];
       else if (!strcmp(argv[i], "--scan") && i + 1 < argc)
          extra[nextra++] = argv[++i];
+      else if (!strcmp(argv[i], "--only-scan"))
+         usual = false;
+      else if (!strcmp(argv[i], "--rescan"))
+         rescan = true;
       else if (!strcmp(argv[i], "--allow-control"))
          allow_control = true;
       else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v"))
@@ -1502,6 +1737,8 @@ int main(int argc, char **argv) {
          printf("pluginhost — your CLAP and VST3 plugins, played in a browser\n\n"
                 "  --port N          listen on 127.0.0.1:N (default 7777)\n"
                 "  --scan PATH       also scan this folder, or load this one plugin\n"
+                "  --only-scan       leave out the usual plugin folders\n"
+                "  --rescan          look at every plugin again, not only changed ones\n"
                 "  --page FILE       serve this page.html at /\n"
                 "  --site DIR        serve the files in DIR (default: the folder that\n"
                 "                    holds soupjam/index.html, if one is found)\n"
@@ -1523,7 +1760,7 @@ int main(int argc, char **argv) {
 
    char *exe = exe_path(argv[0]);
    char *dir = parent_of(exe);
-   free(exe);
+   self_path = exe;
    if (!page_path) {
       char *p = path_join(dir, "page.html");
       if (is_file(p)) page_path = p; else free(p);
@@ -1552,7 +1789,8 @@ int main(int argc, char **argv) {
    control_setup(allow_control);
 
    say("pluginhost: scanning for CLAP and VST3 plugins…");
-   scan_all(extra, nextra);
+   plugin_thread_init();
+   scan_all(extra, nextra, usual, rescan);
    int clap_n = 0, vst3_n = 0;
    for (int i = 0; i < nfound; i++)
       if (found[i].be == &clap_backend) clap_n++; else vst3_n++;

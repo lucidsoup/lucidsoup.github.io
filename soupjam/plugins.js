@@ -30,13 +30,16 @@ const DEBOUNCE_MS = 350;
 
 const isInstrument = p => /(^|,)\s*(instrument|synth|sampler)/i.test(p.features || '') || /Instrument/.test(p.features || '');
 
-/** Which of a plug-in's parameters the room gets to turn: the first 64 that can be set. */
+/** Which of a plug-in's parameters the room gets to turn: the first 64 that can be set.
+    They start (and reset) where the plug-in itself starts. Its stated default is often
+    something else, and sending that would change the sound before anyone touched a knob. */
 export function pickParams(list) {
     const out = [];
     for (const q of list || []) {
         if (out.length >= MAX_PARAMS) break;
+        if (/^(reserved|unused)[ _-]?\d*$/i.test(q.name || '')) continue;   // placeholders, not knobs
         if (q.readonly || q.bypass || !Number.isFinite(q.min) || !Number.isFinite(q.max) || q.max <= q.min) continue;
-        out.push({ i: q.id >>> 0, n: cleanText(q.name, 32) || 'Param', lo: q.min, hi: q.max, d: Number.isFinite(q.default) ? q.default : q.min, st: !!(q.stepped || q.enum) });
+        out.push({ i: q.id >>> 0, n: cleanText(q.name, 32) || 'Param', lo: q.min, hi: q.max, d: [q.value, q.default].find(Number.isFinite) ?? q.min, st: !!(q.stepped || q.enum) });
     }
     return out;
 }
@@ -208,12 +211,13 @@ export class Plugins {
         const N = Math.round(loopSec * play);
         const retune = tr.type === 'plugin' && tr.p.tune !== 'as is';
         const rate = retune ? Math.round(play * RETUNE) : play;   // what the plug-in is told
+        const bpm = p.bpm * rate / play;                          // the room's tempo, by the plug-in's clock
         const values = pl => pl.params.map(q => [q.i, Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d]);
 
         // Two loops back to back: the second one carries the first one's tails.
         let chans;
         if (tr.type === 'plugin' && tr.pl) {
-            const r = await this.helper.render({ id: tr.pl.id, rate, frames: 2 * N, params: values(tr.pl), notes: loopNotes(p, tr, play, 2), input: null });
+            const r = await this.helper.render({ id: tr.pl.id, rate, bpm, frames: 2 * N, params: values(tr.pl), notes: loopNotes(p, tr, play, 2), input: null });
             chans = r.channels;
         } else if (tr.type === 'plugin') {
             return;                 // an empty plug-in track renders nothing
@@ -225,7 +229,7 @@ export class Plugins {
         if (chans.length === 1) chans = [chans[0], chans[0]];
         chans = chans.slice(0, 2);
         for (const fx of tr.fx) {
-            const r = await this.helper.render({ id: fx.id, rate, frames: 2 * N, params: values(fx), notes: [], input: chans });
+            const r = await this.helper.render({ id: fx.id, rate, bpm, frames: 2 * N, params: values(fx), notes: [], input: chans });
             if (r.channels.length) chans = r.channels.length === 1 ? [r.channels[0], r.channels[0]] : r.channels.slice(0, 2);
         }
         // Somebody changed the track while it rendered: this one is already old.
