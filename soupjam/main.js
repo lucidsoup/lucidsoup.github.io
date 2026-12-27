@@ -705,9 +705,15 @@ async function idbLoadAll() {
 function myName() { return cleanText($('#name').value, 20) || 'Guest'; }
 
 /** The invite link. The key sits after the #, which a browser never sends to a server. */
+// A page served by the local helper lives at 127.0.0.1, which only this computer
+// can open. Its invite links point at the public SoupJam, where a friend joins
+// with nothing but a browser.
+const PUBLIC_PAGE = 'https://www.lucidsoup.com/soupjam/';
+
 function roomLink(code) {
     const k = net.invite && net.invite.key;
-    return location.origin + location.pathname + '?room=' + code + (k ? '#k=' + k : '');
+    const page = helper.present ? PUBLIC_PAGE : location.origin + location.pathname;
+    return page + '?room=' + code + (k ? '#k=' + k : '');
 }
 
 /** Reads a room code and key from a pasted invite link, or a bare code. */
