@@ -284,6 +284,12 @@ export class Control {
             this.media.app.toast('The helper refused: ' + String(e.message || e).slice(0, 120));
             return;
         }
+        // The share or the asker can go away while the helper was answering.
+        if (this.grant || !this.media.mine || !a.conn.open) {
+            if (!this.grant) this.helper.disarm().catch(() => { /* it disarms by itself after 3 s */ });
+            try { a.conn.send({ t: 'deny', why: this.grant ? 'busy' : 'noshare' }); } catch (e) { /* */ }
+            return;
+        }
         const g = { id, conn: a.conn, keys: !!keys, screen };
         // The heartbeat: while this page keeps calling, the helper stays armed.
         g.timer = setInterval(() => { this.helper.arm(screen, g.keys).catch(() => this.stop('helper')); }, 1000);

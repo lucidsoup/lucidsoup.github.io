@@ -1,0 +1,348 @@
+/* ===========================================================================
+   dream.css — the welcome question and the heading over the bowl.
+
+   See dream.js. The colours are the site tokens from lucid.css. The lettering
+   is SVG strokes (Lucid Reverie), so no font file is loaded for it.
+   =========================================================================== */
+
+/* ---------------- Lucid Reverie lettering ---------------- */
+.reverie { display: block; width: 100%; height: auto; overflow: visible; }
+.reverie .rv-ink,
+.reverie .rv-glow,
+.reverie .rv-shine { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.reverie .rv-ink   { stroke: var(--rv-ink); stroke-width: 7.5; }
+.reverie .rv-glow  { stroke: var(--rv-ink); stroke-width: 17; opacity: .55; filter: var(--rv-blur); }
+.reverie .rv-shine { stroke: #F6F1FA; stroke-width: 1.4; opacity: .7; transform: translate(-1.2px, -1.6px); }
+.reverie .rv-dot   { fill: var(--rv-ink); }
+
+/* Each letter drifts on its own clock, as if it floats. */
+.reverie .rv-bob {
+    transform-box: fill-box; transform-origin: 50% 60%;
+    animation: rvBob 6.4s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.53s);
+}
+@keyframes rvBob {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    30%      { transform: translateY(-4px) rotate(-2.4deg); }
+    65%      { transform: translateY(3px) rotate(1.8deg); }
+}
+/* The colours flow through the letters. */
+.reverie { animation: rvHue 14s linear infinite; }
+@keyframes rvHue { to { filter: hue-rotate(360deg); } }
+
+/* The question writes itself in, one letter after another. */
+#dream-gate .reverie--q .rv-ink {
+    stroke-dasharray: 1; stroke-dashoffset: 1;
+    animation: rvWrite 1.15s cubic-bezier(.5,.05,.25,1) forwards;
+    animation-delay: calc(.35s + var(--i, 0) * .11s);
+}
+#dream-gate .reverie--q .rv-glow,
+#dream-gate .reverie--q .rv-shine,
+#dream-gate .reverie--q .rv-dot {
+    opacity: 0;
+    animation: rvFade .9s ease forwards;
+    animation-delay: calc(.9s + var(--i, 0) * .11s);
+}
+#dream-gate .reverie--q .rv-glow { --rv-to: .55; }
+#dream-gate .reverie--q .rv-shine { --rv-to: .7; }
+@keyframes rvWrite { to { stroke-dashoffset: 0; } }
+@keyframes rvFade { to { opacity: var(--rv-to, 1); } }
+
+/* ---------------- before the answer ----------------
+   dream.js puts `dream-ask` on <html> in <head>, so the hero stays dark until
+   the question is up. Only the hero: a section someone was linked to shows. */
+:root.dream-ask .hero-content { visibility: hidden; }
+
+#dream-gate {
+    --px: 0; --py: 0;
+    position: fixed; inset: 0; z-index: 9000;
+    display: grid; place-items: center;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 90% at 50% 40%, rgba(35,25,45,.35), rgba(22,15,29,.92) 70%),
+        rgba(22,15,29,.55);
+    opacity: 0;
+    transition: opacity .9s ease, filter 1s ease, transform 1.1s cubic-bezier(.6,0,.3,1);
+}
+#dream-gate.open { opacity: 1; }
+
+/* The haze: four soft clouds of colour, turning slowly. */
+.dream-haze { position: absolute; inset: -20%; pointer-events: none; filter: blur(60px) saturate(1.3); }
+.dream-haze i {
+    position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%;
+    mix-blend-mode: screen; opacity: .55;
+    animation: hazeDrift 26s ease-in-out infinite alternate;
+    transition: background 1.2s ease, opacity 1.2s ease;
+}
+.dream-haze i:nth-child(1) { left: 8%;  top: 10%; background: #8A5CF6; }
+.dream-haze i:nth-child(2) { right: 6%; top: 18%; background: #E84393; animation-duration: 31s; animation-delay: -9s; }
+.dream-haze i:nth-child(3) { left: 26%; bottom: 4%; background: #2EC4B6; animation-duration: 23s; animation-delay: -4s; opacity: .38; }
+.dream-haze i:nth-child(4) { right: 22%; bottom: 10%; background: #3a1d6e; animation-duration: 37s; animation-delay: -17s; }
+@keyframes hazeDrift {
+    0%   { transform: translate(0,0) scale(1); }
+    50%  { transform: translate(6vmax,-4vmax) scale(1.18); }
+    100% { transform: translate(-5vmax,5vmax) scale(.9); }
+}
+/* Point at an answer and the dream leans that way. */
+#dream-gate[data-lean="dream"] .dream-haze i:nth-child(3) { background: #E84393; opacity: .6; }
+#dream-gate[data-lean="dream"] .dream-haze i:nth-child(4) { background: #9A72FF; }
+#dream-gate[data-lean="wake"]  .dream-haze i:nth-child(1) { background: #2EC4B6; }
+#dream-gate[data-lean="wake"]  .dream-haze i:nth-child(2) { background: #FFD978; opacity: .3; }
+
+/* Motes: small lights rising through the haze. */
+.dream-motes { position: absolute; inset: 0; pointer-events: none; }
+.dream-motes i {
+    position: absolute; bottom: -10px; width: 5px; height: 5px; border-radius: 50%;
+    background: #7EE8DD; box-shadow: 0 0 10px 2px rgba(126,232,221,.7);
+    opacity: 0; animation: moteRise 11s linear infinite;
+}
+.dream-motes i:nth-child(3n)   { background: #E84393; box-shadow: 0 0 10px 2px rgba(232,67,147,.7); width: 4px; height: 4px; }
+.dream-motes i:nth-child(3n+1) { background: #9A72FF; box-shadow: 0 0 12px 2px rgba(154,114,255,.7); }
+.dream-motes i:nth-child(1)  { left: 4%;  animation-delay: -1s;  animation-duration: 13s; }
+.dream-motes i:nth-child(2)  { left: 11%; animation-delay: -7s; }
+.dream-motes i:nth-child(3)  { left: 17%; animation-delay: -3s;  animation-duration: 9s; }
+.dream-motes i:nth-child(4)  { left: 23%; animation-delay: -10s; }
+.dream-motes i:nth-child(5)  { left: 29%; animation-delay: -5s;  animation-duration: 14s; }
+.dream-motes i:nth-child(6)  { left: 34%; animation-delay: -8s; }
+.dream-motes i:nth-child(7)  { left: 40%; animation-delay: -2s;  animation-duration: 12s; }
+.dream-motes i:nth-child(8)  { left: 46%; animation-delay: -9s; }
+.dream-motes i:nth-child(9)  { left: 52%; animation-delay: -4s;  animation-duration: 10s; }
+.dream-motes i:nth-child(10) { left: 58%; animation-delay: -6s; }
+.dream-motes i:nth-child(11) { left: 63%; animation-delay: -11s; animation-duration: 13s; }
+.dream-motes i:nth-child(12) { left: 69%; animation-delay: -1.5s; }
+.dream-motes i:nth-child(13) { left: 74%; animation-delay: -7.5s; animation-duration: 9.5s; }
+.dream-motes i:nth-child(14) { left: 80%; animation-delay: -3.5s; }
+.dream-motes i:nth-child(15) { left: 85%; animation-delay: -10.5s; animation-duration: 12.5s; }
+.dream-motes i:nth-child(16) { left: 90%; animation-delay: -5.5s; }
+.dream-motes i:nth-child(17) { left: 95%; animation-delay: -8.5s; animation-duration: 11.5s; }
+.dream-motes i:nth-child(18) { left: 50%; animation-delay: -12s; }
+@keyframes moteRise {
+    0%   { transform: translate(0, 0); opacity: 0; }
+    12%  { opacity: .9; }
+    50%  { transform: translate(18px, -55vh); }
+    85%  { opacity: .7; }
+    100% { transform: translate(-12px, -108vh); opacity: 0; }
+}
+
+.dream-inner {
+    position: relative; z-index: 2;
+    width: min(94vw, 980px);
+    display: flex; flex-direction: column; align-items: center;
+    gap: clamp(1.2rem, 4vh, 2.6rem);
+    transform: translate(calc(var(--px) * -14px), calc(var(--py) * -10px));
+    transition: transform .6s cubic-bezier(.2,.8,.2,1);
+}
+.dream-q { margin: 0; width: min(92vw, 900px); }
+
+/* ---------------- the answers: two drops of dream soup ----------------
+   Each answer is a ladle-drop of broth that drips (see soup() in dream.js). */
+.dream-answers { display: flex; gap: clamp(1.4rem, 8vw, 6rem); align-items: flex-start; justify-content: center; }
+.dream-orb {
+    --size: clamp(124px, 17vw, 184px);
+    position: relative; width: var(--size); height: calc(var(--size) * 1.5);
+    padding: 0; border: 0; background: none; cursor: pointer; color: #F6F1FA;
+    transform: translate(calc(var(--px) * 22px), calc(var(--py) * 16px));
+    transition: transform .5s cubic-bezier(.2,.8,.2,1), filter .3s ease;
+    animation: orbFloat 5.8s ease-in-out infinite;
+    -webkit-tap-highlight-color: transparent;
+}
+.dream-orb--wake { animation-delay: -2.9s; animation-duration: 6.6s; }
+@keyframes orbFloat {
+    0%, 100% { translate: 0 0; rotate: -1.5deg; }
+    50%      { translate: 0 -10px; rotate: 1.5deg; }
+}
+.soup-drop { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* The broth breathes, the drips stretch and let go, a drop falls. */
+.soup-body { transform-box: fill-box; transform-origin: 50% 60%; animation: soupWobble 5.2s ease-in-out infinite; }
+.dream-orb--wake .soup-body { animation-duration: 6.1s; animation-delay: -2s; }
+@keyframes soupWobble {
+    0%, 100% { transform: scale(1, 1); }
+    33%      { transform: scale(1.035, .965); }
+    66%      { transform: scale(.975, 1.03); }
+}
+.soup-drip {
+    transform-box: fill-box; transform-origin: 50% 0;
+    animation: dripStretch var(--d, 4s) ease-in-out infinite; animation-delay: var(--o, 0s);
+}
+@keyframes dripStretch {
+    0%   { transform: scaleY(.5); }
+    55%  { transform: scaleY(1.12); }
+    63%  { transform: scaleY(.78); }
+    100% { transform: scaleY(.5); }
+}
+.soup-fall {
+    transform-box: fill-box; transform-origin: 50% 50%;
+    animation: dripFall var(--d, 4s) ease-in infinite; animation-delay: var(--o, 0s);
+}
+@keyframes dripFall {
+    0%   { transform: translateY(-28px) scale(.6); opacity: 1; }
+    55%  { transform: translateY(4px) scale(1); opacity: 1; }
+    88%  { transform: translateY(58px) scale(.8, 1.15); opacity: .8; }
+    100% { transform: translateY(70px) scale(.5); opacity: 0; }
+}
+/* The surface slowly turns, and steam curls up off it. */
+.soup-swirl, .soup-bits { transform-box: view-box; transform-origin: 100px 84px; animation: soupTurn 22s linear infinite; }
+.soup-bits { animation-duration: 31s; }
+.dream-orb--wake :is(.soup-swirl, .soup-bits) { animation-direction: reverse; }
+@keyframes soupTurn { to { transform: rotate(360deg); } }
+.soup-steam path { opacity: 0; animation: steamUp 4.8s ease-in-out infinite; }
+.soup-steam path:nth-child(2) { animation-delay: -1.6s; }
+.soup-steam path:nth-child(3) { animation-delay: -3.2s; }
+@keyframes steamUp {
+    0%   { opacity: 0; transform: translateY(12px); }
+    40%  { opacity: .45; }
+    100% { opacity: 0; transform: translateY(-14px); }
+}
+/* The colours drift, slowly, like oil on broth. */
+.soup-drop { animation: brothHue 16s ease-in-out infinite alternate; }
+@keyframes brothHue { to { filter: hue-rotate(40deg); } }
+
+.dream-orb-word {
+    position: absolute; left: 50%; top: 42%; width: 60%;
+    transform: translate(-50%, -50%); pointer-events: none;
+    filter: drop-shadow(0 2px 6px rgba(22,15,29,.8));
+}
+.dream-orb--wake .dream-orb-word { width: 50%; }
+.dream-orb-hint {
+    position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
+    white-space: nowrap; pointer-events: none;
+    font-family: var(--lucid-mono); font-size: .7rem; letter-spacing: .22em; text-transform: uppercase;
+    color: rgba(246,241,250,.62);
+    transition: color .3s ease, letter-spacing .4s ease;
+}
+.dream-orb:hover, .dream-orb:focus-visible { filter: drop-shadow(0 0 20px rgba(126,232,221,.45)); }
+.dream-orb:focus-visible { outline: 2px dashed #7EE8DD; outline-offset: 6px; border-radius: 44%; }
+.dream-orb:hover .soup-drip, .dream-orb:focus-visible .soup-drip,
+.dream-orb:hover .soup-fall, .dream-orb:focus-visible .soup-fall { animation-duration: calc(var(--d, 4s) * .55); }
+.dream-orb:hover .dream-orb-hint, .dream-orb:focus-visible .dream-orb-hint { color: #7EE8DD; letter-spacing: .3em; }
+
+/* The answer melts: the soup slumps, runs down and is gone. */
+.dream-orb.popped { animation: none; }
+.dream-orb.popped .soup-drop { transform-origin: 50% 100%; animation: soupMelt .85s cubic-bezier(.55,0,.8,.4) forwards; }
+.dream-orb.popped .dream-orb-word { animation: wordSink .85s ease-in forwards; }
+@keyframes soupMelt {
+    0%   { transform: none; opacity: 1; filter: none; }
+    40%  { transform: scale(1.12, .82); }
+    100% { transform: translateY(60px) scale(.7, 1.6); opacity: 0; filter: blur(8px); }
+}
+@keyframes wordSink { to { transform: translate(-50%, 10%) scale(.9, 1.4); opacity: 0; filter: blur(4px); } }
+
+.dream-unsure {
+    background: none; border: 0; cursor: pointer; padding: .4rem .8rem;
+    font-family: var(--lucid-mono); font-size: .66rem; letter-spacing: .2em; text-transform: uppercase;
+    color: rgba(246,241,250,.42); margin-top: 1.2rem;
+}
+.dream-unsure:hover, .dream-unsure:focus-visible { color: #7EE8DD; outline: 1px dashed rgba(126,232,221,.5); outline-offset: 3px; }
+
+/* ---------------- leaving ----------------
+   Yes: you sink into the dream. The scene melts, swells and blurs away.
+   No: you wake. Two lids that were never shut open fast, with a flash. */
+#dream-gate.leave--dream {
+    opacity: 0; transform: scale(1.35) rotate(-4deg);
+    filter: blur(14px) hue-rotate(160deg) saturate(1.8);
+}
+#dream-gate.leave--all { opacity: 0; filter: blur(10px); }
+.dream-lid {
+    position: absolute; left: -5%; right: -5%; height: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(120% 100% at 50% 100%, #160F1D 60%, #23192D);
+}
+.dream-lid--top    { top: 0;    border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.dream-lid--bottom { bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+#dream-gate.leave--wake .dream-lid { animation: lidBlink .95s cubic-bezier(.7,0,.3,1) forwards; }
+#dream-gate.leave--wake { animation: wakeFlash 1.05s ease forwards; }
+#dream-gate.leave--wake .dream-inner,
+#dream-gate.leave--wake .dream-haze { transition: opacity .25s ease .3s; opacity: 0; }
+@keyframes lidBlink {
+    0%   { height: 0; }
+    35%  { height: 52%; }
+    55%  { height: 52%; }
+    100% { height: 0; }
+}
+@keyframes wakeFlash {
+    0%, 50% { opacity: 1; background-color: transparent; }
+    62%     { opacity: 1; background-color: rgba(126,232,221,.22); }
+    100%    { opacity: 0; background-color: transparent; }
+}
+
+/* ---------------- over the bowl ---------------- */
+.dream-path { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-height: 0; }
+.dream-path:empty { display: none; }
+.dream-path-title { margin: 0; width: clamp(200px, 32vw, 340px); }
+.dream-path-title:focus { outline: none; }
+.dream-path-sub {
+    font-family: var(--lucid-mono); font-size: .72rem; letter-spacing: .24em; text-transform: uppercase;
+    color: rgba(246,241,250,.66); margin: 0;
+}
+/* The path heading takes the place of the old tagline. */
+:root[data-dream] .hero-content > p { display: none; }
+
+.dream-switch {
+    display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap;
+    margin-top: 3.2rem;
+}
+.dream-switch:empty { display: none; }
+.dream-switch button {
+    background: rgba(9,4,20,.55); cursor: pointer;
+    border: 1px solid rgba(138,92,246,.3); border-radius: 999px;
+    color: rgba(236,230,255,.7);
+    font-family: var(--lucid-mono); font-size: .68rem; letter-spacing: .2em; text-transform: uppercase;
+    padding: .55rem 1rem; line-height: 1;
+    transition: color .2s, border-color .2s, background .2s;
+}
+.dream-switch button:hover, .dream-switch button:focus-visible {
+    color: #7EE8DD; border-color: rgba(46,196,182,.65); background: rgba(10,26,30,.8); outline: none;
+}
+.dream-switch .dream-flip { color: #E84393; border-color: rgba(232,67,147,.45); }
+
+/* ---------------- a cleaner front page ----------------
+   The wordmark used to jitter all the time (a .3s glitch loop over a .1s
+   scanline crawl). With a question and a bowl on the page, that was three
+   things moving for attention. Now the wordmark breathes, and the scanlines
+   are gone from the front page. */
+.hero .logo-container { font-size: clamp(1.6rem, 3.4vw, 2.6rem); }
+.hero .logo-text { animation: logoBreathe 7s ease-in-out infinite; }
+.hero .logo-text::before, .hero .logo-text::after { display: none; }
+.hero .scanlines { display: none; }
+.hero-content { gap: 1.1rem; }
+@keyframes logoBreathe {
+    0%, 100% { text-shadow: 0 0 10px #8A5CF6, 0 0 24px rgba(138,92,246,.6); }
+    50%      { text-shadow: 0 0 14px #E84393, 0 0 34px rgba(46,196,182,.55); }
+}
+/* The bowl gets the room the old tagline and glitch used. */
+:root[data-dream] #soup { --soup-reserve: 420px; }
+@media (max-width: 640px) {
+    :root[data-dream] #soup { --soup-reserve: 300px; }
+    .dream-orb { --size: 118px; }
+    .dream-orb-hint { font-size: .6rem; }
+    .dream-switch { margin-top: 2.8rem; }
+}
+
+/* ---------------- still ----------------
+   The spoon under the bowl and the system setting both stop the motion here
+   too. The answer still works; it just arrives without the show. */
+@media (prefers-reduced-motion: reduce) {
+    :root:not(.lucid-stirred) .reverie,
+    :root:not(.lucid-stirred) .reverie .rv-bob,
+    :root:not(.lucid-stirred) .dream-haze i,
+    :root:not(.lucid-stirred) .dream-motes i,
+    :root:not(.lucid-stirred) .dream-orb,
+    :root:not(.lucid-stirred) .soup-drop,
+    :root:not(.lucid-stirred) .dream-orb :is(.soup-body, .soup-drip, .soup-fall, .soup-swirl, .soup-bits, .soup-steam path),
+    :root:not(.lucid-stirred) .hero .logo-text { animation: none !important; }
+    :root:not(.lucid-stirred) #dream-gate .reverie--q .rv-ink { stroke-dashoffset: 0; animation: none; }
+    :root:not(.lucid-stirred) #dream-gate .reverie--q :is(.rv-glow, .rv-shine, .rv-dot) { opacity: var(--rv-to, 1); animation: none; }
+    :root:not(.lucid-stirred) .dream-motes { display: none; }
+    :root:not(.lucid-stirred) #dream-gate { transition: none; }
+}
+:root.lucid-still .reverie,
+:root.lucid-still .reverie .rv-bob,
+:root.lucid-still .dream-haze i,
+:root.lucid-still .dream-motes i,
+:root.lucid-still .dream-orb,
+:root.lucid-still .soup-drop,
+:root.lucid-still .dream-orb :is(.soup-body, .soup-drip, .soup-fall, .soup-swirl, .soup-bits, .soup-steam path),
+:root.lucid-still .hero .logo-text { animation: none !important; }
+:root.lucid-still #dream-gate .reverie--q .rv-ink { stroke-dashoffset: 0; animation: none; }
+:root.lucid-still #dream-gate .reverie--q :is(.rv-glow, .rv-shine, .rv-dot) { opacity: var(--rv-to, 1); animation: none; }
+:root.lucid-still .dream-motes { display: none; }

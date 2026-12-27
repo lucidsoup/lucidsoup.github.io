@@ -11,10 +11,10 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
 import { Engine, renderWav } from './audio.js';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=4';
 import { UI } from './ui.js?v=3';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=3';
+import { Media } from './media.js?v=4';
 import { Helper } from './helper.js?v=1';
 
 const $ = sel => document.querySelector(sel);
@@ -37,7 +37,9 @@ let recTimer = null;
 // A bar-synced take remembers the tempo it was cut for, so a change can cancel it.
 let recSync = null;            // { bpm } while a synced take is armed or recording
 let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
+let recOpening = false;        // Rec is waiting for the input to open: ignore more presses
 let saveTimer = null;
+let keepOwnSong = false;       // this is a friend's song: do not save it over the person's own
 
 // ---- app surface used by the UI and the network ---------------------------------------
 
@@ -80,6 +82,7 @@ const app = {
     adoptProject(raw) {
         const p = sanitizeProject(raw);
         if (!p) return;
+        try { if (!keepOwnSong) { flushSave(); keepOwnSong = !!localStorage.getItem(SAVE_KEY); } } catch (e) { /* no storage */ }
         project = p;
         if (engine) engine.sync(project);
         ui.full();
@@ -470,10 +473,16 @@ function setRecState(s) {
 async function toggleRecord(trackId) {
     if (app.recState === 'armed') { audioIn.cancel(); return; }
     if (app.recState === 'rec') { audioIn.stop(); return; }
-    const openedHere = !audioIn.live;
-    if (openedHere && !(await openInput())) return;
-    if (openedHere) recOpenedInput = true;
-    if (ctx.state !== 'running') await ctx.resume();
+    if (recOpening) return;
+    recOpening = true;
+    try {
+        const openedHere = !audioIn.live;
+        if (openedHere && !(await openInput())) return;
+        if (openedHere) recOpenedInput = true;
+        if (ctx.state !== 'running') await ctx.resume();
+    } finally {
+        recOpening = false;
+    }
 
     let from, to, at = null, bars = 0;
     if (app.recLength !== 'free' && transport.playing) {
@@ -606,6 +615,7 @@ async function loadFile(file) {
             const rec = checkSample({ sid: s.sid, name: s.name, sr: s.sr, pcm: typeof s.pcm === 'string' ? unb64(s.pcm) : null });
             if (rec) { addSample(rec); net.sendSample(rec); }
         }
+        keepOwnSong = false;        // a song the person picked is theirs to save
         // Replace the song through ordinary ops so everyone in the room follows.
         for (const id of [...project.order]) app.op({ t: 'del', id });
         for (const k of ['bpm', 'swing', 'bars']) app.op({ t: 'set', path: k, v: p[k] });
@@ -631,11 +641,21 @@ function download(blob, name) {
 // ---- persistence (solo / host only: a guest's screen shows someone else's song) ------------
 
 function saveSoon() {
-    if (net.role === 'guest') return;
+    if (net.role === 'guest' || keepOwnSong) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(project)); } catch (e) { /* storage full */ }
-    }, 800);
+    saveTimer = setTimeout(writeSong, 800);
+}
+
+function writeSong() {
+    saveTimer = null;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(project)); } catch (e) { /* storage full */ }
+}
+
+/** Writes a waiting save now, before another song takes this one's place. */
+function flushSave() {
+    if (saveTimer === null) return;
+    clearTimeout(saveTimer);
+    writeSong();
 }
 
 function loadSong() {
@@ -727,6 +747,7 @@ const DENIED = {
     nokey: 'You need the whole invite link, not only the room code.',
     expired: 'This invite link has expired. Ask the host for a new one.',
     busy: 'The host has too many people waiting. Try again in a minute.',
+    full: 'This jam is full.',
     declined: 'The host did not let you in.',
     timeout: 'The host did not answer in time. Try again.',
 };
@@ -792,7 +813,7 @@ function bindLobby() {
         if (!validKey(key)) { $('#lobby-msg').textContent = DENIED.nokey; return; }
         ensureAudio();
         const ok = await net.join(c, 0, key);
-        if (!ok && !/^denied/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
+        if (!ok && !/^(denied|error)/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
     });
     $('#solo').addEventListener('click', () => { remember(); enterSolo(); });
     $('#code').addEventListener('input', e => {
@@ -803,40 +824,6 @@ function bindLobby() {
     });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
-
-    // Automated two-browser test hooks (used by the test script, never by people).
-    if (params.get('autotest') === 'host' && validCode(code)) {
-        ensureAudio();
-        net.host(code).then(okHost => {
-            if (!okHost || !validKey(inviteKey)) return;
-            net.invite = { key: inviteKey, expires: Date.now() + INVITE_TTLS['2h'], ttl: '2h' };
-            if (params.get('admit') === 'auto') app.onKnocks = list => list.forEach(k => net.decide(k.id, true));
-        });
-    }
-    if (params.get('autotest') === 'guest' && validCode(code)) selfTest(code, inviteKey);
-}
-
-async function selfTest(code, key) {
-    const out = (k, v) => { document.body.dataset[k] = v; };
-    out('test', 'joining');
-    ensureAudio();
-    if (!(await net.join(code, 0, key))) { out('test', 'join-failed'); return; }
-    out('tracks', String(project.order.length));
-    out('users', String(users.length));
-    await new Promise(r => setTimeout(r, 2500));
-    out('offset', String(Math.round(net.offset)));
-    out('rtt', String(Math.round(net.rtt || -1)));
-    // An edit must round-trip through the host and come back as an ordered broadcast.
-    const before = performance.now();
-    app.op({ t: 'set', path: 'bpm', v: 133 });
-    const t = project.tracks[project.order[0]];
-    app.op({ t: 'note', id: t.id, k: '7:31', v: { l: 1, v: 1 } });
-    await new Promise(r => setTimeout(r, 1500));
-    out('bpm', String(project.bpm));
-    out('note', String('7:31' in t.notes));
-    app.chat('hello from the test guest');
-    out('elapsed', String(Math.round(performance.now() - before)));
-    out('test', 'done');
 }
 
 // ---- start ----------------------------------------------------------------------------------
@@ -850,6 +837,7 @@ window.addEventListener('unhandledrejection', e => {
 
 bindLobby();
 bindInputPanel();
+window.addEventListener('pagehide', () => net.leave());
 ui.full();
 ui.showPane('edit');
 idbLoadAll();

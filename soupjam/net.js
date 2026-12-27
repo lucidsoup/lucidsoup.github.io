@@ -171,12 +171,18 @@ export class Net {
     _hostAccept(conn) {
         // Side channels (screen control) are opened by media.js, not by people joining.
         if (conn.metadata && conn.metadata.kind === 'ctl') { if (this.app.onCtl) this.app.onCtl(conn); else conn.close(); return; }
-        if (this.conns.size >= 15) { conn.on('open', () => conn.close()); return; }
+        if (this.conns.size >= 15) {
+            conn.on('open', () => { try { conn.send({ type: 'denied', why: 'full' }); } catch (e) { /* */ } setTimeout(() => conn.close(), 400); });
+            return;
+        }
         const entry = { conn, user: null };
         this.conns.set(conn.peer, entry);
         conn.on('data', msg => this._hostMessage(entry, msg));
-        conn.on('close', () => this._hostDrop(conn.peer));
-        conn.on('error', () => this._hostDrop(conn.peer));
+        // Only this connection's own end counts: the same person may be back on a new one.
+        const gone = () => { if (this.conns.get(conn.peer) === entry) this._hostDrop(conn.peer); };
+        conn.on('close', gone);
+        conn.on('error', gone);
+        watchLink(conn, () => { gone(); try { conn.close(); } catch (e) { /* */ } });
     }
 
     _hostDrop(peerId) {
@@ -192,6 +198,7 @@ export class Net {
     _hostMessage(entry, msg) {
         if (!msg || typeof msg !== 'object') return;
         const from = entry.conn.peer;
+        if (msg.type === 'bye') { this._hostDrop(from); setTimeout(() => { try { entry.conn.close(); } catch (e) { /* */ } }, 100); return; }
         if (msg.type !== 'hello' && !entry.user) return;
         switch (msg.type) {
             case 'hello': {
@@ -309,12 +316,23 @@ export class Net {
             this.peer = peer;
             if (this.app.onPeer) this.app.onPeer(peer);
             this._guestSide(peer);
+            // A retry after the host left stays quiet: _hostLost says how it ends.
+            const fail = msg => { if (this.role === 'guest') return; resolve(false); if (!attempt) this.status('error', msg); };
             const go = () => {
                 this.myId = peer.id;
                 const conn = peer.connect(PREFIX + code, { reliable: true });
+                let waiting = false;
                 const timer = setTimeout(() => {
-                    if (this.role !== 'guest') { try { conn.close(); } catch (e) { /* */ } resolve(false); this.status('error', 'No jam with code ' + code + ' answered.'); }
+                    if (this.role !== 'guest') { try { conn.close(); } catch (e) { /* */ } fail('No jam with code ' + code + ' answered.'); }
                 }, 12000);
+                const lost = () => {
+                    if (this.hostConn !== conn) return;
+                    if (waiting && this.role === 'connecting') {
+                        // The host went away while we stood at the door.
+                        this.hostConn = null;
+                        fail('The host left before letting you in.');
+                    } else this._hostLost();
+                };
                 conn.on('open', () => {
                     this.hostConn = conn;
                     conn.send({ type: 'hello', name: this.app.me().name, key: this.joinKey || (this.invite && this.invite.key) || undefined });
@@ -324,26 +342,33 @@ export class Net {
                     if (msg && msg.type === 'waiting' && this.role === 'connecting') {
                         // At the door: the host has to say yes, which can take a while.
                         clearTimeout(timer);
+                        waiting = true;
                         this.status('waiting', code);
                         return;
                     }
                     if (msg && msg.type === 'denied' && this.role === 'connecting') {
                         clearTimeout(timer);
                         this.hostConn = null;
-                        const why = ['old', 'nokey', 'expired', 'busy', 'declined', 'timeout'].includes(msg.why) ? msg.why : 'declined';
+                        const why = ['old', 'nokey', 'expired', 'busy', 'full', 'declined', 'timeout'].includes(msg.why) ? msg.why : 'declined';
                         this.status('denied', why);
                         resolve(false);
                         return;
                     }
+                    if (msg && msg.type === 'bye') { lost(); return; }
                     this._guestMessage(msg);
                 });
-                conn.on('close', () => { if (this.hostConn === conn) this._hostLost(); });
-                conn.on('error', () => { if (this.hostConn === conn) this._hostLost(); });
+                conn.on('close', lost);
+                conn.on('error', lost);
+                watchLink(conn, () => { lost(); try { conn.close(); } catch (e) { /* */ } });
             };
             if (peer.open) go();
-            else peer.on('open', go);
+            else {
+                const broker = setTimeout(() => fail('Could not reach the PeerJS broker. Check your connection.'), 15000);
+                peer.on('open', () => { clearTimeout(broker); go(); });
+            }
             peer.on('error', err => {
-                if (err.type === 'peer-unavailable' && this.role !== 'guest') { resolve(false); this.status('error', 'No jam with code ' + code + '.'); }
+                if (err.type === 'peer-unavailable') fail('No jam with code ' + code + '.');
+                else if (!peer.open) fail('Could not reach the PeerJS broker. Check your connection.');
             });
         });
     }
@@ -436,6 +461,10 @@ export class Net {
                     return;
                 }
             }
+            // The room id is still taken, so the host is there after all and only our
+            // own link broke: knock again with the key we have.
+            const key = this.invite && this.invite.key;
+            if (key && await this.join(this.code, 0, key)) return;
         } else {
             for (let i = 0; i < 12; i++) {
                 await sleep(2000 + i * 300);
@@ -444,7 +473,7 @@ export class Net {
         }
         this.migrating = false;
         this.role = 'offline';
-        this.status('offline', 'The jam ended. Your copy of the song is still here.');
+        this.status('offline', 'The jam ended. Press Save song to keep your copy.');
     }
 
     // ---- sending --------------------------------------------------------------
@@ -483,6 +512,12 @@ export class Net {
         else if (this.role === 'host') this._broadcast({ type: 'sample', rec });
     }
 
+    /** The page is closing: say so, so nobody has to wait for the link to time out. */
+    leave() {
+        if (this.role === 'host') for (const e of this.conns.values()) { try { e.conn.send({ type: 'bye' }); } catch (err) { /* */ } }
+        else if (this.hostConn) { try { this.hostConn.send({ type: 'bye' }); } catch (err) { /* */ } }
+    }
+
     close() {
         clearInterval(this.pingTimer);
         for (const k of this.knocks.values()) clearTimeout(k.timer);
@@ -494,6 +529,23 @@ export class Net {
         this.peer = null;
         this.role = 'offline';
     }
+}
+
+const LINK_LOST_MS = 8000;
+
+/** Calls lost() once when a link dies without a goodbye. When the other browser
+ *  vanishes, WebRTC can sit at "disconnected" and PeerJS then never says "close".
+ *  A short network dropout goes back to "connected" and does not count. */
+function watchLink(conn, lost) {
+    const pc = conn.peerConnection;
+    if (!pc || !pc.addEventListener) return;
+    let timer = null, done = false;
+    const end = () => { if (!done) { done = true; clearTimeout(timer); lost(); } };
+    pc.addEventListener('iceconnectionstatechange', () => {
+        const s = pc.iceConnectionState;
+        if (s === 'failed') end();
+        else if (s === 'disconnected') { if (!timer) timer = setTimeout(end, LINK_LOST_MS); } else { clearTimeout(timer); timer = null; }
+    });
 }
 
 /** A share announcement carries on/off flags and nothing else. */
