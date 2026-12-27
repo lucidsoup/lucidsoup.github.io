@@ -15,7 +15,7 @@ try {
     globalThis.fetch = (p, o) => realFetch(BASE + p, o);
     const { Helper } = await import(repo + '/soupjam/helper.js?v=1');
     const S = await import(repo + '/soupjam/state.js');
-    const { Plugins, loopNotes } = await import(repo + '/soupjam/plugins.js?v=1');
+    const { Plugins, loopNotes } = await import(repo + '/soupjam/plugins.js?v=2');
     const helper = new Helper();
     const project = S.newProject();
     project.bpm = 120; project.bars = 1; project.swing = 0;

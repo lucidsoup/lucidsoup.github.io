@@ -20,7 +20,7 @@
      track's place. Until the first render arrives you hear it dry. */
 
 import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js';
-import { renderTrack } from './audio.js?v=2';
+import { renderTrack } from './audio.js?v=3';
 
 const PLAY_RATE = 43200;            // a multiple of 54, so 432/440 of the plug-in rate is a whole number
 const PLAY_RATE_LONG = 32400;       // for long loops, to stay under the room's size limit
@@ -129,7 +129,7 @@ export class Plugins {
         this.schedule(trackId, 0);
     }
 
-    remove(trackId, slot) { this.app.op({ t: 'plug', id: trackId, slot, pl: null, by: this.app.myId() || 'solo' }); this.schedule(trackId, 0); }
+    remove(trackId, slot) { this.app.op({ t: 'plug', id: trackId, slot, pl: null }); this.schedule(trackId, 0); }
 
     takeOver(trackId) { this.app.op({ t: 'by', id: trackId, by: this.app.myId() || 'solo' }); this.schedule(trackId, 0); }
 
@@ -165,6 +165,14 @@ export class Plugins {
     async render(trackId) {
         const b = this.busy.get(trackId);
         if (b) { b.again = true; return; }
+        // One render at a time across all tracks: the helper takes only a few at once,
+        // and a tempo change asks for every track together.
+        if (this._running && this._running !== trackId) {
+            this.waiting = this.waiting || new Set();
+            this.waiting.add(trackId);
+            return;
+        }
+        this._running = trackId;
         const job = { again: false };
         this.busy.set(trackId, job);
         if (this.app.ui) this.app.ui.refreshPlugNotes();
@@ -176,6 +184,12 @@ export class Plugins {
             this.app.toast('Plug-in render failed: ' + this.errors.get(trackId));
         } finally {
             this.busy.delete(trackId);
+            this._running = null;
+            if (this.waiting && this.waiting.size) {
+                const next = this.waiting.values().next().value;
+                this.waiting.delete(next);
+                setTimeout(() => this.render(next), 0);
+            }
             if (this.app.ui) this.app.ui.refreshPlugNotes();
         }
         if (job.again) this.schedule(trackId, 0);

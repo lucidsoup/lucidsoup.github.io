@@ -10,13 +10,13 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js';
-import { Engine, renderWav } from './audio.js?v=2';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
-import { UI } from './ui.js?v=4';
+import { Engine, renderWav } from './audio.js?v=3';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=4';
+import { UI } from './ui.js?v=5';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=3';
+import { Media } from './media.js?v=4';
 import { Helper } from './helper.js?v=1';
-import { Plugins } from './plugins.js?v=1';
+import { Plugins } from './plugins.js?v=2';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -57,6 +57,7 @@ const app = {
 
     /** Local edit: apply now, then send toward the host. */
     op(o) {
+        if (o && (o.t === 'by' || (o.t === 'plug' && o.by !== undefined)) && o.by !== (net.role === 'host' || net.role === 'guest' ? net.myId : 'solo')) return;
         const clean = applyOp(project, o);
         if (!clean) return;
         afterChange(clean);
@@ -68,7 +69,9 @@ const app = {
     },
 
     // Network callbacks.
-    hostApply(o) {
+    hostApply(o, from) {
+        // Only you can make your own computer render a track: a 'by' must name its sender.
+        if (o && (o.t === 'by' || (o.t === 'plug' && o.by !== undefined)) && o.by !== from) return null;
         const clean = applyOp(project, o);
         if (!clean) return null;
         afterChange(clean);
@@ -144,6 +147,7 @@ const app = {
     toggleRecord,
     loadSample,
     get inputLive() { return audioIn.live; },
+    roomId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
 };
 
 const net = new Net(app);
@@ -232,6 +236,10 @@ function renderLive() {
     }
     const box = $('#live-in');
     if (!box) return;
+    // Rows are rebuilt only when the set of feeds changes, so a slider being dragged stays.
+    const sig = [...feeds.entries()].map(([id, f]) => id + ':' + f.mute).join('|');
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
     box.textContent = '';
     box.hidden = !feeds.size;
     const h = document.createElement('h2');
@@ -407,7 +415,8 @@ function addSample(rec) {
     ensureBuffer(r.sid);
     // Rendered loops change with every knob turn: they live in memory only.
     if (!r.loop) idbPut(r);
-    ui.renderInspector();
+    // A loop is not a track's sample: the inspector (and a knob in someone's hand) stays.
+    if (!r.loop) ui.renderInspector();
 }
 
 /** Forgets rendered loops that no track points at any more (they can be megabytes each). */
@@ -786,7 +795,12 @@ function status(state, detail) {
         history.replaceState(null, '', '?room=' + net.code);
         $('#lobby').hidden = true;
         // Plug-in tracks this browser rendered on its own are still its own in the room.
-        if (plugins && state === 'host') for (const id of project.order) { const t = project.tracks[id]; if (t.by === 'solo' && net.myId) app.op({ t: 'by', id, by: net.myId }); }
+        if (state === 'host' && net.myId) {
+            for (const id of project.order) {
+                const t = project.tracks[id];
+                if (t.by && (t.by === 'solo' || (net.prevId && t.by === net.prevId))) app.op({ t: 'by', id, by: net.myId });
+            }
+        }
     }
     if (state === 'error' || state === 'taken' || state === 'waiting' || state === 'denied') {
         const m = $('#lobby-msg');
@@ -848,6 +862,10 @@ function bindLobby() {
     $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 
     // Automated two-browser test hooks (used by the test script, never by people).
+    // Only on a local test server: a link to the public site, or to the helper's
+    // page, must never be able to host a room that lets anyone in.
+    const testServer = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && !helper.present;
+    if (!testServer) return;
     if (params.get('autotest') === 'host' && validCode(code)) {
         ensureAudio();
         net.host(code).then(okHost => {

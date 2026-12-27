@@ -192,7 +192,8 @@ export class Engine {
         if (cur) { try { cur.src.stop(t); } catch (e) { /* */ } }
         const src = this.ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(ch.input);
+        // Past the channel's drive and tone: the render already went through them.
+        src.connect(ch.pan);
         const offset = Math.min(buf.duration, s * this.stepDur);
         src.start(t, offset);
         this.loops.set(tr.id, { src, sid: tr.loop.sid, end: t + buf.duration - offset });
@@ -468,7 +469,8 @@ export async function renderTrack(p, trackId, buffers, rate, loops) {
     const src = p.tracks[trackId];
     if (!src) return null;
     const stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops;
-    const frames = Math.round(steps * stepDur * rate);
+    // A whole number of frames per loop, the same count plugins.js cuts at.
+    const frames = Math.round(loopSteps(p) * stepDur * rate) * loops;
     const ctx = new OfflineAudioContext(2, frames, rate);
     const eng = new Engine(ctx, buffers, { raw: true });
     const tr = JSON.parse(JSON.stringify(src));

@@ -131,6 +131,8 @@ export class Net {
     async host(code, isMigration) {
         const Peer = await loadPeer();
         const keep = { invite: this.invite, known: new Set([...this.known, ...this.users.map(u => u.id)]) };
+        // Taking over as host changes this browser's room id; main.js moves its renders across.
+        this.prevId = isMigration ? this.myId : null;
         this.close();
         if (isMigration) {
             // The new host carries on with the old host's invite and lets back in
@@ -314,8 +316,14 @@ export class Net {
                 this.myId = peer.id;
                 const conn = peer.connect(PREFIX + code, { reliable: true });
                 const timer = setTimeout(() => {
-                    if (this.role !== 'guest') { try { conn.close(); } catch (e) { /* */ } resolve(false); this.status('error', 'No jam with code ' + code + ' answered.'); }
+                    if (this.role !== 'guest') {
+                        try { conn.close(); } catch (e) { /* */ }
+                        resolve(false);
+                        // A reconnect attempt failing is not the end: _hostLost tries again.
+                        if (!attempt) this.status('error', 'No jam with code ' + code + ' answered.');
+                    }
                 }, 12000);
+                this._pending = { resolve, timer, code, attempt };
                 conn.on('open', () => {
                     this.hostConn = conn;
                     conn.send({ type: 'hello', name: this.app.me().name, key: this.joinKey || (this.invite && this.invite.key) || undefined });
@@ -331,6 +339,7 @@ export class Net {
                     if (msg && msg.type === 'denied' && this.role === 'connecting') {
                         clearTimeout(timer);
                         this.hostConn = null;
+                        this.role = 'offline';
                         const why = ['old', 'nokey', 'expired', 'busy', 'declined', 'timeout'].includes(msg.why) ? msg.why : 'declined';
                         this.status('denied', why);
                         resolve(false);
@@ -338,14 +347,34 @@ export class Net {
                     }
                     this._guestMessage(msg);
                 });
-                conn.on('close', () => { if (this.hostConn === conn) this._hostLost(); });
-                conn.on('error', () => { if (this.hostConn === conn) this._hostLost(); });
+                const lost = () => {
+                    if (this.hostConn !== conn) return;
+                    if (this.role === 'connecting') {
+                        // Still at the door (or not yet in) when the host went away.
+                        clearTimeout(timer);
+                        this.hostConn = null;
+                        resolve(false);
+                        if (!attempt) { this.role = 'offline'; this.status('error', 'The host closed the jam before letting you in.'); }
+                        return;
+                    }
+                    this._hostLost();
+                };
+                conn.on('close', lost);
+                conn.on('error', lost);
             };
             if (peer.open) go();
             else peer.on('open', go);
-            peer.on('error', err => {
-                if (err.type === 'peer-unavailable' && this.role !== 'guest') { resolve(false); this.status('error', 'No jam with code ' + code + '.'); }
-            });
+            if (!this._errHooked) this._errHooked = new WeakSet();
+            if (!this._errHooked.has(peer)) {
+                this._errHooked.add(peer);
+                peer.on('error', err => {
+                    const p = this._pending;
+                    if (err.type !== 'peer-unavailable' || this.role === 'guest' || !p) return;
+                    clearTimeout(p.timer);
+                    p.resolve(false);
+                    if (!p.attempt) this.status('error', 'No jam with code ' + p.code + '.');
+                });
+            }
         });
     }
 
@@ -355,7 +384,7 @@ export class Net {
             case 'welcome': {
                 this.role = 'guest';
                 this.migrating = false;
-                this.users = Array.isArray(msg.users) ? msg.users.slice(0, 16) : [];
+                this.users = cleanUsers(msg.users) || [];
                 this.invite = cleanInvite(msg.invite) || this.invite;
                 // Rough offset until the first pong arrives.
                 this.offset = (Number(msg.hostNow) || 0) - performance.now();
@@ -381,7 +410,7 @@ export class Net {
             }
             case 'op': this.app.applyRemote(msg.op, msg.from); break;
             case 'transport': this.app.setTransport(msg.t); break;
-            case 'users': this.users = Array.isArray(msg.users) ? msg.users.slice(0, 16) : this.users; this.app.onUsers(this.users); break;
+            case 'users': this.users = cleanUsers(msg.users) || this.users; this.app.onUsers(this.users); break;
             case 'presence': this.app.onPresence(msg.from, msg.data); break;
             case 'media': { const data = cleanMedia(msg.data); if (data && typeof msg.from === 'string') this.app.onMedia(msg.from, data); break; }
             case 'chat': {
@@ -495,6 +524,14 @@ export class Net {
         this.peer = null;
         this.role = 'offline';
     }
+}
+
+/** The people list from the host: ids, names and colours from the palette only. */
+function cleanUsers(list) {
+    if (!Array.isArray(list)) return null;
+    return list.slice(0, 16).filter(u => u && typeof u.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(u.id)).map(u => ({
+        id: u.id, name: cleanText(u.name, 20) || 'Guest', color: COLORS.includes(u.color) ? u.color : COLORS[0],
+    }));
 }
 
 /** A share announcement carries on/off flags and nothing else. */

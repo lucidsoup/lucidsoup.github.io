@@ -18,7 +18,7 @@
    device only. */
 
 import { cleanText } from './state.js';
-import { Control } from './control.js?v=1';
+import { Control } from './control.js?v=2';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -45,7 +45,7 @@ export function musicSdp(sdp) {
     });
 }
 
-export { contentRect } from './control.js?v=1';
+export { contentRect } from './control.js?v=2';
 
 export class Media {
     /**
@@ -158,7 +158,12 @@ export class Media {
         if (!call) return;
         out.calls.set(id, call);
         const pc = call.peerConnection;
-        if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc); });
+        if (pc) {
+            pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc); });
+            // A call that was dropped unanswered (it can reach someone a moment before
+            // they are in the room) never connects: hang up and try again.
+            setTimeout(() => { if (out.calls.get(id) === call && pc.connectionState !== 'connected') { try { call.close(); } catch (e) { /* */ } } }, 12000);
+        }
         const lost = () => {
             if (out.calls.get(id) !== call) return;
             out.calls.delete(id);

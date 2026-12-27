@@ -61,16 +61,17 @@ export function cleanEvent(ev, keys) {
     return [kind, btn, '', Math.max(0, Math.min(1, a)), Math.max(0, Math.min(1, b))];
 }
 
-/** Which helper screen matches what the browser captured, by its size in pixels. */
-export function pickScreen(screens, w, h) {
-    if (!screens.length) return -1;
+/**
+ * The helper screens that could be the captured one, by size in pixels. One
+ * answer means SoupJam knows; more than one means the sharer has to say which,
+ * because a click on the wrong screen is worse than no click.
+ */
+export function screenCandidates(screens, w, h) {
+    if (!screens.length || !(w > 0 && h > 0)) return [];
     const exact = screens.filter(s => s.w === w && s.h === h);
-    if (exact.length === 1) return exact[0].index;
-    if (screens.length === 1) return screens[0].index;
-    // A scaled capture keeps the shape: take the only screen with the same aspect.
-    const shape = screens.filter(s => Math.abs(s.w / s.h - w / h) < 0.01);
-    if (shape.length === 1) return shape[0].index;
-    return exact.length ? exact[0].index : -1;
+    if (exact.length) return exact;
+    // A scaled capture keeps the shape.
+    return screens.filter(s => Math.abs(s.w / s.h - w / h) < 0.01);
 }
 
 export class Control {
@@ -135,6 +136,7 @@ export class Control {
                 notscreen: name + ' is sharing a window or a tab. Control needs a whole screen.',
                 busy: 'Someone else is controlling ' + name + "'s screen.",
                 screen: 'SoupJam could not tell which of ' + name + "'s screens is shared.",
+                noshare: name + ' is not sharing a screen right now.',
             }[msg.why] || (msg.t === 'revoke' ? name + ' took back control.' : name + ' said no.');
             this.media.app.toast(why);
             this.out.delete(sharerId);
@@ -242,7 +244,8 @@ export class Control {
             if (!this.helper.present) return refuse('nohelper');
             await this.helper.health();
             if (!this.helper.canControl) return refuse('nohelper');
-            if (this.media.mine.surface && this.media.mine.surface !== 'monitor') return refuse('notscreen');
+            // Only a whole screen: the picture must be the place the clicks land.
+            if (this.media.mine.surface !== 'monitor') return refuse('notscreen');
             if (this.grant) return refuse('busy');
             this.asks.set(id, { conn, keys: msg.keys === true });
             this._renderAsks();
@@ -254,36 +257,59 @@ export class Control {
             if (!g || g.conn !== conn || !Array.isArray(msg.ev)) return;
             const evs = msg.ev.slice(0, MAX_BATCH).map(e => cleanEvent(e, g.keys)).filter(Boolean);
             if (!evs.length) return;
-            try {
-                const r = await this.helper.input(evs);
-                if (r && r.paused && !g.pausedSaid) { g.pausedSaid = true; try { conn.send({ t: 'paused' }); } catch (e) { /* */ } setTimeout(() => { g.pausedSaid = false; }, 3000); }
-            } catch (e) {
-                if (e.status === 409 || e.status === 403) this.stop('helper');
-            }
+            // One batch at a time, in order: a button-up must never overtake its button-down.
+            this._inQ = (this._inQ || Promise.resolve()).then(async () => {
+                if (this.grant !== g) return;
+                try {
+                    const r = await this.helper.input(evs);
+                    if (r && r.paused && !g.pausedSaid) { g.pausedSaid = true; try { conn.send({ t: 'paused' }); } catch (e) { /* */ } setTimeout(() => { g.pausedSaid = false; }, 3000); }
+                } catch (e) {
+                    if (e.status === 409 || e.status === 403) this.stop('helper');
+                }
+            });
         }
     }
 
-    /** Sharer says yes (keys = mouse and keyboard) or no to someone who asked. */
-    async answer(id, yes, keys) {
+    /**
+     * Sharer says yes (keys = mouse and keyboard) or no to someone who asked.
+     * `screen` is set when the sharer picked which of several same-size screens.
+     */
+    async answer(id, yes, keys, screen) {
         const a = this.asks.get(id);
-        if (!a) return;
-        this.asks.delete(id);
-        this._renderAsks();
-        if (!yes) { try { a.conn.send({ t: 'deny', why: 'no' }); } catch (e) { /* */ } return; }
-        if (this.grant || !this.media.mine) { try { a.conn.send({ t: 'deny', why: this.grant ? 'busy' : 'noshare' }); } catch (e) { /* */ } return; }
-        let screen = -1;
+        if (!a || a.busy) return;
+        const deny = why => { try { a.conn.send({ t: 'deny', why }); } catch (e) { /* */ } };
+        if (!yes) { this.asks.delete(id); this._renderAsks(); deny('no'); return; }
+        if (this.grant || !this.media.mine) { this.asks.delete(id); this._renderAsks(); deny(this.grant ? 'busy' : 'noshare'); return; }
+        a.busy = true;
         try {
-            const v = this.media.mine.stream.getVideoTracks()[0];
-            const st = v && v.getSettings ? v.getSettings() : {};
-            screen = pickScreen(await this.helper.screens(), st.width | 0, st.height | 0);
+            if (!Number.isInteger(screen)) {
+                const v = this.media.mine.stream.getVideoTracks()[0];
+                const st = v && v.getSettings ? v.getSettings() : {};
+                const cands = screenCandidates(await this.helper.screens(), st.width | 0, st.height | 0);
+                if (!cands.length) { this.asks.delete(id); this._renderAsks(); deny('screen'); this.media.app.toast('SoupJam could not tell which screen you are sharing.'); return; }
+                if (cands.length > 1) {
+                    // Two screens of the same size: the sharer says which one the picture shows.
+                    a.busy = false;
+                    a.choose = { keys: !!keys, screens: cands };
+                    this._renderAsks();
+                    return;
+                }
+                screen = cands[0].index;
+            }
             if (keys) await this.helper.keys();
-            if (screen < 0) { try { a.conn.send({ t: 'deny', why: 'screen' }); } catch (e) { /* */ } this.media.app.toast('SoupJam could not tell which screen you are sharing.'); return; }
+            // Things can change during those calls: check again before arming.
+            if (this.grant || !this.media.mine || this.asks.get(id) !== a) { this.asks.delete(id); this._renderAsks(); deny(this.grant ? 'busy' : 'noshare'); return; }
             await this.helper.arm(screen, keys);
         } catch (e) {
-            try { a.conn.send({ t: 'deny', why: 'nohelper' }); } catch (err) { /* */ }
+            this.asks.delete(id);
+            this._renderAsks();
+            deny('nohelper');
             this.media.app.toast('The helper refused: ' + String(e.message || e).slice(0, 120));
             return;
         }
+        this.asks.delete(id);
+        this._renderAsks();
+        if (this.grant || !this.media.mine) { this.helper.disarm().catch(() => {}); deny(this.grant ? 'busy' : 'noshare'); return; }
         const g = { id, conn: a.conn, keys: !!keys, screen };
         // The heartbeat: while this page keeps calling, the helper stays armed.
         g.timer = setInterval(() => { this.helper.arm(screen, g.keys).catch(() => this.stop('helper')); }, 1000);
@@ -314,6 +340,16 @@ export class Control {
         box.textContent = '';
         for (const [id, a] of this.asks) {
             const name = this.media._name(id);
+            if (a.choose) {
+                box.append(el('div', { class: 'knock ctl-ask', role: 'alertdialog', 'aria-label': 'Which screen are you sharing?' }, [
+                    el('p', { text: 'Which screen are you sharing with ' + name + '? Their clicks land on the one you pick.' }),
+                    el('div', { class: 'knock-btns' }, [
+                        ...a.choose.screens.map(sc => el('button', { class: 'small', type: 'button', text: 'Screen ' + (sc.index + 1) + (sc.primary ? ' (main)' : sc.x < 0 ? ' (left)' : sc.x > 0 ? ' (right)' : ''), onclick: () => this.answer(id, true, a.choose.keys, sc.index) })),
+                        el('button', { class: 'small', type: 'button', text: 'No', onclick: () => this.answer(id, false) }),
+                    ]),
+                ]));
+                continue;
+            }
             box.append(el('div', { class: 'knock ctl-ask', role: 'alertdialog', 'aria-label': name + ' asks to control your screen' }, [
                 el('p', {}, [el('b', { text: name }), document.createTextNode(' asks to control your screen. They could click ' + (a.keys ? 'and type ' : '') + 'anywhere on it.')]),
                 el('div', { class: 'knock-btns' }, [

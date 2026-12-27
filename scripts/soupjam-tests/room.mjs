@@ -72,6 +72,16 @@ await wait(40);
 H.net.decide(H.knocks[0].id, true);
 ok(await pb, 'Sam let in with the new link');
 
+// A person at the door when the host goes away is told, not left waiting.
+{
+    const T = person('Temp'), W = person('Waiter');
+    await T.net.host('WAITZZ');
+    const pw = W.net.join('WAITZZ', 0, T.net.invite.key);
+    await wait(40);
+    killPeer(T.net.myId);
+    ok((await Promise.race([pw, wait(3000).then(() => 'hung')])) === false && W.net.role === 'offline', 'a knock ends when the host leaves');
+}
+
 // ---- screen share ----
 await H.media.startScreen();
 await wait(60);
@@ -130,6 +140,19 @@ await wait(40);
 ok(H.hlog[H.hlog.length - 1] === 'disarm' && !H.media.control.grant, 'stopping the share ends control');
 await H.media.startScreen();
 await wait(60);
+
+// Two screens of the same size: the sharer says which one.
+H.media.control.helper.screens = async () => [{ index: 0, x: 0, y: 0, w: 1920, h: 1080, primary: true }, { index: 1, x: 1920, y: 0, w: 1920, h: 1080, primary: false }];
+A.media.control.ask(hid, false);
+await wait(40);
+await H.media.control.answer(A.net.myId, true, false);
+await wait(20);
+ok(H.media.control.asks.get(A.net.myId).choose && !H.media.control.grant, 'two same-size screens: the sharer is asked which one');
+await H.media.control.answer(A.net.myId, true, false, 1);
+await wait(30);
+ok(H.media.control.grant && H.media.control.grant.screen === 1 && H.hlog.includes('arm 1 false'), 'the picked screen is armed');
+H.media.control.stop('host');
+await wait(30);
 
 // ---- live sound (a friend's Reason) ----
 const { fakeStream } = await import('./fakes.mjs');

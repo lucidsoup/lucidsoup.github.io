@@ -358,7 +358,9 @@ export class UI {
     _renderNote(t) {
         const P = this.app.plugins;
         if (!(t.pl || t.fx.length)) return null;
-        const who = P ? P.whoRenders(t) : null;
+        const me = this.app.roomId ? this.app.roomId() : null;
+        const u = this.users.find(x => x.id === t.by);
+        const who = t.by && (t.by === me || (!me && t.by === 'solo')) ? { me: true } : u ? { me: false, name: u.name } : null;
         const can = P && P.canRender(t);
         const err = P && P.errors.get(t.id);
         const busy = P && P.busy.has(t.id);
@@ -700,7 +702,7 @@ export class UI {
         // Row backgrounds and labels.
         g.font = (t.type === 'drum' ? '600 11px ' : '600 10px ') + 'var(--lucid-mono), ui-monospace, monospace';
         g.textBaseline = 'middle';
-        const base = t.type === 'synth' ? 12 * (t.p.octave + 1) : 48;
+        const base = t.type === 'synth' || t.type === 'plugin' ? 12 * (t.p.octave + 1) : 48;
         for (let r = 0; r < rows; r++) {
             const y = (rows - 1 - r) * H;
             const semitone = r % 12;

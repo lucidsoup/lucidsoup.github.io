@@ -29,7 +29,7 @@ const ctx = new Proxy({ currentTime: 0, sampleRate: 48000, destination: node('de
     },
 });
 const S = await import(repo + '/soupjam/state.js');
-const { Engine, A4 } = await import(repo + '/soupjam/audio.js?v=2');
+const { Engine, A4 } = await import(repo + '/soupjam/audio.js?v=3');
 ok(A4 === 432, 'concert pitch is A4 = 432');
 const buffers = new Map();
 const loopBuf = { duration: 2, length: 86400, sampleRate: 43200, numberOfChannels: 2 };
