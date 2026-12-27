@@ -15,9 +15,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=5"></script>
+<script type="module" src="main.js?v=6"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -89,7 +89,19 @@
         <span class="meter in-meter" data-track="input"><i></i></span>
       </div>
       <div id="in-knobs" class="knobs"></div>
-      <p class="hint">Plug in an instrument, interface or mic. Monitor plays it live on this device only. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
+      <button id="in-send" type="button" class="small send-btn" aria-pressed="false" disabled>Send live to the room</button>
+      <p class="hint">Plug in an instrument, interface or mic. Monitor plays it on this device only. <b>Send live</b> lets everyone hear it now; it arrives a moment late. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
+      <details class="howto">
+        <summary>Bring in Reason or another DAW</summary>
+        <ol>
+          <li>Send the DAW's output to an input that this browser can see. Use your audio interface's loopback input if it has one. Or use a virtual cable: VB-CABLE on Windows, BlackHole on a Mac. In Reason, open Preferences &gt; Audio and pick that device as the output.</li>
+          <li>Here, pick that input in the list above, for example <i>CABLE Output</i> or <i>BlackHole 2ch</i>.</li>
+          <li>Press <b>Send live to the room</b> to jam. To add a part that loops in time, press <b>● Rec</b> on a Sampler track while the song plays.</li>
+          <li>Set the DAW to the same tempo as this jam.</li>
+        </ol>
+      </details>
+    </div>
+    <div id="live-in" class="live-in" hidden aria-label="Live sound from other people">
     </div>
     <div id="chat">
       <h2>Chat</h2>

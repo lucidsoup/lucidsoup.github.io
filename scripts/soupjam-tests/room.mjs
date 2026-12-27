@@ -18,7 +18,8 @@ function person(name) {
     };
     const net = new Net(app);
     st.net = net;
-    st.media = new Media({ me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d) });
+    st.media = new Media({ me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n) => { st.live.set(id, n); }, onLiveGone: id => st.live.delete(id) });
+    st.live = new Map();
     return st;
 }
 const last = st => st.status[st.status.length - 1];
@@ -75,6 +76,18 @@ A.media.stopScreen();
 await wait(40);
 ok(!H.media.tiles.has(A.net.myId) && !B.media.tiles.has(A.net.myId), 'stopping removes the tile everywhere');
 
+// ---- live sound (a friend's Reason) ----
+const { fakeStream } = await import('./fakes.mjs');
+ok(B.media.startLive(fakeStream(false), 'CABLE Output') === true, 'Sam starts sending live sound');
+await wait(60);
+ok(H.live.get(B.net.myId) === 'Sam' && A.live.get(B.net.myId) === 'Sam', 'host and Theo hear Sam live');
+ok(B.media.liveCount() === 2, 'Sam sees two listeners');
+B.media.stopLive();
+await wait(40);
+ok(!H.live.has(B.net.myId) && !A.live.has(B.net.myId), 'stopping ends it for everyone');
+B.media.startLive(fakeStream(false), 'CABLE Output');
+await wait(60);
+
 // ---- the host leaves: Theo takes over, Sam gets back in without asking ----
 const hostId = H.net.myId;
 killPeer(hostId);
@@ -83,5 +96,7 @@ ok(A.net.role === 'host', 'earliest guest becomes host');
 await wait(3500);
 ok(B.net.role === 'guest' && A.knocks.length === 0, 'Sam reconnects by himself, no knock');
 ok(!B.media.tiles.has(hostId), 'old host tile is gone');
+await wait(2500);
+ok(A.live.get(B.net.myId) === 'Sam', 'live sound carries on to the new host');
 console.log(pass + ' passed');
 process.exit(0);

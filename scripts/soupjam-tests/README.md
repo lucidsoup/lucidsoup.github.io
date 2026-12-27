@@ -18,7 +18,7 @@ Each test prints one line for each check, then the number of checks that passed.
 - `unit.mjs`: the Opus music settings, the picture-area calculation, and the
   host relay of a share message.
 - `room.mjs`: the invite key, the door (wait, let in, say no), expired and
-  replaced links, screen share calls between all people in the room, a call
+  replaced links, screen share calls between all people in the room, live sound to the room, a call
   from outside the room, and a host that leaves.
 
 ## Limits

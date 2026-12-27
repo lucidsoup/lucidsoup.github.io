@@ -13,8 +13,8 @@ import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } fr
 import { Engine, renderWav } from './audio.js';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=3';
 import { UI } from './ui.js?v=3';
-import { AudioIn } from './input.js?v=1';
-import { Media } from './media.js?v=1';
+import { AudioIn } from './input.js?v=2';
+import { Media } from './media.js?v=2';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -152,7 +152,103 @@ const media = new Media({
     online: () => net.role === 'host' || net.role === 'guest',
     toast: msg => ui.toast(msg),
     sendMedia: d => net.sendMedia(d),
+    onLiveIn: (id, stream, name) => liveIn(id, stream, name),
+    onLiveGone: id => liveGone(id),
+    onLiveCount: () => renderLive(),
 });
+
+// ---- live sound from other people (a friend's Reason, a guitar) ------------------------
+
+const feeds = new Map();   // peerId -> { name, src, gain, meter, el, vol, mute }
+
+function liveIn(id, stream, name) {
+    ensureAudio();
+    liveGone(id, true);
+    // Chrome only lets a WebRTC stream into Web Audio while a media element holds it,
+    // so a silent <audio> keeps it flowing. What you hear goes through the mix below.
+    const el = new Audio();
+    el.muted = true;
+    el.srcObject = stream;
+    el.play().catch(() => { /* muted autoplay is allowed; if not, Web Audio still gets it in Firefox */ });
+    const src = ctx.createMediaStreamSource(stream), gain = ctx.createGain(), meter = ctx.createAnalyser();
+    meter.fftSize = 512;
+    const f = { name, src, gain, meter, el, vol: 0.9, mute: false };
+    gain.gain.value = f.vol * f.vol;
+    src.connect(gain).connect(engine.bus);
+    gain.connect(meter);
+    feeds.set(id, f);
+    renderLive();
+    ui.toast('Live sound from ' + name);
+}
+
+function liveGone(id, quiet) {
+    const f = feeds.get(id);
+    if (!f) return;
+    feeds.delete(id);
+    try { f.src.disconnect(); f.gain.disconnect(); } catch (e) { /* gone */ }
+    f.el.srcObject = null;
+    if (!quiet) renderLive();
+}
+
+function feedLevel(id) {
+    const f = feeds.get(id);
+    if (!f) return 0;
+    const a = f._buf || (f._buf = new Float32Array(512));
+    f.meter.getFloatTimeDomainData(a);
+    let pk = 0;
+    for (let i = 0; i < a.length; i++) pk = Math.max(pk, Math.abs(a[i]));
+    return pk;
+}
+
+/** The send button under Audio in, and one strip per incoming live feed. */
+function renderLive() {
+    const btn = $('#in-send');
+    if (btn) {
+        const on = media.sendingLive, n = media.liveCount();
+        btn.textContent = on ? '■ Stop live sound' + (n ? ' (' + n + ' hearing)' : '') : 'Send live to the room';
+        btn.classList.toggle('live', on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.disabled = !audioIn.live && !on;
+        btn.title = audioIn.live ? 'Everyone in the room hears this input live' : 'Pick an input first';
+    }
+    const box = $('#live-in');
+    if (!box) return;
+    box.textContent = '';
+    box.hidden = !feeds.size;
+    const h = document.createElement('h2');
+    h.textContent = 'Live in';
+    box.append(h);
+    for (const [id, f] of feeds) {
+        const vol = document.createElement('input');
+        Object.assign(vol, { type: 'range', min: 0, max: 1, step: 0.01, value: f.vol });
+        vol.setAttribute('aria-label', 'Volume of ' + f.name + "'s live sound");
+        vol.addEventListener('input', () => { f.vol = +vol.value; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); });
+        const mute = document.createElement('button');
+        mute.type = 'button';
+        mute.className = 'tog' + (f.mute ? ' on' : '');
+        mute.textContent = 'M';
+        mute.setAttribute('aria-label', 'Mute ' + f.name);
+        mute.addEventListener('click', () => { f.mute = !f.mute; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); renderLive(); });
+        const meter = document.createElement('span');
+        meter.className = 'meter';
+        meter.dataset.track = 'feed:' + id;
+        meter.append(document.createElement('i'));
+        const name = document.createElement('span');
+        name.className = 'feed-name';
+        name.textContent = '● ' + f.name;
+        const row = document.createElement('div');
+        row.className = 'feed';
+        row.append(name, vol, mute, meter);
+        box.append(row);
+    }
+}
+
+async function toggleLive() {
+    if (media.sendingLive) { media.stopLive(); return; }
+    if (!audioIn.live && !(await openInput())) return;
+    if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
+    renderLive();
+}
 window.soupjam = { app, net, media, get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
@@ -245,7 +341,7 @@ function frame() {
         const p = Math.floor(posAt(net.hostNow() - lat));
         step = p >= 0 ? p % loopSteps(project) : -1;
     }
-    ui.frame(step, id => (id === 'input' ? audioIn.level() : engine ? engine.level(id) : 0));
+    ui.frame(step, id => (id === 'input' ? audioIn.level() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
     requestAnimationFrame(frame);
 }
 
@@ -405,7 +501,7 @@ async function toggleRecord(trackId) {
     setRecState('idle');
     // Rec opened the input only for this take: close it, so the browser's
     // microphone light goes off. An input picked under Audio in stays open.
-    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live) { audioIn.close(); audioIn.onChange(); } }
+    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live && !media.sendingLive) { audioIn.close(); audioIn.onChange(); } }
     if (take === 'silent') return ui.toast('Nothing came in — check the input and its gain');
     if (!take) return;
     const tr = project.tracks[trackId];
@@ -448,7 +544,12 @@ function bindInputPanel() {
         sel.value = cur;
         $('#audio-in').classList.toggle('live', audioIn.live);
     };
-    audioIn.onChange = () => { fill(); ui.renderInspector(); };
+    audioIn.onChange = () => {
+        // With the input off there is nothing to send.
+        if (!audioIn.live && media.sendingLive) media.stopLive();
+        fill(); ui.renderInspector(); renderLive();
+    };
+    $('#in-send').addEventListener('click', toggleLive);
     sel.addEventListener('change', async () => {
         // A choice made here is the person's own: Rec must not close it afterwards.
         recOpenedInput = false;

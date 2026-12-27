@@ -62,6 +62,8 @@ export class Media {
         this.peer = null;
         this.mine = null;               // { stream, calls: Map<peerId, call>, retry: Map }
         this.tiles = new Map();         // peerId -> { call, stream, box, video, name, hidden }
+        this.liveOut = null;            // our live sound: { stream, calls, retry, label }
+        this.liveIn = new Map();        // peerId -> call carrying their live sound
         this.big = false;
         this._bindStatic();
     }
@@ -129,51 +131,95 @@ export class Media {
         const m = this.mine;
         if (!m) return;
         this.mine = null;
-        for (const c of m.calls.values()) { try { c.close(); } catch (e) { /* gone */ } }
-        for (const t of m.retry.values()) clearTimeout(t);
+        this._endOut(m);
         m.stream.getTracks().forEach(t => t.stop());
         this._dropTile('me');
         this.app.sendMedia({ screen: false });
         this.render();
     }
 
-    /** Calls everyone in the room who is not watching yet; hangs up on people who left. */
+    /** Calls everyone in the room who is not getting our shares yet; hangs up on people who left. */
     reconcile() {
-        const m = this.mine;
-        if (!m || !this.peer || this.peer.destroyed || !this.peer.open) return;
+        if (!this.peer || this.peer.destroyed || !this.peer.open) return;
         const ids = this.app.users().map(u => u.id).filter(id => id !== this.app.myId());
-        for (const [id, c] of m.calls) if (!ids.includes(id)) { try { c.close(); } catch (e) { /* */ } m.calls.delete(id); }
-        for (const id of ids) {
-            if (m.calls.has(id) || m.calls.size >= MAX_VIEWERS) continue;
-            let call;
-            try {
-                call = this.peer.call(id, m.stream, { metadata: { kind: 'screen' }, sdpTransform: musicSdp });
-            } catch (e) { continue; }
-            if (!call) continue;
-            m.calls.set(id, call);
-            const pc = call.peerConnection;
-            if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc); });
-            const lost = () => {
-                if (!this.mine || this.mine.calls.get(id) !== call) return;
-                this.mine.calls.delete(id);
-                this.render();
-                // A dropped viewer who is still in the room gets called again.
-                clearTimeout(this.mine.retry.get(id));
-                this.mine.retry.set(id, setTimeout(() => this.reconcile(), 1500));
-            };
-            call.on('close', lost);
-            call.on('error', lost);
+        for (const [kind, out] of [['screen', this.mine], ['live', this.liveOut]]) {
+            if (!out) continue;
+            for (const [id, c] of out.calls) if (!ids.includes(id)) { try { c.close(); } catch (e) { /* */ } out.calls.delete(id); }
+            for (const id of ids) {
+                if (out.calls.has(id) || out.calls.size >= MAX_VIEWERS) continue;
+                this._callOut(kind, out, id);
+            }
         }
         this.render();
     }
 
+    _callOut(kind, out, id) {
+        let call;
+        try {
+            call = this.peer.call(id, out.stream, { metadata: { kind }, sdpTransform: musicSdp });
+        } catch (e) { return; }
+        if (!call) return;
+        out.calls.set(id, call);
+        const pc = call.peerConnection;
+        if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc); });
+        const lost = () => {
+            if (out.calls.get(id) !== call) return;
+            out.calls.delete(id);
+            this.render();
+            if (out.stopped) return;
+            // A dropped listener who is still in the room gets called again.
+            clearTimeout(out.retry.get(id));
+            out.retry.set(id, setTimeout(() => this.reconcile(), 1500));
+        };
+        call.on('close', lost);
+        call.on('error', lost);
+    }
+
+    _endOut(out) {
+        out.stopped = true;
+        for (const c of out.calls.values()) { try { c.close(); } catch (e) { /* gone */ } }
+        for (const t of out.retry.values()) clearTimeout(t);
+        out.calls.clear();
+    }
+
+    // ---- live sound to the room (a friend in Reason, a guitar, a synth) -------------------
+
+    get sendingLive() { return !!this.liveOut; }
+
+    /** Sends a stream (the Audio in input after Gain) to everyone in the room. */
+    startLive(stream, label) {
+        if (this.liveOut || !stream) return;
+        if (!this.app.online()) { this.app.toast('Start or join a jam first'); return false; }
+        for (const t of stream.getAudioTracks()) { try { t.contentHint = 'music'; } catch (e) { /* */ } }
+        this.liveOut = { stream, label: cleanText(label, 40), calls: new Map(), retry: new Map() };
+        this.reconcile();
+        this.app.sendMedia({ live: true });
+        this.render();
+        return true;
+    }
+
+    stopLive() {
+        const out = this.liveOut;
+        if (!out) return;
+        this.liveOut = null;
+        this._endOut(out);
+        this.app.sendMedia({ live: false });
+        this.render();
+    }
+
+    liveCount() { return this.liveOut ? this.liveOut.calls.size : 0; }
+
     _tune(pc) {
         for (const s of pc.getSenders()) {
-            if (!s.track || s.track.kind !== 'video' || !s.getParameters) continue;
+            if (!s.track || !s.getParameters) continue;
             const p = s.getParameters();
             if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-            p.encodings[0].maxBitrate = VIDEO_BITRATE;
-            p.degradationPreference = 'maintain-resolution';
+            if (s.track.kind === 'video') {
+                p.encodings[0].maxBitrate = VIDEO_BITRATE;
+                p.degradationPreference = 'maintain-resolution';
+            } else {
+                p.encodings[0].maxBitrate = 256000;     // music, not a phone call
+            }
             s.setParameters(p).catch(() => { /* the browser keeps its own choice */ });
         }
     }
@@ -182,11 +228,22 @@ export class Media {
 
     _incoming(call) {
         const kind = call.metadata && call.metadata.kind;
-        if (kind !== 'screen' || !this._member(call.peer)) {
+        if ((kind !== 'screen' && kind !== 'live') || !this._member(call.peer)) {
             try { call.close(); } catch (e) { /* */ }
             return;
         }
         call.answer(undefined, { sdpTransform: musicSdp });
+        if (kind === 'live') {
+            const id = call.peer;
+            call.on('stream', stream => { if (this.app.onLiveIn) this.app.onLiveIn(id, stream, this._name(id)); });
+            const gone = () => { if (this.liveIn.get(id) === call) { this.liveIn.delete(id); if (this.app.onLiveGone) this.app.onLiveGone(id); } };
+            const prev = this.liveIn.get(id);
+            if (prev && prev !== call) { try { prev.close(); } catch (e) { /* */ } }
+            this.liveIn.set(id, call);
+            call.on('close', gone);
+            call.on('error', gone);
+            return;
+        }
         call.on('stream', stream => this._showTile(call.peer, call, stream));
         const gone = () => { const t = this.tiles.get(call.peer); if (t && t.call === call) this._dropTile(call.peer); };
         call.on('close', gone);
@@ -203,6 +260,8 @@ export class Media {
     onMedia(from, data) {
         if (!data || typeof data !== 'object') return;
         if (data.screen === false) this._dropTile(from);
+        if (data.live === false) { const c = this.liveIn.get(from); if (c) { this.liveIn.delete(from); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(from); } }
+        if (data.live === true && from !== this.app.myId()) this.app.toast(this._name(from) + ' is sending live sound');
         if (data.screen === true && from !== this.app.myId()) this.app.toast(this._name(from) + ' is sharing a screen');
     }
 
@@ -210,6 +269,7 @@ export class Media {
     usersChanged() {
         const ids = new Set(this.app.users().map(u => u.id));
         for (const id of [...this.tiles.keys()]) if (id !== 'me' && !ids.has(id)) this._dropTile(id);
+        for (const id of [...this.liveIn.keys()]) if (!ids.has(id)) { const c = this.liveIn.get(id); this.liveIn.delete(id); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(id); }
         this.reconcile();
         this.render();
     }
@@ -217,6 +277,8 @@ export class Media {
     /** We left the room (or it ended): every share and tile goes. */
     offline() {
         this.stopScreen();
+        this.stopLive();
+        for (const id of [...this.liveIn.keys()]) { const c = this.liveIn.get(id); this.liveIn.delete(id); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(id); }
         for (const id of [...this.tiles.keys()]) this._dropTile(id);
         this.render();
     }
@@ -314,6 +376,7 @@ export class Media {
             stageBtn.hidden = this.tiles.size === 0;
             stageBtn.textContent = 'Screens · ' + this.tiles.size;
         }
+        if (this.app.onLiveCount) this.app.onLiveCount(this.liveCount());
         const mineTile = this.tiles.get('me');
         if (mineTile && this.mine) {
             const n = this.mine.calls.size;
