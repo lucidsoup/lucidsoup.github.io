@@ -12,11 +12,12 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=6';
-import { UI } from './ui.js?v=6';
+import { UI } from './ui.js?v=7';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=5';
 import { Helper } from './helper.js?v=2';
 import { Plugins } from './plugins.js?v=4';
+import { Controller } from './apc.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -369,13 +370,16 @@ function tick() {
     }
 }
 
+/** The step being heard now, or -1. */
+function stepNow() {
+    if (!transport.playing) return -1;
+    const lat = ctx && ctx.outputLatency ? ctx.outputLatency * 1000 : 30;
+    const p = Math.floor(posAt(net.hostNow() - lat));
+    return p >= 0 ? p % loopSteps(project) : -1;
+}
+
 function frame() {
-    let step = -1;
-    if (transport.playing) {
-        const lat = ctx && ctx.outputLatency ? ctx.outputLatency * 1000 : 30;
-        const p = Math.floor(posAt(net.hostNow() - lat));
-        step = p >= 0 ? p % loopSteps(project) : -1;
-    }
+    const step = stepNow();
     ui.frame(step, id => (id === 'input' ? audioIn.level() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
     requestAnimationFrame(frame);
 }
@@ -392,7 +396,54 @@ function ensureAudio() {
 
 // A worker keeps the scheduler ticking when the main thread is throttled.
 const timer = new Worker('./timer-worker.js');
-timer.onmessage = tick;
+let beat = 0;
+timer.onmessage = () => { tick(); if (++beat % 2 === 0) apc.tick(); };
+
+// ---- the APC40 -------------------------------------------------------------------------
+
+const APC_KEY = 'soupjam-apc';
+const APC_NOTE = {
+    on1: 'APC40 connected.', on2: 'APC40 mkII connected.', off: 'APC40 disconnected.',
+    none: 'No APC40 found. Plug it in and it connects by itself.',
+    busy: 'Another program is using the APC40. Turn it off there (SoupGrid 40, Resolume or Ableton Live), then connect again.',
+    blocked: 'The browser did not allow MIDI. Allow MIDI devices for this site, then connect again.',
+    nomidi: 'This browser cannot use MIDI controllers. Open SoupJam in Chrome, Edge or Firefox.',
+};
+const apc = new Controller({
+    get project() { return project; },
+    get recState() { return app.recState; },
+    ui,
+    op: o => app.op(o),
+    playing: () => transport.playing,
+    step: stepNow,
+    togglePlay: () => app.togglePlay(),
+    audio: () => app.audio(),
+    audition: (t, row, len) => app.audition(t, row, len),
+    toggleRecord: id => toggleRecord(id),
+    toast: m => ui.toast(m),
+    status(kind) {
+        $('#apc-note').textContent = APC_NOTE[kind];
+        // While waiting for one to be plugged in, the button turns it off too.
+        const on = kind === 'none' || kind.startsWith('on');
+        $('#apc-btn').textContent = on ? 'Disconnect APC40' : 'Connect APC40';
+        $('#apc-btn').setAttribute('aria-pressed', String(on));
+    },
+});
+
+function bindController() {
+    const btn = $('#apc-btn');
+    btn.addEventListener('click', async () => {
+        if (btn.getAttribute('aria-pressed') === 'true') { localStorage.removeItem(APC_KEY); apc.stop(); return; }
+        btn.disabled = true;
+        await apc.start();
+        btn.disabled = false;
+        if (btn.getAttribute('aria-pressed') === 'true') localStorage.setItem(APC_KEY, '1');
+    });
+    // It was on last time and the browser still allows it: connect without asking.
+    if (localStorage.getItem(APC_KEY) && navigator.permissions) {
+        navigator.permissions.query({ name: 'midi', sysex: true }).then(s => { if (s.state === 'granted') apc.start(); }).catch(() => { /* unknown permission */ });
+    }
+}
 
 // ---- samples --------------------------------------------------------------------------
 
@@ -896,7 +947,8 @@ window.addEventListener('unhandledrejection', e => {
 
 bindLobby();
 bindInputPanel();
-window.addEventListener('pagehide', () => net.leave());
+bindController();
+window.addEventListener('pagehide', () => { net.leave(); if (apc.on) apc.stop(); });
 ui.full();
 ui.showPane('edit');
 idbLoadAll();

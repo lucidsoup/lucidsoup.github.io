@@ -115,6 +115,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .dial:hover .d-cap, .knob.turning .d-cap { fill: #44345A; }
 .knob input:focus-visible + .dial { outline: 2px solid var(--mint); outline-offset: 1px; }
 .knob.turning .k-val { color: var(--mint); }
+.knob.in-hand .k-name { color: #F2C230; }
 .knob.pick { justify-content: flex-start; }
 .knob select { width: 100%; min-width: 0; margin-top: 9px; background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 5px 2px; min-height: 30px; font-size: 12px; }
 .knob-box summary {
@@ -251,7 +252,7 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .send-btn.live { background: var(--pink); color: #210812; border-color: var(--pink); }
 .howto { margin-top: 6px; font-size: 12.5px; color: var(--dim); }
 .howto summary { cursor: pointer; color: var(--violet-text); }
-.howto ol { padding-left: 18px; margin: 6px 0; line-height: 1.45; }
+.howto ol, .howto ul { padding-left: 18px; margin: 6px 0; line-height: 1.45; }
 .live-in { margin-top: 12px; }
 .feed { display: grid; grid-template-columns: 1fr 110px auto 32px; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; }
 .feed input[type="range"] { accent-color: var(--teal); width: 100%; }

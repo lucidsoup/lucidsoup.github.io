@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=12"></script>
+<script type="module" src="main.js?v=13"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -104,6 +104,24 @@
           <li>Press <b>Send live to the room</b> to jam. To add a part that loops in time, press <b>● Rec</b> on a Sampler track while the song plays.</li>
           <li>Set the DAW to the same tempo as this jam.</li>
         </ol>
+      </details>
+    </div>
+    <div id="controller">
+      <h2>Controller</h2>
+      <button id="apc-btn" type="button" class="small" aria-pressed="false">Connect APC40</button>
+      <p class="hint" id="apc-note" role="status">Play SoupJam from an Akai APC40 (the original or mkII).</p>
+      <details class="howto">
+        <summary>What the APC40 does</summary>
+        <ul>
+          <li><b>Pads</b>: notes of the selected track, 8 steps by 5 rows (the yellow frame). Hold a pad and press one to its right for a long note. Shift + pad: accent.</li>
+          <li><b>Arrows</b>: move the frame. With Shift: a bar, or an octave. <b>Clip Stop</b>: jump to that bar.</li>
+          <li><b>Scene buttons</b>: hear that row. On plug-in tracks they are silent.</li>
+          <li><b>Track Select</b>: pick a track. <b>Activator</b>: mute. <b>Solo</b>: solo. <b>Rec Arm</b>: record on a Sampler track.</li>
+          <li><b>Faders</b>: track volume and master. A fader takes hold when it meets the value on screen. <b>Crossfader</b>: DJ filter.</li>
+          <li><b>Top knobs</b>: Pan, or Delay (Sends / Send A), or Verb (User / Send B).</li>
+          <li><b>Right knobs</b>: the selected track's knobs, eight at a time (yellow names), plug-ins too. Device left and right: the next eight.</li>
+          <li><b>Play, Stop, Record, Tap Tempo</b>. Nudge or Cue Level: tempo. <b>Bank / Send C</b>: tracks 9 to 12.</li>
+        </ul>
       </details>
     </div>
     <div id="live-in" class="live-in" hidden aria-label="Live sound from other people">

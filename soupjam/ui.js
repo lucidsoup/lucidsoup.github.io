@@ -812,6 +812,13 @@ export class UI {
             const pv = this.drag.preview;
             this._note(g, '#7EE8DD', L + pv.s * W, (rows - 1 - pv.row) * H, pv.l * W, H, pv.v, false);
         }
+        // Where the controller's pads are.
+        if (this.padView) {
+            const v = this.padView;
+            g.strokeStyle = '#F2C230';
+            g.lineWidth = 2;
+            g.strokeRect(L + v.step * W + 1, (rows - v.row - v.rows) * H + 1, v.cols * W - 2, v.rows * H - 2);
+        }
         // Everyone else's cursors on this track.
         g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
         for (const u of this.remote.values()) {

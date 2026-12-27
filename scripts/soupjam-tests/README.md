@@ -12,7 +12,8 @@ start a host and guests in one process and check what they do.
 3. Run `node scripts/soupjam-tests/room.mjs "$PWD/soupjam"`.
 
 4. Run `node scripts/soupjam-tests/engine.mjs "$PWD"`.
-5. Optional, on Linux: build the helper and its test plug-ins with
+5. Run `node scripts/soupjam-tests/apc.mjs "$PWD/soupjam"`.
+6. Optional, on Linux: build the helper and its test plug-ins with
    `make -C pluginhost test`. Then run
    `node scripts/soupjam-tests/plug.mjs "$PWD"` and
    `node scripts/soupjam-tests/integ.mjs "$PWD"`. The second test needs `Xvfb`
@@ -28,6 +29,8 @@ Each test prints one line for each check, then the number of checks that passed.
   replaced links, screen share calls between all people in the room, live sound to the room, remote control (ask, Mouse only, Mouse and keyboard,
   Stop, input without a grant), a call from outside the room, and a host that
   leaves.
+- `apc.mjs`: the Akai APC40: pads, faders, knobs, buttons and lights, with a
+  stand-in for the MIDI port.
 - `engine.mjs`: A4 = 432, and how rendered plug-in loops start, continue,
   join in mid-loop, stop when muted, and wait after a tempo change. It uses a
   stand-in for the browser's audio.
