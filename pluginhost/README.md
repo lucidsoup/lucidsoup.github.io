@@ -192,6 +192,63 @@ you do not have to permit access to a network.
 - The helper finds its folder with `GetModuleFileNameW`.
 - A VST3 module gets `InitDll` and `ExitDll` if it exports them.
 
+## Jam in SoupJam with your plug-ins
+
+Use this procedure to play SoupJam with your VST3 plug-ins, and to let a
+friend control your screen. Your friend needs only a browser.
+
+1. Get the newest SoupJam: pull `main` of this repository.
+2. Build the helper (see [Windows](#windows), or type `make` on Linux).
+3. From the repository root, start the helper:
+   `pluginhost\pluginhost.exe --allow-control` (Windows) or
+   `./pluginhost/pluginhost --allow-control` (Linux).
+   Leave out `--allow-control` if nobody must control your computer.
+4. Open `http://127.0.0.1:7777/soupjam/` in Chrome, Edge or Firefox.
+5. Push **Start a jam**. Push **Invite**, then push **Copy link**. Send the
+   link to your friend.
+6. When your friend knocks, push **Let in**.
+
+The invite link opens SoupJam on `www.lucidsoup.com`, not on `127.0.0.1`.
+Your friend does not need the helper.
+
+### VST3 instruments and effects
+
+- Push **+ Plug-in** to add a track with a VST3 instrument.
+- On any track, push **+ Add an effect…** to add a VST3 effect. A track can
+  have two effects.
+- Your computer renders the loop of the track. The room hears the rendered
+  loop. All people can play the notes and turn the knobs.
+- SoupJam tunes the instrument to A4 = 432 Hz. To keep the tuning of the
+  plug-in, set **Tune** to "as is".
+- If you leave, the last loop continues to play. A person whose helper has
+  the same plug-ins can push **Render here**.
+
+### Screen share and control
+
+- Push **Share screen** and select a whole screen. Control does not work with
+  a window or a tab.
+- Your friend pushes **Ask to control** on your screen. You select
+  **Mouse only**, **Mouse and keyboard**, or **No**.
+- A banner shows while your friend has control. Push **Stop** to end it.
+  Control also stops when you stop the share, when your friend leaves, or
+  when you close the page.
+- On Windows, when you move your own mouse or push a key, the remote input
+  pauses.
+
+### Audio from Reason or another DAW
+
+Your friend does these steps on their computer:
+
+1. Send the output of the DAW to an input that the browser can see. Use the
+   loopback input of the audio interface, or a virtual cable (VB-CABLE on
+   Windows, BlackHole on a Mac).
+2. In SoupJam, go to **Audio in** and select that input.
+3. Push **Send live to the room**. All people hear it now, a moment late.
+4. To add a part that loops in time, push **● Rec** on a Sampler track while
+   the song plays.
+5. Set the DAW to the tempo of the jam, and tune it to A4 = 432 Hz
+   (−31.77 cents).
+
 ## The site (SoupJam)
 
 The helper serves the files of one folder, the "site". SoupJam is in this

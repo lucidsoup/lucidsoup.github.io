@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=8"></script>
+<script type="module" src="main.js?v=9"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -66,6 +66,7 @@
       <button id="add-drum" type="button" class="small">+ Drums</button>
       <button id="add-synth" type="button" class="small">+ Synth</button>
       <button id="add-sampler" type="button" class="small">+ Sampler</button>
+      <button id="add-plugin" type="button" class="small" title="A track played by a VST3 instrument on your computer" hidden>+ Plug-in</button>
     </div>
     <p class="hint">Everyone in the room edits the same song. A coloured dot shows who is on which track.</p>
   </section>
@@ -127,6 +128,15 @@
     <h1 id="invite-title">Invite</h1>
     <div id="invite-body"></div>
     <button id="invite-close" type="button" class="small">Done</button>
+  </div>
+</div>
+
+<div id="plug-picker" class="lobby" role="dialog" aria-modal="true" aria-labelledby="plug-title" hidden>
+  <div class="lobby-card plug-card">
+    <h1 id="plug-title">Choose a plug-in</h1>
+    <input id="plug-find" type="search" placeholder="Search your plug-ins" aria-label="Search plug-ins" autocomplete="off">
+    <div id="plug-list" class="plug-list"></div>
+    <button id="plug-close" type="button" class="small">Cancel</button>
   </div>
 </div>
 
