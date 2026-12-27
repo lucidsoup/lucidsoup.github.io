@@ -51,8 +51,14 @@ export class Engine {
 
         // Master: bus → DJ filter → glue comp → volume → analyser → out. Sends return into the bus.
         this.bus = ctx.createGain();
-        this.dj = ctx.createBiquadFilter();
-        this.dj.type = 'allpass';
+        // Two filters that are always in the path and wide open when off: switching one
+        // filter's type while sound goes through it clicks.
+        this.djLow = ctx.createBiquadFilter();
+        this.djLow.type = 'lowpass';
+        this.djLow.frequency.value = 20000;
+        this.djHigh = ctx.createBiquadFilter();
+        this.djHigh.type = 'highpass';
+        this.djHigh.frequency.value = 10;
         this.comp = ctx.createDynamicsCompressor();
         this.comp.threshold.value = -10;
         this.comp.knee.value = 8;
@@ -63,7 +69,7 @@ export class Engine {
         this.analyser = ctx.createAnalyser();
         this.analyser.fftSize = 1024;
         if (this.raw) this.bus.connect(ctx.destination);
-        else this.bus.connect(this.dj).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
+        else this.bus.connect(this.djLow).connect(this.djHigh).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
 
         this.delayIn = ctx.createGain();
         this.delay = ctx.createDelay(4);
@@ -73,11 +79,12 @@ export class Engine {
         this.delayTone.frequency.value = 3800;
         this.delayIn.connect(this.delay);
         this.delay.connect(this.delayTone).connect(this.delayFb).connect(this.delay);
-        this.delayTone.connect(this.bus);
+        this.delayOut = ctx.createGain();
+        this.delayTone.connect(this.delayOut).connect(this.bus);
+        this.delaySecs = 0;
 
         this.verbIn = ctx.createGain();
-        this.verb = ctx.createConvolver();
-        this.verbIn.connect(this.verb).connect(this.bus);
+        this.verb = null;               // { in, conv } for the room in use
         this.verbSize = -1;
 
         this.stepDur = 0.125;
@@ -113,30 +120,60 @@ export class Engine {
         for (const [id, ch] of this.chans) {
             if (!p.tracks[id]) {
                 ch.vol.gain.setTargetAtTime(0, now, 0.02);
+                this._endLoop(id, now);
                 setTimeout(() => { try { ch.input.disconnect(); ch.vol.disconnect(); } catch (e) { /* already gone */ } }, 300);
                 this.chans.delete(id);
             }
         }
         const m = p.master;
         this.out.gain.setTargetAtTime(m.vol * m.vol * 1.25, now, 0.02);
-        if (m.filter < 0.47) {
-            this.dj.type = 'lowpass';
-            this.dj.frequency.setTargetAtTime(20000 * Math.pow(2, -(0.47 - m.filter) / 0.47 * 7.5), now, 0.02);
-            this.dj.Q.value = 4;
-        } else if (m.filter > 0.53) {
-            this.dj.type = 'highpass';
-            this.dj.frequency.setTargetAtTime(20 * Math.pow(2, (m.filter - 0.53) / 0.47 * 8.5), now, 0.02);
-            this.dj.Q.value = 4;
-        } else {
-            this.dj.type = 'allpass';
-        }
-        this.delay.delayTime.setTargetAtTime(this.stepDur * (DELAY_STEPS[m.delayTime] || 3), now, 0.05);
-        this.delayFb.gain.setTargetAtTime(m.delayFb, now, 0.02);
+        const low = m.filter < 0.47, high = m.filter > 0.53;
+        this.djLow.frequency.setTargetAtTime(low ? 20000 * Math.pow(2, -(0.47 - m.filter) / 0.47 * 7.5) : 20000, now, 0.02);
+        this.djLow.Q.setTargetAtTime(low ? 4 : 0, now, 0.02);
+        this.djHigh.frequency.setTargetAtTime(high ? 20 * Math.pow(2, (m.filter - 0.53) / 0.47 * 8.5) : 10, now, 0.02);
+        this.djHigh.Q.setTargetAtTime(high ? 4 : 0, now, 0.02);
+        this._delayTime(this.stepDur * (DELAY_STEPS[m.delayTime] || 3), m.delayFb, now);
         const size = Math.round(m.verbSize * 10) / 10;
         if (size !== this.verbSize) {
             this.verbSize = size;
-            this.verb.buffer = impulse(ctx, size);
+            clearTimeout(this.verbTimer);
+            // While the knob turns, wait for it to rest: each room is seconds of audio to make.
+            if (!this.verb) this._room(size);
+            else this.verbTimer = setTimeout(() => this._room(size), 120);
         }
+    }
+
+    /** Moves the echo to a new time behind a short fade; sliding or jumping is heard. */
+    _delayTime(secs, fb, now) {
+        const out = this.delayOut.gain, back = this.delayFb.gain, D = this.delay.delayTime;
+        if (Math.abs(secs - this.delaySecs) < 1e-6) {
+            // Leave a fade that is still running alone, and set the feedback after it.
+            back.setTargetAtTime(fb, Math.max(now, this.delayBusy || 0), 0.02);
+            return;
+        }
+        const first = !this.delaySecs, at = now + 0.03;
+        this.delaySecs = secs;
+        if (first) { D.value = secs; back.value = fb; return; }
+        for (const g of [out, back, D]) g.cancelScheduledValues(now);
+        out.setTargetAtTime(0, now, 0.004);
+        back.setTargetAtTime(0, now, 0.004);
+        D.setValueAtTime(secs, at);
+        out.setTargetAtTime(1, at + 0.003, 0.01);
+        back.setTargetAtTime(fb, at + 0.003, 0.01);
+        this.delayBusy = at + 0.004;
+    }
+
+    /** Sends the reverb into a new room; the old one rings out by itself. */
+    _room(size) {
+        const ctx = this.ctx, now = ctx.currentTime, old = this.verb;
+        const v = this.verb = { in: ctx.createGain(), conv: ctx.createConvolver() };
+        v.conv.buffer = impulse(ctx, size);
+        this.verbIn.connect(v.in).connect(v.conv).connect(this.bus);
+        if (!old) return;
+        v.in.gain.setValueAtTime(0, now);
+        v.in.gain.linearRampToValueAtTime(1, now + 0.04);
+        old.in.gain.setTargetAtTime(0, now, 0.01);
+        setTimeout(() => { this.verbIn.disconnect(old.in); old.in.disconnect(); old.conv.disconnect(); }, 4500);
     }
 
     _channel(id) {
@@ -179,24 +216,45 @@ export class Engine {
     }
 
     stopLoops(t) {
-        for (const [id, l] of this.loops) { try { l.src.stop(t || 0); } catch (e) { /* not started */ } this.loops.delete(id); }
+        for (const id of [...this.loops.keys()]) this._endLoop(id, t || this.ctx.currentTime);
     }
 
-    _loop(tr, buf, s, t) {
+    /** Fades a playing loop out from time t; a hard stop clicks. */
+    _endLoop(id, t, secs = 0.012) {
+        const l = this.loops.get(id);
+        if (!l) return;
+        this.loops.delete(id);
+        try {
+            l.g.gain.cancelScheduledValues(t);
+            l.g.gain.setTargetAtTime(0, t, secs / 5);
+            l.src.stop(t + secs);
+        } catch (e) { /* not started */ }
+    }
+
+    _loop(tr, p, buf, sid, s, t) {
         const ch = this.chans.get(tr.id) || this._channel(tr.id);
         const cur = this.loops.get(tr.id);
-        const fresh = s === 0;
-        // Starts on the loop's first step, or mid-loop (on a straight step) when nothing plays.
-        if (!fresh && cur && cur.sid === tr.loop.sid && cur.end > t - 0.01) return;
+        const fresh = s === 0, same = !!cur && cur.sid === sid;
+        // Starts on the loop's first step, or mid-loop (on a straight step) when nothing plays
+        // or a new render has arrived.
+        if (!fresh && same && cur.end > t - 0.01) return;
         if (!fresh && s % 2) return;
-        if (cur) { try { cur.src.stop(t); } catch (e) { /* */ } }
-        const src = this.ctx.createBufferSource();
+        // The same loop again follows on from its own last sample.
+        const seamless = fresh && same && Math.abs(cur.end - t) < 0.01 && cur.end > this.ctx.currentTime;
+        if (seamless) t = cur.end;
+        else this._endLoop(tr.id, t, fresh ? 0.012 : 0.04);
+        const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
         src.buffer = buf;
         // Past the channel's drive and tone: the render already went through them.
-        src.connect(ch.pan);
+        src.connect(g).connect(ch.pan);
         const offset = Math.min(buf.duration, s * this.stepDur);
+        if (!fresh) {
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(1, t + 0.03);
+        }
+        src.onended = () => g.disconnect();
         src.start(t, offset);
-        this.loops.set(tr.id, { src, sid: tr.loop.sid, end: t + buf.duration - offset });
+        this.loops.set(tr.id, { src, g, buf, sid, bpm: p.bpm, bars: p.bars, end: t + buf.duration - offset });
     }
 
     playStep(p, step, t) {
@@ -205,14 +263,21 @@ export class Engine {
         for (const id of p.order) {
             const tr = p.tracks[id];
             if (tr.mute || (anySolo && !tr.solo)) {
-                const l = this.loops.get(id);
-                if (l) { try { l.src.stop(t); } catch (e) { /* */ } this.loops.delete(id); }
+                this._endLoop(id, t);
                 continue;
             }
             // Plug-ins play back as their rendered loop. Until it is here (or after the
             // tempo changed), a built-in track plays dry and a plug-in track is silent.
-            const buf = (tr.pl || tr.fx.length) ? this.loopFor(tr, p) : null;
-            if (buf) { this._loop(tr, buf, s, t); continue; }
+            const plugged = tr.pl || tr.fx.length;
+            const buf = plugged ? this.loopFor(tr, p) : null;
+            if (buf) { this._loop(tr, p, buf, tr.loop.sid, s, t); continue; }
+            // Its replacement is still on the way: the loop that plays goes on until then.
+            const cur = this.loops.get(id);
+            if (cur && plugged && tr.loop && cur.bpm === p.bpm && cur.bars === p.bars) {
+                this._loop(tr, p, cur.buf, cur.sid, s, t);
+                continue;
+            }
+            if (cur) this._endLoop(id, t);
             if (tr.type === 'plugin') continue;
             for (const k in tr.notes) {
                 const i = k.indexOf(':');

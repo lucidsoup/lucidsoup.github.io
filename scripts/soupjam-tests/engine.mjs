@@ -29,7 +29,7 @@ const ctx = new Proxy({ currentTime: 0, sampleRate: 48000, destination: node('de
     },
 });
 const S = await import(repo + '/soupjam/state.js');
-const { Engine, A4 } = await import(repo + '/soupjam/audio.js?v=3');
+const { Engine, A4 } = await import(repo + '/soupjam/audio.js?v=4');
 ok(A4 === 432, 'concert pitch is A4 = 432');
 const buffers = new Map();
 const loopBuf = { duration: 2, length: 86400, sampleRate: 43200, numberOfChannels: 2 };
@@ -59,10 +59,27 @@ eng.playStep(p, 22, 4.75);
 ok(loopStarts().length === 3 && Math.abs(loopStarts()[2].off - 6 * 0.125) < 1e-9, 'mid-loop on an even step: joins in at the right place');
 S.applyOp(p, { t: 'set', path: 'bpm', v: 121 });
 eng.sync(p);
-const n = loopStarts().length;
+let n = loopStarts().length;
+const st0 = stops.length;
 eng.playStep(p, 32, 6.0);
 ok(loopStarts().length === n, 'after a tempo change the old loop is not played');
+ok(stops.length > st0, 'and the one that was playing ends');
 S.applyOp(p, { t: 'set', path: 'bpm', v: 120 });
+S.applyOp(p, { t: 'set', path: 'tr.ttone.mute', v: true });
+eng.sync(p);
+// A new render replaces the loop in place; until it is here the old one goes on.
+S.applyOp(p, { t: 'set', path: 'tr.ttone.mute', v: false });
+eng.playStep(p, 32, 6.0);
+const old = stops.length;
+S.applyOp(p, { t: 'loop', id: 'ttone', loop: { sid: 'sloop2', bpm: 120, bars: 1, swing: 0 } });
+eng.playStep(p, 34, 6.25);
+ok(stops.length === old, 'while a new render is on its way the old loop plays on');
+const loopBuf2 = { ...loopBuf };
+buffers.set('sloop2', loopBuf2);
+eng.playStep(p, 36, 6.5);
+const sw = starts.filter(x => x.buf === loopBuf2);
+ok(stops.length > old && sw.length === 1 && Math.abs(sw[0].off - 0.5) < 1e-9, 'then the new one takes over at the same place');
+n = loopStarts().length;
 S.applyOp(p, { t: 'set', path: 'tr.ttone.mute', v: true });
 eng.sync(p);
 const st = stops.length;

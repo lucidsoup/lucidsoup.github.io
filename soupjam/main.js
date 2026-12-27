@@ -10,13 +10,13 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
-import { Engine, renderWav } from './audio.js?v=3';
+import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=6';
 import { UI } from './ui.js?v=6';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=5';
 import { Helper } from './helper.js?v=2';
-import { Plugins } from './plugins.js?v=3';
+import { Plugins } from './plugins.js?v=4';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -358,10 +358,12 @@ function tick() {
     if (nextStep === null) nextStep = Math.max(transport.step, Math.ceil(posAt(h) - 1e-6));
     // Woke up late (background tab): skip ahead rather than playing a burst of stale steps.
     if (toCtxTime(transport.anchor + (nextStep - transport.step) * stepMs, ts, perfNow) < now - 0.4) nextStep = Math.ceil(posAt(h));
+    // Handling a plug-in render can hold this thread up: schedule further ahead meanwhile.
+    const ahead = plugins && plugins.busy.size ? 0.4 : 0.12;
     for (let guard = 0; guard < 64; guard++) {
         const hs = transport.anchor + (nextStep - transport.step) * stepMs;
         const t = toCtxTime(hs, ts, perfNow) + (nextStep % 2 ? project.swing * stepMs / 1000 : 0);
-        if (t > now + 0.12) break;
+        if (t > now + ahead) break;
         if (t >= now - 0.03) engine.playStep(project, nextStep, Math.max(t, now + 0.002));
         nextStep++;
     }
