@@ -286,7 +286,11 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .gh-links a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; color: var(--ink); text-decoration: none; background: var(--deep); }
 .gh-links a:hover, .gh-links a.mine { border-color: var(--mint); color: var(--mint); }
 .gh-steps { margin: 0; text-align: left; padding-left: 24px; line-height: 1.5; font-size: 14px; }
-#gh-close { justify-self: center; }
+#gh-close, #paste { justify-self: center; }
+#get-helper { z-index: 55; }   /* it can open on top of the start screen */
+.to-helper { margin: 0; display: grid; gap: 8px; justify-items: center; }
+.to-helper[hidden] { display: none; }
+.to-helper a { border: 1px solid var(--mint); border-radius: 10px; padding: 9px 16px; color: var(--mint); text-decoration: none; background: var(--deep); }
 #plug-find { width: 100%; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 9px; margin: 8px 0; }
 .plug-list { max-height: 50dvh; overflow: auto; display: grid; gap: 6px; margin-bottom: 10px; }
 .plug-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #2C2238; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

@@ -12,7 +12,7 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
-import { UI } from './ui.js?v=8';
+import { UI } from './ui.js?v=9';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=6';
 import { Helper } from './helper.js?v=3';
@@ -155,6 +155,7 @@ const app = {
 };
 
 const net = new Net(app);
+app.toHelper = () => toHelper($('#code').value, sessionStorage.getItem(KEY_STORE + $('#code').value));
 const ui = new UI(app);
 const helper = new Helper();
 if (helper.present) {
@@ -805,10 +806,34 @@ function roomLink(code) {
     return page + '?room=' + code + (k ? '#k=' + k : '');
 }
 
+const HELPER_PAGE = 'http://127.0.0.1:7777/soupjam/';
+
+/**
+ * Points the "in my helper" links at this same jam on the helper's own page,
+ * where VST3 plug-ins work. The key travels after the #, so it is never sent to
+ * a server, not even the helper. A page cannot look whether the helper runs, so
+ * the text next to the link says to start it first.
+ */
+function toHelper(code, key) {
+    if (net.code && net.role !== 'offline') { code = net.code; key = net.invite && net.invite.key; }
+    const have = !helper.present && validCode(code) && validKey(key) && !/Android|iPhone|iPad/.test(navigator.userAgent);
+    for (const a of document.querySelectorAll('[data-to-helper]')) {
+        a.href = have ? HELPER_PAGE + '?room=' + code + '#k=' + key : HELPER_PAGE;
+        // The host's page holds the jam: it has to stay open until the new one is in.
+        a.target = net.role === 'host' ? '_blank' : '';
+        a.rel = 'noopener';
+    }
+    $('#lobby-helper').hidden = !have;
+    $('#gh-jam').hidden = !have;
+    $('#gh-jam-note').textContent = net.role === 'host'
+        ? 'Start the helper first. A new tab opens: let yourself in here, then close this tab. The jam goes on there.'
+        : 'Start the helper first. The host lets you in again.';
+}
+
 /** Reads a room code and key from a pasted invite link, or a bare code. */
 function parseInvite(text) {
     const s = String(text || '').trim();
-    const m = s.match(/[?&]room=([A-Za-z0-9]{6})/), k = s.match(/[#&]k=([a-f0-9]{32})/);
+    const m = s.match(/[?&]room=([A-Za-z0-9]{6})/), k = s.match(/(?:[#&]|%23)k=([a-f0-9]{32})/);   // some chat apps write # as %23
     if (m) return { code: m[1].toUpperCase(), key: k ? k[1] : null };
     const bare = s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     return { code: bare, key: null };
@@ -853,7 +878,7 @@ function invitePanel() {
 
 const DENIED = {
     old: 'This invite link no longer works. Ask the host for a new one.',
-    nokey: 'You need the whole invite link, not only the room code.',
+    nokey: 'The code alone does not open the door. Copy the whole invite link from your friend, then paste it here.',
     expired: 'This invite link has expired. Ask the host for a new one.',
     busy: 'The host has too many people waiting. Try again in a minute.',
     full: 'This jam is full.',
@@ -912,7 +937,20 @@ function bindLobby() {
             ? 'You were invited to room ' + code + '. The host lets you in.'
             : 'Room ' + code + ': paste the whole invite link the host sent you.';
         $('#join').classList.add('hot');
+        toHelper(code, inviteKey);
     }
+    // On the helper's page nobody arrives through a link, so pasting is one push.
+    $('#paste').hidden = !(helper.present && navigator.clipboard && navigator.clipboard.readText);
+    $('#paste').addEventListener('click', async () => {
+        let text = '';
+        try { text = await navigator.clipboard.readText(); } catch (e) { $('#code').focus(); $('#lobby-msg').textContent = 'Push Ctrl+V to paste the invite link.'; return; }
+        const inv = parseInvite(text);
+        if (!inv.key || !validCode(inv.code)) { $('#lobby-msg').textContent = 'There is no SoupJam invite link on the clipboard. Copy the whole link first.'; return; }
+        $('#code').value = text;
+        $('#code').dispatchEvent(new Event('input'));
+        $('#lobby-msg').textContent = 'Room ' + inv.code + '. Push Join; the host lets you in.';
+    });
+    $('#lobby-get').addEventListener('click', () => { ui.getHelper(); });
     const remember = () => localStorage.setItem(NAME_KEY, myName());
     $('#start').addEventListener('click', async () => {
         remember();
@@ -937,6 +975,7 @@ function bindLobby() {
         const inv = parseInvite(e.target.value);
         if (inv.key && validCode(inv.code)) { sessionStorage.setItem(KEY_STORE + inv.code, inv.key); inviteKey = inv.key; }
         e.target.value = inv.code;
+        toHelper(inv.code, sessionStorage.getItem(KEY_STORE + inv.code));
     });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });

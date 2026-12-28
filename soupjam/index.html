@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
 <script type="module" src="main.js?v=16"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
@@ -172,6 +172,7 @@
       <li>Open <b>Start SoupJam</b> in the folder. The first start looks at every plug-in, so give it a minute.</li>
       <li>SoupJam opens in your browser with your plug-ins. Start or join the jam there.</li>
     </ol>
+    <p id="gh-jam" class="to-helper" hidden><a class="small" data-to-helper href="http://127.0.0.1:7777/soupjam/">Open this jam in my helper</a><span class="hint" id="gh-jam-note"></span></p>
     <p class="hint">It is not signed, so Windows or macOS asks before the first start. START-HERE.txt says what to do. It works on this computer only and sends your plug-in list to nobody.</p>
     <button id="gh-close" type="button" class="small">Close</button>
   </div>
@@ -198,6 +199,8 @@
       <input id="code" maxlength="400" placeholder="INVITE LINK" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Invite link">
       <button id="join" type="button" class="big">Join</button>
     </div>
+    <button id="paste" type="button" class="small" hidden>Paste invite link</button>
+    <p id="lobby-helper" class="to-helper" hidden><a class="small" data-to-helper href="http://127.0.0.1:7777/soupjam/">Join with my VST3 plug-ins</a><span class="hint">Start the SoupJam helper first. This opens the same jam in it. <button id="lobby-get" type="button" class="link">Get the helper</button></span></p>
     <button id="solo" type="button" class="link">or just play on my own</button>
     <p id="lobby-msg" class="msg" aria-live="polite"></p>
     <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server. Only people with your invite link can knock, and you let each one in.</p>
