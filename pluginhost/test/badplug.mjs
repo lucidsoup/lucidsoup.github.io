@@ -2,6 +2,7 @@
 // between them; a second start that must be quick; and a folder added by name.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, cpSync, mkdirSync, rmSync, existsSync, readFileSync, copyFileSync, chmodSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,33 @@ const list = join(box, "SoupJam", "plugin-folders.txt");
 ok("the added folder is written down once", existsSync(list) && readFileSync(list, "utf8").trim().split("\n").length === 1);
 const two = await start([]);
 ok("the next start remembers folder and plugins (" + two.ms + " ms)", /Gainvst \u2014/.test(two.out) && two.ms < 8000);
+// Started twice: the second one points at the first and leaves without an error.
+// Another program on the port: this one moves to the next.
+const run = args => new Promise(done => {
+   const p = spawn(exe, ["--no-open", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+   const r = { p, out: "", code: null };
+   const go = () => { clearTimeout(timer); done(r); };
+   const timer = setTimeout(go, 20000);
+   for (const s of [p.stdout, p.stderr]) s.on("data", d => { r.out += d; if (r.out.includes("Ctrl-C")) go(); });
+   p.on("close", code => { r.code = code; go(); });
+});
+const a = await run(["--port", "7794"]), b = await run(["--port", "7794"]);
+ok("a second start says it is already running, and is not an error", b.code === 0 && /already running/.test(b.out) && /127\.0\.0\.1:7794/.test(b.out) && !/scanning/.test(b.out));
+ok("and the first one still answers", (await fetch("http://127.0.0.1:7794/")).ok);
+a.p.kill();
+const other = createServer((q, r) => r.end("something else"));
+const mine = await new Promise(r => other.once("error", () => r(false)).listen(7777, "127.0.0.1", () => r(true)));
+if (mine) {
+   const c = await run([]);
+   ok("another program on 7777: it takes the next port", /127\.0\.0\.1:77(7[89]|8[0-6])\//.test(c.out) && c.code === null);
+   c.p.kill();
+   other.close(); other.closeAllConnections();
+} else console.log("  skip another program on 7777: the port is in use here");
+const d1 = createServer((q, r) => r.end("something else")); await new Promise(r => d1.listen(7792, "127.0.0.1", r));
+const d = await run(["--port", "7792"]);
+ok("a port asked for by number is that one or none", d.code === 1 && /Another program uses port 7792/.test(d.out));
+d1.close(); d1.closeAllConnections();
+if (fail) console.log(a.out, b.out, d.out);
 if (fail) {
    const all = `first start, ${one.ms} ms:\n${one.out}\n---- second start, ${two.ms} ms:\n${two.out}`;
    // On GitHub, a line like this puts the text on the page of the run.

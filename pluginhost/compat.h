@@ -54,6 +54,7 @@ typedef int sock_t;
 
 bool        net_init(void);
 sock_t      net_listen_loopback(int port);  // BAD_SOCK on failure; see net_error
+sock_t      net_connect_loopback(int port); // BAD_SOCK when nobody answers
 sock_t      net_accept(sock_t srv);         // BAD_SOCK when the listener is gone
 void        sock_close(sock_t s);
 void        sock_timeouts(sock_t s, int recv_ms, int send_ms);

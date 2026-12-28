@@ -578,7 +578,7 @@ release on disarm and the heartbeat timeout.
 
 | | |
 |---|---|
-| `--port N` | listen on `127.0.0.1:N` (default 7777) |
+| `--port N` | listen on `127.0.0.1:N` (default 7777, or the next free one up to 7786 when another program has it; a second start opens the helper that already runs) |
 | `--scan PATH` | also scan this folder, or load this one `.clap` |
 | `--add-folder DIR` | look in this folder now and every time after this |
 | `--only-scan` | leave out the usual plugin folders and look only at `--scan` paths |

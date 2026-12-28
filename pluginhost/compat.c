@@ -100,6 +100,19 @@ sock_t net_listen_loopback(int port) {
    }
    return (sock_t)s;
 }
+sock_t net_connect_loopback(int port) {
+   SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+   if (s == INVALID_SOCKET) return BAD_SOCK;
+   struct sockaddr_in addr = {0};
+   addr.sin_family = AF_INET;
+   addr.sin_port = htons((u_short)port);
+   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+   if (connect(s, (struct sockaddr *)&addr, sizeof addr) == SOCKET_ERROR) {
+      closesocket(s);
+      return BAD_SOCK;
+   }
+   return (sock_t)s;
+}
 sock_t net_accept(sock_t srv) {
    for (;;) {
       SOCKET c = accept((SOCKET)srv, NULL, NULL);
@@ -522,6 +535,23 @@ sock_t net_listen_loopback(int port) {
       int e = errno;
       close(s);
       errno = e;
+      return BAD_SOCK;
+   }
+   return s;
+}
+sock_t net_connect_loopback(int port) {
+   int s = socket(AF_INET, SOCK_STREAM, 0);
+   if (s < 0) return BAD_SOCK;
+#if defined(SO_NOSIGPIPE)
+   int one = 1;
+   setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+   struct sockaddr_in addr = {0};
+   addr.sin_family = AF_INET;
+   addr.sin_port = htons((uint16_t)port);
+   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+   if (connect(s, (struct sockaddr *)&addr, sizeof addr) < 0) {
+      close(s);
       return BAD_SOCK;
    }
    return s;

@@ -646,6 +646,7 @@ static const char *render(const Req *rq, Res *out) {
 
 static char  token[129];
 static int   port = 7777;
+static bool  port_given = false;  // --port: that one or none
 static char *page_path = NULL;
 static char *site_root = NULL;  // path_real of the site folder, or NULL for none
 
@@ -1745,6 +1746,63 @@ static void add_folder(const char *file, const char *folder) {
    free(real);
 }
 
+// Is the program that holds this port another copy of this one? Its own page
+// says so. Asked only after the port turned out to be taken.
+static bool helper_at(int p) {
+   sock_t s = net_connect_loopback(p);
+   if (s == BAD_SOCK) return false;
+   sock_timeouts(s, 3000, 3000);
+   char req[128], got[8192];
+   int  n = snprintf(req, sizeof req, "GET / HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n", p);
+   size_t have = 0;
+   bool   yes = false;
+   if (sock_send(s, req, (size_t)n) == n)
+      while (!yes && have < sizeof got - 1) {
+         long k = sock_recv(s, got + have, sizeof got - 1 - have);
+         if (k <= 0) break;
+         have += (size_t)k;
+         got[have] = 0;
+         yes = strstr(got, "<title>Plugin Host — LucidSoup</title>") != NULL;
+      }
+   sock_close(s);
+   return yes;
+}
+
+// Take the port, or the next free one when another program has it. If a helper
+// already runs there, *running is true and port is where it is.
+static sock_t claim_port(bool *running) {
+   int first = port;
+   *running = false;
+   for (;; port++) {
+      sock_t s = net_listen_loopback(port);
+      if (s != BAD_SOCK) {
+         if (port != first) say("pluginhost: another program uses port %d, so this uses %d", first, port);
+         return s;
+      }
+      if (helper_at(port)) {
+         *running = true;
+         return BAD_SOCK;
+      }
+      if (port_given || port >= first + 9 || port >= 65535) {
+         say("Another program uses port %d, which this needs (%s).", first, net_error());
+         port = first;
+         return BAD_SOCK;
+      }
+   }
+}
+
+static int already_running(bool no_open, bool jam) {
+   char url[128];
+   snprintf(url, sizeof url, "http://127.0.0.1:%d/%s", port, jam ? "soupjam/" : "");
+   printf("\n  %s is already running in another window, with the settings it was\n"
+          "  started with. Open this:\n\n    %s\n\n"
+          "  To start it again, close that other window first.\n\n",
+          jam ? "SoupJam" : "This", url);
+   fflush(stdout);
+   if (!no_open) open_browser(url);
+   return 0;
+}
+
 int main(int argc, char **argv) {
    compat_args(&argc, &argv);
    compat_console();
@@ -1761,7 +1819,7 @@ int main(int argc, char **argv) {
 
    for (int i = 1; i < argc; i++) {
       if (!strcmp(argv[i], "--port") && i + 1 < argc)
-         port = atoi(argv[++i]);
+         port = atoi(argv[++i]), port_given = true;
       else if (!strcmp(argv[i], "--page") && i + 1 < argc)
          page_path = xstrdup(argv[++i]);
       else if (!strcmp(argv[i], "--site") && i + 1 < argc)
@@ -1848,6 +1906,19 @@ int main(int argc, char **argv) {
    mutex_init(&workers_mu);
    control_setup(allow_control);
 
+   bool jam = false, running;
+   if (site_root) {
+      char *probe = path_join(site_root, "soupjam" PATH_SEP_S "index.html");
+      jam = is_file(probe);
+      free(probe);
+   }
+   // Asked before the scan, which can take a minute, and let go again: a page
+   // must not connect to a port that nobody answers yet.
+   sock_t early = claim_port(&running);
+   if (running) return already_running(no_open, jam);
+   if (early == BAD_SOCK) return 1;
+   sock_close(early);
+
    say("pluginhost: scanning for CLAP and VST3 plugins…");
    plugin_thread_init();
    scan_all(extra, nextra, usual, rescan);
@@ -1863,11 +1934,9 @@ int main(int argc, char **argv) {
    // Loopback only, always. There is no flag to change this, because a program
    // that dlopens arbitrary native code has no business on a network.
    static sock_t srv;
-   srv = net_listen_loopback(port);
-   if (srv == BAD_SOCK) {
-      say("cannot listen on 127.0.0.1:%d — %s", port, net_error());
-      return 1;
-   }
+   srv = claim_port(&running);
+   if (running) return already_running(no_open, jam);
+   if (srv == BAD_SOCK) return 1;
 
    if (allow_control) {
       if (control_ready())
@@ -1879,12 +1948,6 @@ int main(int argc, char **argv) {
              control_why());
    }
 
-   bool jam = false;
-   if (site_root) {
-      char *probe = path_join(site_root, "soupjam" PATH_SEP_S "index.html");
-      jam = is_file(probe);
-      free(probe);
-   }
    char url[128];
    snprintf(url, sizeof url, "http://127.0.0.1:%d/%s", port, jam ? "soupjam/" : "");
    printf("\n  Open this, and only this:\n\n    %s\n\n", url);
