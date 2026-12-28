@@ -618,7 +618,7 @@ function watchLink(conn, lost) {
 export function cleanMedia(d) {
     if (!d || typeof d !== 'object') return null;
     const out = {};
-    for (const k of ['screen', 'live']) if (typeof d[k] === 'boolean') out[k] = d[k];
+    for (const k of ['screen', 'live', 'sound', 'voice']) if (typeof d[k] === 'boolean') out[k] = d[k];
     return Object.keys(out).length ? out : null;
 }
 

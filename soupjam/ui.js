@@ -531,13 +531,22 @@ export class UI {
         const box = $('#users');
         box.textContent = '';
         users.forEach((u, i) => {
-            box.append(el('span', { class: 'user', title: i === 0 ? u.name + ' (host)' : u.name }, [
+            box.append(el('span', { class: 'user', 'data-user': u.id, title: i === 0 ? u.name + ' (host)' : u.name }, [
                 el('span', { class: 'dot', style: 'background:' + u.color }),
                 document.createTextNode((i === 0 ? '★ ' : '') + u.name),
             ]));
         });
         for (const id of [...this.remote.keys()]) if (!users.some(u => u.id === id)) this.remote.delete(id);
         this.renderTracks();
+    }
+
+    /** Lights up the name of whoever speaks. level(id) is 0..1. */
+    talking(level) {
+        const now = performance.now();
+        for (const u of document.querySelectorAll('#users .user')) {
+            if (level(u.dataset.user) > 0.03) u._spoke = now;
+            u.classList.toggle('talking', now - (u._spoke || -1e9) < 350);    // no flicker between words
+        }
     }
 
     setRemote(id, data) {

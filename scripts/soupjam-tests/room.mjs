@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { FakePeer, installDom, wait, killPeer } from './fakes.mjs';
+import { FakePeer, installDom, wait, killPeer, fakeAudioCtx, fakeStream } from './fakes.mjs';
 const root = process.argv[2];
-installDom(['screen-btn', 'stage-btn', 'stage', 'stage-grow', 'stage-close', 'stage-tiles']);
+installDom(['screen-btn', 'stage-btn', 'stage', 'stage-grow', 'stage-close', 'stage-tiles', 'voice-btn']);
 globalThis.window = { Peer: FakePeer };
 const { Net, newKey } = await import(root + '/net.js');
 const { Media } = await import(root + '/media.js');
@@ -19,6 +19,7 @@ function fakeHelper(log) {
     };
 }
 
+const ctx = fakeAudioCtx();
 function person(name) {
     const st = { name, status: [], knocks: [], users: [], project: { v: 1, bpm: 120, swing: 0, bars: 2, master: {}, tracks: {}, order: [] } };
     const app = {
@@ -31,7 +32,8 @@ function person(name) {
     const net = new Net(app);
     st.net = net;
     st.hlog = [];
-    st.media = new Media({ helper: fakeHelper(st.hlog), me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n) => { st.live.set(id, n); }, onLiveGone: id => st.live.delete(id) });
+    st.media = new Media({ helper: fakeHelper(st.hlog), me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n, on) => { st.live.set(id, n); st.on.set(id, on); }, onLiveOn: (id, on) => st.on.set(id, on), onLiveGone: id => st.live.delete(id), setFeedVol() {}, audioCtx: () => ctx });
+    st.on = new Map();
     st.live = new Map();
     return st;
 }
@@ -91,6 +93,49 @@ ok(H.media.tiles.has('me'), 'host sees its own share');
 await A.media.startScreen();
 await wait(60);
 ok(H.media.tiles.has(A.net.myId) && B.media.tiles.has(A.net.myId), 'a guest share reaches host and the other guest directly');
+// ---- the sound of a share ----
+{
+    const from = 'screen:' + A.net.myId, m = A.media.mine;
+    ok(H.live.get(from) === "Theo's screen" && H.on.get(from) === true && B.on.get(from) === true, 'the sound of a share lands in the mix of everyone who watches');
+    ok([...H.media.tiles.values()].every(t => t.video.muted), 'and the picture itself stays silent, so nobody hears it twice');
+    const calls = [...m.calls.values()];
+    await A.media.toggleSound(); await wait(30);
+    ok(!m.soundOn && m.gain.gain.value === 0 && H.on.get(from) === false, 'sound off reaches everyone');
+    await A.media.toggleSound(); await wait(30);
+    ok(m.soundOn && m.gain.gain.value === 1 && H.on.get(from) === true && [...m.calls.values()].every((c, i) => c === calls[i]), 'sound on again, in the same calls');
+    m.track.onended(); await wait(30);
+    ok(!m.track && H.on.get(from) === false, 'a sound that ends by itself switches off for everyone');
+    const pick = navigator.mediaDevices.getDisplayMedia, picture = m.stream.getVideoTracks()[0];
+    navigator.mediaDevices.getDisplayMedia = async () => fakeStream(false);
+    await A.media.toggleSound(); await wait(20);
+    ok(!m.track && !m.soundOn && A.media.sharing, 'a second pick without sound changes nothing');
+    fakeStream.leavesJamOut = false;
+    navigator.mediaDevices.getDisplayMedia = pick;
+    await A.media.toggleSound(); await wait(30);
+    ok(m.track && m.own && !m.soundOn && H.on.get(from) === false, 'sound that would carry the jam itself starts off');
+    fakeStream.leavesJamOut = true;
+    m.track.onended(); await A.media.toggleSound(); await wait(30);
+    ok(m.soundOn && !picture.stopped && H.on.get(from) === true && [...m.calls.values()].every((c, i) => c === calls[i]), 'sound can be added while people watch; picture and calls stay');
+}
+// ---- voice chat ----
+{
+    const v = 'voice:' + B.net.myId;
+    await B.media.toggleVoice(); await wait(60);
+    ok(H.live.get(v) === 'Sam' && A.live.get(v) === 'Sam' && !B.live.has(v), 'a voice reaches everyone else, and not the one who speaks');
+    ok(B.media.voiceLevel() > 0, 'the speaker sees their own level');
+    const mic = B.media.voiceOut.stream.getAudioTracks()[0];
+    await B.media.toggleVoice();
+    ok(mic.enabled === false && !mic.stopped && B.media.voiceLevel() === 0 && B.media.voiceOut.calls.size === 2, 'mute silences the microphone and keeps the calls');
+    await B.media.toggleVoice();
+    ok(mic.enabled === true, 'and unmute brings it back at once');
+    B.media.stopVoice(); await wait(40);
+    ok(mic.stopped && !H.live.has(v) && !A.live.has(v), 'stopping lets go of the microphone and ends it for everyone');
+    const gum = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); };
+    await B.media.toggleVoice();
+    ok(!B.media.voiceOut, 'a refused microphone leaves voice off');
+    navigator.mediaDevices.getUserMedia = gum;
+}
 // A stranger's call is dropped.
 const fakeCall = { peer: 'pX', metadata: { kind: 'screen' }, closed: false, close() { this.closed = true; }, answer() { throw new Error('answered a stranger'); }, on() {} };
 B.media._incoming(fakeCall);
@@ -193,7 +238,6 @@ H.media.control.stop('host');
 await wait(30);
 
 // ---- live sound (a friend's Reason) ----
-const { fakeStream } = await import('./fakes.mjs');
 ok(B.media.startLive(fakeStream(false), 'CABLE Output') === true, 'Sam starts sending live sound');
 await wait(60);
 ok(H.live.get(B.net.myId) === 'Sam' && A.live.get(B.net.myId) === 'Sam', 'host and Theo hear Sam live');

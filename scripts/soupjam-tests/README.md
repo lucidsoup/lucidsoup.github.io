@@ -26,7 +26,7 @@ Each test prints one line for each check, then the number of checks that passed.
 - `unit.mjs`: the Opus music settings, the picture-area calculation, and the
   host relay of a share message.
 - `room.mjs`: the invite key, the door (wait, let in, say no), expired and
-  replaced links, screen share calls between all people in the room, live sound to the room, remote control (ask, Mouse only, Mouse and keyboard,
+  replaced links, screen share calls between all people in the room, the sound of a share, voice chat, live sound to the room, remote control (ask, Mouse only, Mouse and keyboard,
   Stop, input without a grant), a call from outside the room, and a host that
   leaves.
 - `apc.mjs`: the Akai APC40: pads, faders, knobs, buttons and lights, with a

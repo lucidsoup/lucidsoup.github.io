@@ -11,10 +11,10 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
-import { UI } from './ui.js?v=10';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=8';
+import { UI } from './ui.js?v=11';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=7';
+import { Media, peak } from './media.js?v=8';
 import { Helper } from './helper.js?v=4';
 import { Plugins } from './plugins.js?v=4';
 import { Controller } from './apc.js?v=1';
@@ -240,7 +240,8 @@ function helperUI() {
 }
 
 if (helper.own) {
-    usePlugins();    // The helper carries its own copy of this page: say when the public one has moved on.
+    usePlugins();
+    // The helper carries its own copy of this page: say when the public one has moved on.
     const mine = +(/[?&]v=(\d+)/.exec(import.meta.url) || [])[1];
     fetch('https://www.lucidsoup.com/soupjam/index.html', { cache: 'no-store', credentials: 'omit' }).then(r => r.text()).then(t => {
         const now = +(/main\.js\?v=(\d+)/.exec(t) || [])[1];
@@ -256,7 +257,10 @@ const media = new Media({
     online: () => net.role === 'host' || net.role === 'guest',
     toast: msg => ui.toast(msg),
     sendMedia: d => net.sendMedia(d),
-    onLiveIn: (id, stream, name) => liveIn(id, stream, name),
+    audioCtx: () => { ensureAudio(); return ctx; },
+    onLiveIn: (id, stream, name, on) => liveIn(id, stream, name, on),
+    onLiveOn: (id, on) => { const f = feeds.get(id); if (f) { f.on = on; renderLive(); } },
+    setFeedVol: (id, v) => setFeedVol(id, v),
     onLiveGone: id => liveGone(id),
     onLiveCount: () => renderLive(),
 });
@@ -265,7 +269,9 @@ const media = new Media({
 
 const feeds = new Map();   // peerId -> { name, src, gain, meter, el, vol, mute }
 
-function liveIn(id, stream, name) {
+/** Ids: a person's id for their live input, 'screen:' + id for the sound of
+ *  their screen, 'voice:' + id for their microphone. */
+function liveIn(id, stream, name, on = true) {
     ensureAudio();
     liveGone(id, true);
     // Chrome only lets a WebRTC stream into Web Audio while a media element holds it,
@@ -276,13 +282,26 @@ function liveIn(id, stream, name) {
     el.play().catch(() => { /* muted autoplay is allowed; if not, Web Audio still gets it in Firefox */ });
     const src = ctx.createMediaStreamSource(stream), gain = ctx.createGain(), meter = ctx.createAnalyser();
     meter.fftSize = 512;
-    const f = { name, src, gain, meter, el, vol: 0.9, mute: false };
+    const f = { name, src, gain, meter, el, vol: 0.9, mute: false, on };
     gain.gain.value = f.vol * f.vol;
-    src.connect(gain).connect(engine.bus);
+    // A shared screen has its own finished mix: it follows the master volume, but
+    // not the DJ filter and the glue that belong to the jam.
+    // A voice is not music at all: the room's master volume must not silence it.
+    const voice = id.startsWith('voice:');
+    src.connect(gain).connect(voice ? ctx.destination : id.startsWith('screen:') ? engine.out : engine.bus);
     gain.connect(meter);
     feeds.set(id, f);
     renderLive();
-    ui.toast('Live sound from ' + name);
+    if (on && !voice) ui.toast('Live sound from ' + name);
+}
+
+/** One volume, shown on the strip and on the screen's tile. */
+function setFeedVol(id, v) {
+    const f = feeds.get(id);
+    if (!f) return;
+    f.vol = v;
+    f.gain.gain.setTargetAtTime(f.mute ? 0 : v * v, ctx.currentTime, 0.02);
+    for (const s of document.querySelectorAll('input[data-feed]')) if (s.dataset.feed === id && +s.value !== v) s.value = v;
 }
 
 function liveGone(id, quiet) {
@@ -297,11 +316,7 @@ function liveGone(id, quiet) {
 function feedLevel(id) {
     const f = feeds.get(id);
     if (!f) return 0;
-    const a = f._buf || (f._buf = new Float32Array(512));
-    f.meter.getFloatTimeDomainData(a);
-    let pk = 0;
-    for (let i = 0; i < a.length; i++) pk = Math.max(pk, Math.abs(a[i]));
-    return pk;
+    return peak(f);
 }
 
 /** The send button under Audio in, and one strip per incoming live feed. */
@@ -318,19 +333,21 @@ function renderLive() {
     const box = $('#live-in');
     if (!box) return;
     // Rows are rebuilt only when the set of feeds changes, so a slider being dragged stays.
-    const sig = [...feeds.entries()].map(([id, f]) => id + ':' + f.mute).join('|');
+    const shown = [...feeds.entries()].filter(([, f]) => f.on);   // a silent screen has no strip
+    const sig = shown.map(([id, f]) => id + ':' + f.mute).join('|');
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.textContent = '';
-    box.hidden = !feeds.size;
+    box.hidden = !shown.length;
     const h = document.createElement('h2');
     h.textContent = 'Live in';
     box.append(h);
-    for (const [id, f] of feeds) {
+    for (const [id, f] of shown) {
         const vol = document.createElement('input');
         Object.assign(vol, { type: 'range', min: 0, max: 1, step: 0.01, value: f.vol });
         vol.setAttribute('aria-label', 'Volume of ' + f.name + "'s live sound");
-        vol.addEventListener('input', () => { f.vol = +vol.value; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); });
+        vol.dataset.feed = id;
+        vol.addEventListener('input', () => setFeedVol(id, +vol.value));
         const mute = document.createElement('button');
         mute.type = 'button';
         mute.className = 'tog' + (f.mute ? ' on' : '');
@@ -343,7 +360,7 @@ function renderLive() {
         meter.append(document.createElement('i'));
         const name = document.createElement('span');
         name.className = 'feed-name';
-        name.textContent = '● ' + f.name;
+        name.textContent = (id.startsWith('voice:') ? '🎤 ' : '● ') + f.name;
         const row = document.createElement('div');
         row.className = 'feed';
         row.append(name, vol, mute, meter);
@@ -457,7 +474,8 @@ function stepNow() {
 
 function frame() {
     const step = stepNow();
-    ui.frame(step, id => (id === 'input' ? audioIn.level() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
+    ui.talking(id => (id === net.myId ? media.voiceLevel() : feedLevel('voice:' + id)));
+    ui.frame(step, id => (id === 'input' ? audioIn.level() : id === 'my-sound' ? media.soundLevel() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
     requestAnimationFrame(frame);
 }
 

@@ -249,6 +249,15 @@ Your friend does not need the helper.
 - If you leave, the last loop continues to play. A person whose helper has
   the same plug-ins can push **Render here**.
 
+### Voice chat and the sound of a share
+
+- Push **Talk** to open your microphone. Push it again to mute.
+- To send sound with a screen, turn on the sound switch in the browser's
+  window when you choose the screen. **Sound: on** on your tile switches it.
+  **Add sound** adds it later.
+- SoupJam's own sound is left out. If the browser cannot do that, the sound
+  starts off.
+
 ### Screen share and control
 
 - Push **Share screen** and select a whole screen. Control does not work with

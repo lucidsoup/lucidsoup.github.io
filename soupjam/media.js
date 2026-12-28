@@ -13,6 +13,13 @@
      - A call is answered only when it comes from someone who is in the room.
        Anything else is dropped without a word.
 
+   Sound of a share: the call always carries one sound track, fed by a small
+   mixer here. So the sound can be added, switched off or replaced while people
+   watch, with no new call. The one thing it must not carry is SoupJam itself,
+   because everyone already plays the song: where the browser cannot leave that
+   out, the sound starts off and says why. On the watching side it goes through
+   the page's own mix (main.js), next to the live inputs.
+
    Tiles: each person who shares gets one tile on the stage. A tile can grow to
    the whole window, go full screen, change its volume, or be hidden on this
    device only. */
@@ -36,6 +43,26 @@ const el = (tag, attrs = {}, kids = []) => {
 const VIDEO_BITRATE = 2500000;   // enough for small text on a DAW screen at 1080p
 const MAX_VIEWERS = 8;           // one encode per viewer; past this the sharer's upload gives out
 
+const PICK = () => ({
+    video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    // Sound from the shared tab or computer, without SoupJam's own sound: everyone
+    // already plays the song themselves, and hearing it twice is an echo.
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, restrictOwnAudio: true, suppressLocalAudioPlayback: false },
+    selfBrowserSurface: 'exclude',
+    surfaceSwitching: 'include',
+    systemAudio: 'include',
+    windowAudio: 'system',       // sharing only the DAW's window brings the sound too
+});
+
+/** Would this sound carry SoupJam's own? Another tab never does; the computer's sound does unless the browser leaves us out. */
+export function hearsItself(surface, track) {
+    if (surface === 'browser') return false;
+    const s = track.getSettings ? track.getSettings() : {};
+    if (typeof s.restrictOwnAudio === 'boolean') return !s.restrictOwnAudio;
+    const can = navigator.mediaDevices.getSupportedConstraints ? navigator.mediaDevices.getSupportedConstraints() : {};
+    return !can.restrictOwnAudio;
+}
+
 /** Opus defaults to mono speech. Music wants stereo, a high bitrate and no voice tricks. */
 export function musicSdp(sdp) {
     return String(sdp).replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec=1[^\r\n]*)/g, (line, pt, params) => {
@@ -45,11 +72,23 @@ export function musicSdp(sdp) {
     });
 }
 
+/** The level at an analyser: o.meter. Keeps its buffer in o._buf. */
+export function peak(o) {
+    const a = o._buf || (o._buf = new Float32Array(512));
+    o.meter.getFloatTimeDomainData(a);
+    let pk = 0;
+    for (let i = 0; i < a.length; i++) pk = Math.max(pk, Math.abs(a[i]));
+    return pk;
+}
+
+const surfaceOf = stream => { const v = stream.getVideoTracks()[0]; return v && v.getSettings ? v.getSettings().displaySurface || '' : ''; };
+
 export { contentRect } from './control.js?v=5';
 
 export class Media {
     /**
-     * @param {object} app   me(), toast(msg), myId(), users(), sendMedia(state)
+     * @param {object} app   me(), toast(msg), myId(), users(), sendMedia(state),
+     *   audioCtx(), onLiveIn(id, stream, name, on), onLiveOn(id, on), onLiveGone(id), setFeedVol(id, v)
      */
     constructor(app) {
         this.app = app;
@@ -59,6 +98,7 @@ export class Media {
         this.tiles = new Map();         // peerId -> { call, stream, box, video, name, hidden }
         this.liveOut = null;            // our live sound: { stream, calls, retry, label }
         this.liveIn = new Map();        // peerId -> call carrying their live sound
+        this.voiceOut = null;           // our microphone: { stream, calls, retry, on }
         this.big = false;
         this.control = new Control(this, app.helper || { present: false, health: async () => null, canControl: false });
         this._bindStatic();
@@ -98,15 +138,7 @@ export class Media {
         if (!this.app.online()) { this.app.toast('Start or join a jam first'); return; }
         let stream;
         try {
-            stream = await navigator.mediaDevices.getDisplayMedia({
-                video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-                // Sound from the shared tab or screen, without SoupJam's own sound: everyone
-                // already plays the song themselves, and hearing it twice is an echo.
-                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true, suppressLocalAudioPlayback: false },
-                selfBrowserSurface: 'exclude',
-                surfaceSwitching: 'include',
-                systemAudio: 'include',
-            });
+            stream = await navigator.mediaDevices.getDisplayMedia(PICK());
         } catch (e) {
             if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') this.app.toast('Could not share the screen: ' + cleanText(e.message || e.name, 80));
             return;
@@ -116,11 +148,82 @@ export class Media {
             try { v.contentHint = 'detail'; } catch (e) { /* older browsers */ }
             v.addEventListener('ended', () => this.stopScreen());
         }
-        this.mine = { stream, calls: new Map(), retry: new Map(), surface: v && v.getSettings ? v.getSettings().displaySurface || '' : '' };
+        const ctx = this.app.audioCtx();
+        const mix = ctx.createMediaStreamDestination(), gain = ctx.createGain(), meter = ctx.createAnalyser();
+        meter.fftSize = 512;
+        gain.connect(mix);
+        gain.connect(meter);
+        for (const t of mix.stream.getAudioTracks()) { try { t.contentHint = 'music'; } catch (e) { /* */ } }
+        this.mine = {
+            stream: new MediaStream([...stream.getVideoTracks(), ...mix.stream.getAudioTracks()]),
+            calls: new Map(), retry: new Map(), surface: surfaceOf(stream),
+            ctx, gain, meter, src: null, track: null, soundOn: false, own: false,
+        };
+        this._takeSound(stream, this.mine.surface);
         this._showMine();
         this.reconcile();
-        this.app.sendMedia({ screen: true });
+        this.app.sendMedia({ screen: true, sound: this.mine.soundOn });
         this.render();
+        if (this.mine.track && this.mine.own) this.app.toast('Sound is off: this browser would send the jam too, and friends would hear it twice. Share a tab instead, or use the newest Chrome or Edge.');
+    }
+
+    /** Puts the sound that came with a pick into the share. False when there was none. */
+    _takeSound(stream, surface) {
+        const m = this.mine, track = stream.getAudioTracks()[0];
+        if (!track) return false;
+        this._dropSound();
+        m.track = track;
+        m.src = m.ctx.createMediaStreamSource(new MediaStream([track]));
+        m.src.connect(m.gain);
+        m.own = hearsItself(surface, track);
+        track.addEventListener('ended', () => { if (this.mine === m && m.track === track) { this._dropSound(); this._tellSound(); } });
+        this._soundOn(!m.own);
+        return true;
+    }
+
+    _dropSound() {
+        const m = this.mine;
+        if (!m || !m.track) return;
+        try { m.src.disconnect(); } catch (e) { /* gone */ }
+        m.track.stop();
+        m.track = m.src = null;
+        m.soundOn = false;
+    }
+
+    _soundOn(on) {
+        const m = this.mine;
+        m.soundOn = on;
+        m.gain.gain.setTargetAtTime(on ? 1 : 0, m.ctx.currentTime, 0.02);   // a short fade, so no click
+    }
+
+    _tellSound() {
+        this.app.sendMedia({ sound: !!(this.mine && this.mine.soundOn) });
+        this.render();
+    }
+
+    /** The sound button on our own tile: off, on, or pick some when the share has none. */
+    async toggleSound() {
+        const m = this.mine;
+        if (!m) return;
+        if (m.track) {
+            this._soundOn(!m.soundOn);
+            if (m.soundOn && m.own) this.app.toast('Friends may hear the jam twice now. Turn the sound off again if they do.');
+            this._tellSound();
+            return;
+        }
+        let more;
+        try { more = await navigator.mediaDevices.getDisplayMedia(PICK()); } catch (e) { return; }
+        const got = this.mine === m && this._takeSound(more, surfaceOf(more));
+        more.getVideoTracks().forEach(t => t.stop());       // only its sound is wanted; the picture stays
+        if (this.mine !== m) { more.getTracks().forEach(t => t.stop()); return; }
+        if (!got) this.app.toast('No sound came with that. In the window where you choose, turn on the switch that shares the sound too.');
+        else if (m.own) this.app.toast('Sound is off: this browser would send the jam too. Share a tab instead, or use the newest Chrome or Edge.');
+        this._tellSound();
+    }
+
+    /** How loud our shared sound is now, for the meter on our tile. */
+    soundLevel() {
+        return this.mine && this.mine.soundOn ? peak(this.mine) : 0;
     }
 
     stopScreen() {
@@ -128,9 +231,11 @@ export class Media {
         if (!m) return;
         this.control.need = '';
         this.control.stop('share');
+        this._dropSound();
         this.mine = null;
         this._endOut(m);
         m.stream.getTracks().forEach(t => t.stop());
+        m.gain.disconnect();
         this._dropTile('me');
         this.app.sendMedia({ screen: false });
         this.render();
@@ -140,7 +245,7 @@ export class Media {
     reconcile() {
         if (!this.peer || this.peer.destroyed || !this.peer.open) return;
         const ids = this.app.users().map(u => u.id).filter(id => id !== this.app.myId());
-        for (const [kind, out] of [['screen', this.mine], ['live', this.liveOut]]) {
+        for (const [kind, out] of [['screen', this.mine], ['live', this.liveOut], ['voice', this.voiceOut]]) {
             if (!out) continue;
             for (const [id, c] of out.calls) if (!ids.includes(id)) { try { c.close(); } catch (e) { /* */ } out.calls.delete(id); }
             for (const id of ids) {
@@ -154,13 +259,15 @@ export class Media {
     _callOut(kind, out, id) {
         let call;
         try {
-            call = this.peer.call(id, out.stream, { metadata: { kind }, sdpTransform: musicSdp });
+            call = this.peer.call(id, out.stream, kind === 'voice'
+                ? { metadata: { kind } }        // speech: the browser's own voice settings are right
+                : { metadata: kind === 'screen' ? { kind, sound: out.soundOn } : { kind }, sdpTransform: musicSdp });
         } catch (e) { return; }
         if (!call) return;
         out.calls.set(id, call);
         const pc = call.peerConnection;
         if (pc) {
-            pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc); });
+            pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this._tune(pc, kind); });
             // A call that was dropped unanswered (it can reach someone a moment before
             // they are in the room) never connects: hang up and try again.
             setTimeout(() => { if (out.calls.get(id) === call && pc.connectionState !== 'connected') { try { call.close(); } catch (e) { /* */ } } }, 12000);
@@ -210,9 +317,69 @@ export class Media {
         this.render();
     }
 
+    // ---- voice chat -------------------------------------------------------------------------
+
+    /** The Talk button: opens the microphone, then mutes and unmutes it. */
+    async toggleVoice() {
+        if (this.voiceOut) {
+            const v = this.voiceOut;
+            v.on = !v.on;
+            for (const t of v.stream.getAudioTracks()) t.enabled = v.on;
+            this.render();
+            return;
+        }
+        if (this._micAsked) return;
+        if (!this.app.online()) { this.app.toast('Start or join a jam first'); return; }
+        this._micAsked = true;
+        let stream;
+        try {
+            // A voice wants what an instrument must not have: the jam that comes out of the
+            // speakers is taken out again, and so is the noise of the room.
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 } } });
+        } catch (e) {
+            this.app.toast(e && e.name === 'NotAllowedError' ? 'The browser did not allow the microphone. Allow it for this site, then push Talk again.'
+                : e && e.name === 'NotFoundError' ? 'No microphone found on this device.' : 'Could not open the microphone: ' + cleanText((e && (e.message || e.name)) || '', 80));
+            return;
+        } finally { this._micAsked = false; }
+        if (!this.app.online()) { stream.getTracks().forEach(t => t.stop()); return; }    // left while the browser asked
+        const track = stream.getAudioTracks()[0];
+        try { track.contentHint = 'speech'; } catch (e) { /* */ }
+        track.addEventListener('ended', () => this.stopVoice());                          // unplugged
+        const ctx = this.app.audioCtx(), src = ctx.createMediaStreamSource(stream), meter = ctx.createAnalyser();
+        meter.fftSize = 512;
+        src.connect(meter);
+        this.voiceOut = { stream, src, meter, on: true, calls: new Map(), retry: new Map() };
+        this.reconcile();
+        this.app.sendMedia({ voice: true });
+        this.render();
+    }
+
+    /** Lets go of the microphone. */
+    stopVoice() {
+        const v = this.voiceOut;
+        if (!v) return;
+        this.voiceOut = null;
+        this._endOut(v);
+        v.src.disconnect();
+        v.stream.getTracks().forEach(t => t.stop());
+        this.app.sendMedia({ voice: false });
+        this.render();
+    }
+
+    /** How loud our own voice is now. */
+    voiceLevel() { return this.voiceOut && this.voiceOut.on ? peak(this.voiceOut) : 0; }
+
+    _endIn(key) {
+        const c = this.liveIn.get(key);
+        if (!c) return;
+        this.liveIn.delete(key);
+        try { c.close(); } catch (e) { /* */ }
+        this.app.onLiveGone(key);
+    }
+
     liveCount() { return this.liveOut ? this.liveOut.calls.size : 0; }
 
-    _tune(pc) {
+    _tune(pc, kind) {
         for (const s of pc.getSenders()) {
             if (!s.track || !s.getParameters) continue;
             const p = s.getParameters();
@@ -221,7 +388,7 @@ export class Media {
                 p.encodings[0].maxBitrate = VIDEO_BITRATE;
                 p.degradationPreference = 'maintain-resolution';
             } else {
-                p.encodings[0].maxBitrate = 256000;     // music, not a phone call
+                p.encodings[0].maxBitrate = kind === 'voice' ? 64000 : 256000;     // music is not a phone call
             }
             s.setParameters(p).catch(() => { /* the browser keeps its own choice */ });
         }
@@ -231,23 +398,32 @@ export class Media {
 
     _incoming(call) {
         const kind = call.metadata && call.metadata.kind;
-        if ((kind !== 'screen' && kind !== 'live') || !this._member(call.peer)) {
+        if (!['screen', 'live', 'voice'].includes(kind) || !this._member(call.peer)) {
             try { call.close(); } catch (e) { /* */ }
             return;
         }
-        call.answer(undefined, { sdpTransform: musicSdp });
-        if (kind === 'live') {
-            const id = call.peer;
-            call.on('stream', stream => { if (this.app.onLiveIn) this.app.onLiveIn(id, stream, this._name(id)); });
-            const gone = () => { if (this.liveIn.get(id) === call) { this.liveIn.delete(id); if (this.app.onLiveGone) this.app.onLiveGone(id); } };
-            const prev = this.liveIn.get(id);
+        call.answer(undefined, kind === 'voice' ? {} : { sdpTransform: musicSdp });
+        if (kind !== 'screen') {
+            const key = kind === 'live' ? call.peer : 'voice:' + call.peer;
+            const prev = this.liveIn.get(key);
+            this.liveIn.set(key, call);
             if (prev && prev !== call) { try { prev.close(); } catch (e) { /* */ } }
-            this.liveIn.set(id, call);
+            call.on('stream', stream => { if (this.liveIn.get(key) === call) this.app.onLiveIn(key, stream, this._name(call.peer), true); });
+            const gone = () => { if (this.liveIn.get(key) === call) this._endIn(key); };
             call.on('close', gone);
             call.on('error', gone);
             return;
         }
-        call.on('stream', stream => this._showTile(call.peer, call, stream));
+        const quiet = call.metadata.sound === false;     // an older SoupJam does not say: then it has sound
+        call.on('stream', stream => {
+            this._showTile(call.peer, call, stream);
+            const t = this.tiles.get(call.peer);
+            if (!t || t.call !== call || t.heard || !stream.getAudioTracks().length) return;
+            t.heard = true;
+            if (t.sound === undefined) t.sound = !quiet;
+            this.app.onLiveIn('screen:' + call.peer, stream, this._name(call.peer) + "'s screen", t.sound);
+            this.render();
+        });
         const gone = () => { const t = this.tiles.get(call.peer); if (t && t.call === call) this._dropTile(call.peer); };
         call.on('close', gone);
         call.on('error', gone);
@@ -263,7 +439,14 @@ export class Media {
     onMedia(from, data) {
         if (!data || typeof data !== 'object') return;
         if (data.screen === false) this._dropTile(from);
-        if (data.live === false) { const c = this.liveIn.get(from); if (c) { this.liveIn.delete(from); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(from); } }
+        const tile = this.tiles.get(from);
+        if (typeof data.sound === 'boolean' && tile && from !== this.app.myId()) {
+            tile.sound = data.sound;
+            this.app.onLiveOn('screen:' + from, data.sound);
+            this.render();
+        }
+        if (data.live === false) this._endIn(from);
+        if (data.voice === false) this._endIn('voice:' + from);
         if (data.live === true && from !== this.app.myId()) this.app.toast(this._name(from) + ' is sending live sound');
         if (data.screen === true && from !== this.app.myId()) this.app.toast(this._name(from) + ' is sharing a screen');
     }
@@ -273,7 +456,7 @@ export class Media {
         const ids = new Set(this.app.users().map(u => u.id));
         for (const id of [...this.tiles.keys()]) if (id !== 'me' && !ids.has(id)) this._dropTile(id);
         if (this.control.grant && !ids.has(this.control.grant.id)) this.control.stop('left');
-        for (const id of [...this.liveIn.keys()]) if (!ids.has(id)) { const c = this.liveIn.get(id); this.liveIn.delete(id); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(id); }
+        for (const [key, c] of [...this.liveIn]) if (!ids.has(c.peer)) this._endIn(key);
         this.reconcile();
         this.render();
     }
@@ -282,7 +465,8 @@ export class Media {
     offline() {
         this.stopScreen();
         this.stopLive();
-        for (const id of [...this.liveIn.keys()]) { const c = this.liveIn.get(id); this.liveIn.delete(id); try { c.close(); } catch (e) { /* */ } if (this.app.onLiveGone) this.app.onLiveGone(id); }
+        this.stopVoice();
+        for (const key of [...this.liveIn.keys()]) this._endIn(key);
         for (const id of [...this.tiles.keys()]) this._dropTile(id);
         this.render();
     }
@@ -293,6 +477,8 @@ export class Media {
         const share = $('#screen-btn'), stage = $('#stage-btn');
         if (share) share.addEventListener('click', () => (this.mine ? this.stopScreen() : this.startScreen()));
         if (stage) stage.addEventListener('click', () => this.toggleStage());
+        const talk = $('#voice-btn');
+        if (talk) talk.addEventListener('click', () => this.toggleVoice());
         const grow = $('#stage-grow'), close = $('#stage-close');
         if (grow) grow.addEventListener('click', () => { this.big = !this.big; this.render(); });
         if (close) close.addEventListener('click', () => this.toggleStage(false));
@@ -320,15 +506,17 @@ export class Media {
         }
         this._dropTile(id, true);
         const video = el('video', { autoplay: '', playsinline: '' });
-        video.muted = !!mine;            // never play our own share back to ourselves
+        video.muted = true;              // our own is never played back; the others go through the mix
         video.srcObject = stream;
         const name = mine ? 'Your screen' : this._name(id) + "'s screen";
-        const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 1, class: 'tile-vol', 'aria-label': 'Volume for ' + name, title: 'Volume of the shared sound' });
-        vol.addEventListener('input', () => { video.volume = +vol.value; if (video.muted && +vol.value > 0 && !mine) video.muted = false; });
-        const hasAudio = stream.getAudioTracks().length > 0;
+        const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 0.9, class: 'tile-vol', 'data-feed': 'screen:' + id, 'aria-label': 'Volume for ' + name, title: 'Volume of the shared sound' });
+        vol.addEventListener('input', () => this.app.setFeedVol('screen:' + id, +vol.value));
+        const snd = mine ? el('button', { class: 'small', type: 'button', onclick: () => this.toggleSound() }) : null;
+        const lvl = mine ? el('span', { class: 'meter', 'data-track': 'my-sound', title: 'The sound your friends get' }, [el('i')]) : null;
         const ctlBtn = mine ? null : el('button', { class: 'small ctl-btn', type: 'button', text: 'Ask to control', title: 'Ask to use their mouse and keyboard. They decide.', onclick: () => this.control.ask(id, true) });
         const tools = el('div', { class: 'tile-tools' }, [
-            !mine && hasAudio ? vol : null,
+            mine ? lvl : vol,
+            snd,
             el('button', { class: 'small', text: 'Full screen', type: 'button', onclick: () => { (video.requestFullscreen || video.webkitEnterFullscreen || (() => {})).call(video); } }),
             ctlBtn,
             mine
@@ -342,16 +530,11 @@ export class Media {
         ]);
         const box = el('figure', { class: 'tile' + (mine ? ' mine' : '') }, [video, el('figcaption', {}, [label, tools])]);
         $('#stage-tiles').append(box);
-        const t = { call, stream, box, video, name, hidden: false, mine: !!mine, note: label.lastChild, ctl: ctlBtn };
+        const t = { call, stream, box, video, name, hidden: false, mine: !!mine, note: label.lastChild, ctl: ctlBtn, vol, snd, lvl };
         if (!mine) this.control.bindTile(id, t);
         this.tiles.set(id, t);
         const play = video.play();
-        if (play && play.catch) play.catch(() => {
-            // Autoplay with sound was refused: play silent, and let one tap bring the sound.
-            video.muted = true;
-            video.play().catch(() => {});
-            if (!mine && hasAudio) t.note.textContent = ' · tap the volume to hear it';
-        });
+        if (play && play.catch) play.catch(() => { /* it starts with the next click */ });
         // A share is news: open the stage the first time a new one arrives.
         if (!mine) $('#stage').hidden = false;
         this.render();
@@ -361,7 +544,7 @@ export class Media {
         const t = this.tiles.get(id);
         if (!t) return;
         this.tiles.delete(id);
-        if (id !== 'me') this.control.end(id);
+        if (id !== 'me') { this.control.end(id); this.app.onLiveGone('screen:' + id); }
         try { t.video.srcObject = null; } catch (e) { /* */ }
         t.box.remove();
         if (t.call) { try { t.call.close(); } catch (e) { /* */ } }
@@ -377,10 +560,20 @@ export class Media {
             share.classList.toggle('live', !!this.mine);
             share.setAttribute('aria-pressed', String(!!this.mine));
         }
+        const talk = $('#voice-btn');
+        if (talk) {
+            const v = this.voiceOut;
+            talk.hidden = !this.app.online() || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+            talk.textContent = !v ? 'Talk' : v.on ? 'Mic: on' : 'Mic: muted';
+            talk.title = !v ? 'Voice chat: talk to everyone in the room' : v.on ? 'Mute your microphone' : 'Unmute your microphone';
+            talk.classList.toggle('live', !!v && v.on);
+            talk.setAttribute('aria-pressed', String(!!v && v.on));
+        }
         const others = [...this.tiles.entries()].filter(([id]) => id !== 'me');
         const visible = [...this.tiles.values()].filter(t => !t.hidden);
         for (const [id, t] of this.tiles) {
             t.box.hidden = t.hidden;
+            t.vol.hidden = !t.sound;
             if (!t.ctl) continue;
             const st = this.control.stateFor(id);
             t.ctl.textContent = st === 'on' ? '■ Stop control' : st === 'asking' ? 'Asking… (cancel)' : 'Ask to control';
@@ -394,6 +587,11 @@ export class Media {
         const mineTile = this.tiles.get('me');
         if (mineTile && this.mine) {
             const n = this.mine.calls.size;
+            const m = this.mine;
+            mineTile.snd.textContent = !m.track ? 'Add sound' : m.soundOn ? 'Sound: on' : 'Sound: off';
+            mineTile.snd.classList.toggle('go', m.soundOn);
+            mineTile.snd.title = m.track ? 'Your friends hear what your computer or the shared tab plays, without the jam itself' : 'This share has no sound. Choose where the sound comes from; the picture stays.';
+            mineTile.lvl.hidden = !m.soundOn;
             mineTile.note.textContent = n ? ' · ' + n + ' watching' : ' · nobody else in the room yet';
         }
         if (stage) {

@@ -101,14 +101,23 @@ export function installDom(idList) {
         querySelectorAll: () => [],
         addEventListener() {},
     };
-    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getDisplayMedia: async () => fakeStream(true) } }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getDisplayMedia: async () => fakeStream(true), getUserMedia: async () => fakeStream(true, true) } }, configurable: true, writable: true });
+    globalThis.MediaStream = class { constructor(t) { this.t = t; } getTracks() { return this.t; } getVideoTracks() { return this.t.filter(t => t.kind === 'video'); } getAudioTracks() { return this.t.filter(t => t.kind === 'audio'); } };
     globalThis.localStorage = { getItem: () => null, setItem() {} };
     return ids;
 }
-export function fakeStream(withAudio) {
+/** Just enough Web Audio for the sound of a share. */
+export function fakeAudioCtx() {
+    const node = () => ({ gain: { value: 1, setTargetAtTime(v) { this.value = v; } }, connect(n) { return n; }, disconnect() {} });
+    return { currentTime: 0, createGain: node, createMediaStreamSource: node, createAnalyser: () => ({ ...node(), getFloatTimeDomainData(a) { a.fill(0.5); } }),
+        createMediaStreamDestination: () => ({ ...node(), stream: new MediaStream([{ kind: 'audio', stop() {} }]) }) };
+}
+export function fakeStream(withAudio, micOnly) {
     const tracks = [{ kind: 'video', contentHint: '', getSettings: () => ({ displaySurface: 'monitor', width: 1920, height: 1080 }), stop() { this.stopped = true; }, addEventListener(ev, fn) { this['on' + ev] = fn; } }];
-    if (withAudio) tracks.push({ kind: 'audio', stop() {}, addEventListener() {} });
+    if (withAudio) tracks.push({ kind: 'audio', enabled: true, getSettings: () => ({ restrictOwnAudio: fakeStream.leavesJamOut }), stop() { this.stopped = true; }, addEventListener(ev, fn) { this['on' + ev] = fn; } });
+    if (micOnly) tracks.shift();
     return { getTracks: () => tracks, getVideoTracks: () => tracks.filter(t => t.kind === 'video'), getAudioTracks: () => tracks.filter(t => t.kind === 'audio') };
 }
+fakeStream.leavesJamOut = true;
 export const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
 export { tick };
