@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=18"></script>
+<script type="module" src="main.js?v=19"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -162,8 +162,19 @@
 
 <div id="get-helper" class="lobby" role="dialog" aria-modal="true" aria-labelledby="gh-title" hidden>
   <div class="lobby-card">
-    <h1 id="gh-title">SoupJam helper</h1>
-    <p class="hint">A browser cannot open VST3 plug-ins by itself. The SoupJam helper is a small free program that finds the ones on your computer and plays them here. Your friends hear them without it. It also lets a friend use your mouse and keyboard while you share your screen, if you say yes.</p>
+    <h1 id="gh-title">Your VST3 plug-ins</h1>
+    <p class="hint">A browser cannot open VST3 plug-ins by itself. Your friends hear yours without installing anything.</p>
+    <h2>The SoupJam app</h2>
+    <p class="hint">Everything in one window: your plug-ins, voice, screen sharing with sound. Nothing to connect.</p>
+    <p class="gh-links">
+      <a class="small" data-os="windows" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-app/SoupJam-Setup.exe">Windows</a>
+      <a class="small" data-os="mac" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-app/SoupJam-mac-arm64.dmg">Mac (Apple chip)</a>
+      <a class="small" data-os="mac" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-app/SoupJam-mac-x64.dmg">Mac (Intel)</a>
+      <a class="small" data-os="linux" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-app/SoupJam-linux.AppImage">Linux</a>
+    </p>
+    <p id="gh-app" class="to-helper" hidden><a class="small" data-to-app href="soupjam://join">Open this jam in the app</a></p>
+    <h2>Or stay in this browser</h2>
+    <p class="hint">The SoupJam helper is a small free program that plays your plug-ins here. With it a friend can also use your mouse and keyboard while you share your screen, if you say yes.</p>
     <div id="gh-connect-box" class="to-helper" hidden>
       <button id="gh-connect" type="button" class="big">Connect my helper</button>
       <p id="gh-state" class="hint" aria-live="polite"></p>
@@ -180,7 +191,7 @@
       <li id="gh-step3">SoupJam opens in your browser with your plug-ins. Start or join the jam there.</li>
     </ol>
     <p id="gh-jam" class="to-helper" hidden><a class="small" data-to-helper href="http://127.0.0.1:7777/soupjam/">Open this jam in my helper</a><span class="hint" id="gh-jam-note"></span></p>
-    <p class="hint">It is not signed, so Windows or macOS asks before the first start. START-HERE.txt says what to do. It works on this computer only and sends your plug-in list to nobody.</p>
+    <p class="hint">Neither is signed, so Windows or macOS asks before the first start. Windows: More info, then Run anyway. Mac: System Settings, Privacy &amp; Security, Open Anyway. Both work on this computer only and send your plug-in list to nobody.</p>
     <button id="gh-close" type="button" class="small">Close</button>
   </div>
 </div>
@@ -208,6 +219,7 @@
     </div>
     <button id="paste" type="button" class="small" hidden>Paste invite link</button>
     <p id="lobby-connect" class="to-helper" hidden><button id="lobby-connect-go" type="button" class="small">Connect my helper</button><span class="hint">For your own VST3 plug-ins. You stay on this page.</span></p>
+    <p id="lobby-app" class="hint" hidden><button id="lobby-app-get" type="button" class="link">Get the app</button> <a data-to-app href="soupjam://join" hidden>Open this jam in the app</a></p>
     <p id="lobby-own" class="hint" hidden>Your helper is running. You can jam here, or go back to your jam on lucidsoup.com and push <b>Connect my helper</b> there.</p>
     <p id="lobby-helper" class="to-helper" hidden><a class="small" data-to-helper href="http://127.0.0.1:7777/soupjam/">Join with my VST3 plug-ins</a><span class="hint">Start the SoupJam helper first. This opens the same jam in it. <button id="lobby-get" type="button" class="link">Get the helper</button></span></p>
     <button id="solo" type="button" class="link">or just play on my own</button>

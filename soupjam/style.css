@@ -288,6 +288,9 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .gh-links { margin: 0; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .gh-links a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; color: var(--ink); text-decoration: none; background: var(--deep); }
 .gh-links a:hover, .gh-links a.mine { border-color: var(--mint); color: var(--mint); }
+#get-helper h2 { margin: 10px 0 0; font-size: 16px; }
+#lobby-app a { color: var(--mint); margin-left: 10px; }
+#lobby-app a[hidden] { display: none; }
 .gh-steps { margin: 0; text-align: left; padding-left: 24px; line-height: 1.5; font-size: 14px; }
 #gh-close, #paste, #plug-helper { justify-self: center; }
 #get-helper { z-index: 55; }   /* it can open on top of the start screen */

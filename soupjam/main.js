@@ -184,6 +184,7 @@ function dropPlugins() {
 }
 helper.onlost = () => { dropPlugins(); ui.toast('The helper is disconnected.'); };
 
+const inApp = helper.own && /SoupJamApp/.test(navigator.userAgent);   // the desktop app (app/)
 let connecting = null;             // AbortController while "Connect my helper" is busy
 let useLinks = !helper.canConnect; // Safari and the like: open the helper's own page instead
 
@@ -192,6 +193,7 @@ async function connectHelper() {
     if (connecting || helper.present) return;
     const stop = connecting = new AbortController();
     helperUI();
+    $('#gh-connect-box').scrollIntoView({ block: 'center' });
     const state = $('#gh-state');
     try {
         const ok = await helper.connect(s => {
@@ -235,7 +237,7 @@ function helperUI() {
     $('#gh-step3').textContent = helper.canConnect
         ? 'Push Connect my helper above, then say Yes in the window that the helper opens.'
         : 'SoupJam opens in your browser with your plug-ins. Start or join the jam there.';
-    $('#lobby-own').hidden = !helper.own;
+    $('#lobby-own').hidden = !helper.own || inApp;
     app.toHelper();
 }
 
@@ -245,7 +247,7 @@ if (helper.own) {
     const mine = +(/[?&]v=(\d+)/.exec(import.meta.url) || [])[1];
     fetch('https://www.lucidsoup.com/soupjam/index.html', { cache: 'no-store', credentials: 'omit' }).then(r => r.text()).then(t => {
         const now = +(/main\.js\?v=(\d+)/.exec(t) || [])[1];
-        if (now > mine) ui.chatLine(null, 'A newer SoupJam helper is out. Download it at lucidsoup.com/soupjam (+ Plug-in).', true);
+        if (now > mine) ui.chatLine(null, inApp ? 'A newer SoupJam app is out. Get it at lucidsoup.com/soupjam (Get the app).' : 'A newer SoupJam helper is out. Download it at lucidsoup.com/soupjam (Get the app).', true);
     }).catch(() => { /* offline is fine */ });
 }
 const media = new Media({
@@ -374,7 +376,7 @@ async function toggleLive() {
     if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
     renderLive();
 }
-window.soupjam = { app, net, media, helper, get project() { return project; } };   // handy from the console
+window.soupjam = { app, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -910,6 +912,11 @@ function toHelper(code, key) {
         a.target = net.role === 'host' ? '_blank' : '';
         a.rel = 'noopener';
     }
+    // The app takes the same invite through its own kind of link.
+    const known = !helper.own && validCode(code) && validKey(key);
+    for (const a of document.querySelectorAll('[data-to-app]')) { if (known) a.href = 'soupjam://join?room=' + code + '#k=' + key; a.hidden = !known; }
+    $('#gh-app').hidden = !known;
+    $('#lobby-app').hidden = helper.own || /Android|iPhone|iPad/.test(navigator.userAgent);
     $('#lobby-helper').hidden = !have;
     $('#gh-jam').hidden = !have;
     $('#gh-jam-note').textContent = net.role === 'host'
@@ -1038,6 +1045,7 @@ function bindLobby() {
         $('#lobby-msg').textContent = 'Room ' + inv.code + '. Push Join; the host lets you in.';
     });
     $('#lobby-get').addEventListener('click', () => { ui.getHelper(); });
+    $('#lobby-app-get').addEventListener('click', () => { ui.getHelper(); });
     $('#lobby-connect-go').addEventListener('click', connectHelper);
     $('#gh-connect').addEventListener('click', connectHelper);
     $('#gh-disconnect').addEventListener('click', async () => {

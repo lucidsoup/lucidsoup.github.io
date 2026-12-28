@@ -88,6 +88,8 @@ uint64_t file_stamp(const char *path);
 bool run_probe(const char *self, const char *path, const char *out, unsigned ms);
 // Leave now, without running any plugin's clean-up code.
 void quit_now(int code);
+// Blocks until the program that started this one closes our stdin or ends.
+void wait_for_parent(void);
 void file_remove(const char *path);
 // More places where people keep plugins than the two the VST3 rules name.
 // Adds them to out[n..max) and returns the new count; they may not exist.

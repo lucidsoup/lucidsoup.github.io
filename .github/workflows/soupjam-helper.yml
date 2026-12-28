@@ -2,12 +2,12 @@
 # machine, runs its tests there, and puts the three zips people download in the
 # release "soupjam-helper". The zip carries a copy of the SoupJam page, so a
 # change to the page makes new zips too.
-name: SoupJam helper
+name: SoupJam helper and app
 
 on:
   push:
     branches: [main, soupjam-collab]
-    paths: ['soupjam/**', 'pluginhost/**', 'vendor/**', 'scripts/pack-soupjam-helper.sh', 'scripts/soupjam-helper/**', '.github/workflows/soupjam-helper.yml']
+    paths: ['soupjam/**', 'pluginhost/**', 'app/**', 'vendor/**', 'scripts/pack-soupjam-helper.sh', 'scripts/soupjam-helper/**', '.github/workflows/soupjam-helper.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
           - { os: mac, runner: macos-latest }
           - { os: linux, runner: ubuntu-22.04 }   # an older system, so the program runs on newer ones too
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -38,6 +38,7 @@ jobs:
           sparse-checkout: |
             soupjam
             pluginhost
+            app
             vendor
             fonts
             scripts
@@ -85,6 +86,25 @@ jobs:
         with:
           name: ${{ matrix.os }}
           path: out
+      - name: The app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          sh scripts/pack-soupjam-helper.sh ${{ matrix.os }} "$BIN" app/bundle
+          cd app && npm ci --no-fund && npm run pack
+          ls -l dist
+      - name: The app starts, finds a plug-in, shares a screen and ends clean
+        run: |
+          RUN=""
+          if [ "${{ matrix.os }}" = linux ]; then RUN='xvfb-run -a -s "-screen 0 1280x800x24"'; fi
+          eval "$RUN node --experimental-websocket app/test/app.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            app/dist/*.exe
+            app/dist/*.dmg
+            app/dist/*.AppImage
 
   release:
     needs: build
@@ -111,3 +131,9 @@ jobs:
           gh release view soupjam-helper >/dev/null 2>&1 || gh release create soupjam-helper --target "$GITHUB_SHA" --latest=false \
             --title "SoupJam helper" --notes "Play your own VST3 plug-ins in SoupJam (https://www.lucidsoup.com/soupjam/). Download the zip for your computer, unzip it, and read START-HERE.txt. These files are replaced after each change to SoupJam."
           gh release upload soupjam-helper *.zip --clobber
+          mkdir app && find in/app-* -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec mv {} app/ \;
+          ls -l app
+          [ "$(ls app | wc -l)" = 4 ]
+          gh release view soupjam-app >/dev/null 2>&1 || gh release create soupjam-app --target "$GITHUB_SHA" --latest=false \
+            --title "SoupJam app" --notes "SoupJam as a program of its own, with your VST3 plug-ins (https://www.lucidsoup.com/soupjam/). It is not signed. Windows: More info, then Run anyway. Mac: System Settings, Privacy & Security, Open Anyway. Linux: make the file executable, then open it. These files are replaced after each change to SoupJam."
+          gh release upload soupjam-app app/* --clobber

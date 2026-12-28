@@ -1,0 +1,121 @@
+{
+  "name": "soupjam",
+  "productName": "SoupJam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Make music together in real time, with your own VST3 plug-ins",
+  "homepage": "https://www.lucidsoup.com/soupjam/",
+  "author": "LucidSoup",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.lucidsoup.soupjam",
+    "productName": "SoupJam",
+    "copyright": "LucidSoup",
+    "files": [
+      "main.js",
+      "picker.html",
+      "picker.js",
+      "picker-preload.js",
+      "starting.html",
+      "app.css",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle/SoupJam",
+        "to": "SoupJam",
+        "filter": [
+          "**/*",
+          "!Start SoupJam*",
+          "!start-soupjam.sh",
+          "!START-HERE.txt"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "."
+    },
+    "icon": "icon.png",
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "protocols": [
+      {
+        "name": "SoupJam invite",
+        "schemes": [
+          "soupjam"
+        ]
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SoupJam-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "differentialPackage": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SoupJam-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "category": "public.app-category.music",
+      "minimumSystemVersion": "12.0",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "For voice chat, and to record an instrument into the jam.",
+        "NSAudioCaptureUsageDescription": "To send the sound of your computer with a screen that you share."
+      }
+    },
+    "dmg": {
+      "writeUpdateInfo": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SoupJam-linux.${ext}",
+      "category": "AudioVideo"
+    }
+  }
+}

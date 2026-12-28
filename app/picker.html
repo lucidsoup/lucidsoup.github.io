@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Share your screen</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self'; script-src 'self'">
+<link rel="stylesheet" href="app.css">
+<body><main id="pick">
+<div id="list">
+<h2>Whole screen (a friend can ask to control it)</h2><div id="screens" class="grid"></div>
+<h2 id="wh">One window</h2><div id="windows" class="grid"></div>
+</div>
+<footer><label id="snd"><input id="sound" type="checkbox" checked> Send my computer's sound too</label>
+<button id="no" type="button">Cancel</button><button id="go" type="button" disabled>Share</button></footer>
+</main><script src="picker.js"></script></body></html>

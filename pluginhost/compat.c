@@ -288,6 +288,17 @@ int other_plugin_dirs(char **out, int n, int max) {
    }
    return n;
 }
+void wait_for_parent(void) {
+   HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+   // Peeked, not read: a read that waits holds the pipe, and a plugin's DLL that
+   // asks about stdin while it loads would wait with it.
+   DWORD n;
+   char  b[64];
+   while (PeekNamedPipe(in, NULL, 0, NULL, &n, NULL)) {
+      if (n) ReadFile(in, b, n < sizeof b ? n : sizeof b, &n, NULL);
+      else Sleep(200);
+   }
+}
 char *notes_dir(void) {
    char *base = env_get("LOCALAPPDATA");
    if (!base) return NULL;
@@ -860,6 +871,11 @@ int  other_plugin_dirs(char **out, int n, int max) {
    (void)out; (void)max;
 #endif
    return n;
+}
+void wait_for_parent(void) {
+   char b[64];
+   ssize_t n;
+   while ((n = read(0, b, sizeof b)) > 0 || (n < 0 && errno == EINTR)) {}
 }
 char *notes_dir(void) {
    char *home = env_get("HOME");

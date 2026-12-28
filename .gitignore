@@ -16,3 +16,6 @@ pluginhost/test/*.vst3
 icons/preview-*.png
 soupsend/*.o
 soupsend/soupsend
+
+# The SoupJam app: what scripts/pack-soupjam-helper.sh puts together for it.
+app/bundle/

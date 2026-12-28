@@ -1869,6 +1869,14 @@ static void on_quit(void) {
    control_shutdown();
 }
 
+// --with-parent: an app started this, and nothing should be left when it ends.
+static void parent_watch(void *arg) {
+   (void)arg;
+   wait_for_parent();
+   on_quit();
+   quit_now(0);
+}
+
 // plugin-folders.txt, next to the starter: one more folder to look in per line.
 #define MAX_FOLDERS 200
 static int read_folders(const char *file, char **out, int n, int max) {
@@ -1978,7 +1986,7 @@ int main(int argc, char **argv) {
    char  *folder = NULL;
    int    nextra = 0;
    int    no_open = 0;
-   bool   usual = true, rescan = false;
+   bool   usual = true, rescan = false, with_parent = false;
 
    if (argc == 4 && !strcmp(argv[1], "--probe")) return probe_main(argv[2], argv[3]);
    bool   allow_control = false;
@@ -2005,6 +2013,8 @@ int main(int argc, char **argv) {
          verbose = 1;
       else if (!strcmp(argv[i], "--no-open"))
          no_open = 1;
+      else if (!strcmp(argv[i], "--with-parent"))
+         with_parent = true;
       else if (!strcmp(argv[i], "--token") && i + 1 < argc) {
          if (strlen(argv[i + 1]) >= sizeof token) {
             say("--token is longer than %zu characters", sizeof token - 1);
@@ -2025,6 +2035,9 @@ int main(int argc, char **argv) {
                 "                    computer's mouse and type on it (without this, a\n"
                 "                    window asks you the first time somebody wants to)\n"
                 "  --token TOK       use this token instead of a fresh random one\n"
+                "                    (or set PLUGINHOST_TOKEN, which other people on\n"
+                "                    this computer cannot see)\n"
+                "  --with-parent     end when the program that started this ends\n"
                 "  --no-open         do not try to open a browser\n"
                 "  -v, --verbose     log what each plugin says\n");
          return strcmp(argv[i], "--help") && strcmp(argv[i], "-h");
@@ -2033,6 +2046,11 @@ int main(int argc, char **argv) {
    if (port < 1 || port > 65535) {
       say("--port must be between 1 and 65535");
       return 1;
+   }
+   if (!token[0]) {
+      char *t = env_get("PLUGINHOST_TOKEN");
+      if (t && strlen(t) >= 32 && strlen(t) < sizeof token) snprintf(token, sizeof token, "%s", t);
+      free(t);
    }
    if (!token[0]) gen_token();
    // Before any thread starts, so on POSIX every thread inherits the signal mask.
@@ -2074,6 +2092,8 @@ int main(int argc, char **argv) {
    mutex_init(&workers_mu);
    site_setup();
    control_setup(allow_control);
+
+   if (with_parent) thread_start(parent_watch, NULL);
 
    bool jam = false, running;
    if (site_root) {
