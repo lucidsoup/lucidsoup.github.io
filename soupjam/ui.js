@@ -583,7 +583,7 @@ export class UI {
         box.textContent = '';
         for (const k of list) {
             box.append(el('div', { class: 'knock', role: 'alertdialog', 'aria-label': k.name + ' wants to join' }, [
-                el('p', {}, [el('b', { text: k.name }), document.createTextNode(' wants to join with your invite link.')]),
+                el('p', {}, [el('b', { text: k.name }), document.createTextNode((k.via === 'list' ? ' found your jam in the active rooms and wants to join.' : ' wants to join with your invite link.'))]),
                 el('div', { class: 'knock-btns' }, [
                     el('button', { class: 'small go', type: 'button', text: 'Let in', onclick: () => decide(k.id, true) }),
                     el('button', { class: 'small', type: 'button', text: 'No', onclick: () => decide(k.id, false) }),
@@ -609,13 +609,50 @@ export class UI {
         for (const t of v.ttls) ttl.append(el('option', { value: t, text: names[t] || t }));
         ttl.value = v.ttl;
         box.append(
-            el('p', { class: 'hint', text: 'Send this link only to the people you want in. You still let each person in yourself. ' + when }),
+            el('p', { class: 'hint', text: 'Send this link only to the people you want in. You still let each person in yourself. ' + (v.locked ? 'They need the password too. ' : '') + when }),
             el('div', { class: 'invite-row' }, [link, el('button', { class: 'small go', type: 'button', text: 'Copy link', onclick: () => v.copy() })]),
             el('div', { class: 'invite-row' }, [
                 el('span', { class: 'hint', text: 'New link works for' }), ttl,
                 el('button', { class: 'small', type: 'button', text: 'Make a new link', title: 'The old link stops working', onclick: () => v.renew(ttl.value) }),
             ]),
         );
+        const listed = el('input', { type: 'checkbox', id: 'inv-listed' });
+        listed.checked = v.listed;
+        listed.addEventListener('change', () => v.door({ listed: listed.checked }));
+        const title = el('input', { id: 'inv-title', maxlength: '40', value: v.title, placeholder: v.titleHint, 'aria-label': 'Name of the jam in the list' });
+        title.addEventListener('change', () => v.door({ title: title.value }));
+        const pass = el('input', { id: 'inv-pass', maxlength: '64', autocomplete: 'off', spellcheck: 'false', value: v.password, placeholder: v.locked ? 'Password is set' : 'No password', 'aria-label': 'Room password' });
+        const save = () => { if (pass.value) v.door({ password: pass.value }); };
+        pass.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+        box.append(
+            el('label', { class: 'check' }, [listed, document.createTextNode(' Show in active rooms')]),
+            el('p', { class: 'hint', text: !v.listed ? 'Off: only people with your link can knock.' : v.listState === 'full' ? 'The list is full right now. SoupJam keeps trying.' : 'Anyone can see the name of the jam, your name and how many are in, and can knock.' }),
+        );
+        if (v.listed) box.append(el('div', { class: 'invite-row' }, [title]));
+        box.append(el('div', { class: 'invite-row' }, [
+            pass, el('button', { class: 'small', type: 'button', text: v.locked ? 'Change' : 'Set password', onclick: save }),
+            ...(v.locked ? [el('button', { class: 'small', type: 'button', text: 'Remove', onclick: () => v.door({ password: '' }) })] : []),
+        ]));
+    }
+
+    /** The list of active rooms on the start screen. rooms: null while nothing was asked yet. */
+    renderRooms({ rooms, looking, error }, join) {
+        const box = $('#rooms-list');
+        box.textContent = '';
+        for (const r of rooms) {
+            box.append(el('div', { class: 'room-row' }, [
+                el('div', { class: 'room-what' }, [
+                    el('b', { text: r.title }),
+                    el('span', { class: 'hint', text: r.host + ' · ' + r.people + (r.people === 1 ? ' person' : ' people') + (r.locked ? ' · 🔒 password' : '') }),
+                ]),
+                el('button', { class: 'small go', type: 'button', text: 'Join', 'aria-label': 'Join ' + r.title, onclick: () => join(r) }),
+            ]));
+        }
+        if (error) box.append(el('p', { class: 'hint', text: 'Could not get the list. Check your connection and try again.' }));
+        else if (looking) box.append(el('p', { class: 'hint', text: 'Looking for rooms…' }));
+        else if (!rooms.length) box.append(el('p', { class: 'hint', text: 'No open rooms right now. Start one!' }));
+        $('#rooms-find').textContent = looking ? 'Looking…' : 'Refresh';
+        $('#rooms-find').disabled = looking;
     }
 
     toast(msg) {

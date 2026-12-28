@@ -19,7 +19,13 @@
    the key stops working when it expires or when the host makes a new link. Even
    with a good key, the host sees each person's name and lets them in or not.
    People who were already in the room are let back in by themselves when they
-   reconnect, so a dropped connection does not mean asking again. */
+   reconnect, so a dropped connection does not mean asking again.
+
+   The host can open the door wider or make it tighter. A listed room (rooms.js)
+   can be knocked on without a key. With a password set, everyone needs it, invite
+   link or not. The password itself is never sent: the host sends a random number,
+   the visitor answers with an HMAC of it, and that only works for this room and
+   this visitor's connection. */
 
 import { COLORS, cleanText } from './state.js?v=3';
 
@@ -31,6 +37,12 @@ const KEY_RE = /^[a-f0-9]{32}$/;
 export const INVITE_TTLS = { '30m': 30 * 60e3, '2h': 2 * 3600e3, '12h': 12 * 3600e3, '1d': 24 * 3600e3 };
 const MAX_KNOCKS = 5;
 const KNOCK_WAIT_MS = 3 * 60e3;
+const MAX_PEOPLE = 16;
+const MAX_AT_DOOR = 10;            // connections that are not in yet
+const HELLO_WAIT_MS = 20e3;
+const PASS_TRIES = 5;              // per connection
+const MAX_WRONG = 20;              // in WRONG_MS, from everybody together
+const WRONG_MS = 5 * 60e3;
 
 // Same STUN/TURN list as DrumSeek, so both pages behave the same on awkward networks.
 function iceConfig() {
@@ -51,6 +63,12 @@ function iceConfig() {
         if (ok.length) turn = ok;
     } catch (e) { /* ignore a malformed override */ }
     return { iceServers: [...stun, ...turn], iceCandidatePoolSize: 4 };
+}
+
+/** Looking through the room list opens many short connections: fewer servers each. */
+export function listIce() {
+    const all = iceConfig().iceServers;
+    return { iceServers: [...all.slice(0, 1), ...all.slice(3, 4), ...all.slice(6, 8)] };
 }
 
 export function newCode() {
@@ -84,6 +102,26 @@ export function cleanInvite(v) {
     return { key: v.key, expires, ttl };
 }
 
+const hex = buf => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+const bytes = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+
+/** What the room keeps in place of the password. Slow on purpose, and different per room. */
+export async function lockFor(password, code) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(password).normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('soupjam:' + code), iterations: 300000 }, k, 128));
+}
+
+async function prove(lock, nonce, visitor) {
+    const k = await crypto.subtle.importKey('raw', bytes(lock), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(nonce + ':' + visitor))).slice(0, 32);
+}
+
+/** Who can find the room and what they need: { listed, title, lock }. */
+export function cleanDoor(d) {
+    if (!d || typeof d !== 'object') return null;
+    return { listed: d.listed === true, title: cleanText(d.title, 40), lock: validKey(d.lock) ? d.lock : null };
+}
+
 export function validCode(c) { return typeof c === 'string' && /^[A-HJ-NP-Z2-9]{6}$/.test(c); }
 
 export class Net {
@@ -108,6 +146,8 @@ export class Net {
         this.migrating = false;
         this.invite = null;         // { key, expires, ttl } — the host's, and a copy on each guest
         this.joinKey = null;        // the key from the link this browser was invited with
+        this.door = { listed: false, title: '', lock: null };   // the host's, and a copy on each guest
+        this.wrong = [];            // host: when wrong passwords came in
         this.known = new Set();     // peer ids already let in: they get back in by themselves
         this.knocks = new Map();    // host: peerId -> { entry, name, timer }
     }
@@ -120,6 +160,18 @@ export class Net {
         return this.invite;
     }
 
+    /** Host: change any of { listed, title, password }. An empty password takes it off. */
+    async setDoor(v) {
+        const next = { ...this.door }, code = this.code;
+        if (v.listed !== undefined) next.listed = v.listed === true;
+        if (v.title !== undefined) next.title = cleanText(v.title, 40);
+        if (v.password !== undefined) next.lock = v.password ? await lockFor(v.password, code) : null;
+        if (this.role !== 'host' || this.code !== code) return;
+        // Only what was asked for: another change may have come in meanwhile.
+        for (const [k, from] of [['listed', 'listed'], ['title', 'title'], ['lock', 'password']]) if (v[from] !== undefined) this.door = { ...this.door, [k]: next[k] };
+        this._broadcast({ type: 'door', door: this.door });
+    }
+
     inviteValid() { return !!(this.invite && this.invite.expires > Date.now()); }
 
     hostNow() { return performance.now() + (this.role === 'guest' ? this.offset : 0); }
@@ -128,8 +180,9 @@ export class Net {
 
     // ---- hosting ------------------------------------------------------------
 
-    async host(code, isMigration) {
+    async host(code, isMigration, door = {}) {
         const Peer = await loadPeer();
+        const fresh = isMigration ? null : { listed: door.listed === true, title: cleanText(door.title, 40), lock: door.password ? await lockFor(door.password, code) : null };
         const keep = { invite: this.invite, known: new Set([...this.known, ...this.users.map(u => u.id)]) };
         // Taking over as host changes this browser's room id; main.js moves its renders across.
         this.prevId = isMigration ? this.myId : null;
@@ -141,6 +194,7 @@ export class Net {
             this.known = keep.known;
         } else {
             this.known = new Set();
+            this.door = fresh;
             this.newInvite('2h');
         }
         this.code = code;
@@ -175,12 +229,15 @@ export class Net {
     _hostAccept(conn) {
         // Side channels (screen control) are opened by media.js, not by people joining.
         if (conn.metadata && conn.metadata.kind === 'ctl') { if (this.app.onCtl) this.app.onCtl(conn); else conn.close(); return; }
-        if (this.conns.size >= 15) {
-            conn.on('open', () => { try { conn.send({ type: 'denied', why: 'full' }); } catch (e) { /* */ } setTimeout(() => conn.close(), 400); });
+        const inside = Math.max(0, this.users.length - 1);
+        if (inside >= MAX_PEOPLE - 1 || this.conns.size - inside >= MAX_AT_DOOR) {
+            const why = inside >= MAX_PEOPLE - 1 ? 'full' : 'busy';
+            conn.on('open', () => { try { conn.send({ type: 'denied', why }); } catch (e) { /* */ } setTimeout(() => conn.close(), 400); });
             return;
         }
         const entry = { conn, user: null };
         this.conns.set(conn.peer, entry);
+        this._doorTimer(entry, HELLO_WAIT_MS);
         conn.on('data', msg => this._hostMessage(entry, msg));
         // Only this connection's own end counts: the same person may be back on a new one.
         const gone = () => { if (this.conns.get(conn.peer) === entry) this._hostDrop(conn.peer); };
@@ -189,7 +246,15 @@ export class Net {
         watchLink(conn, () => { gone(); try { conn.close(); } catch (e) { /* */ } });
     }
 
+    /** Nobody stands at the door for ever without saying what they want. */
+    _doorTimer(entry, ms) {
+        clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => this._deny(entry, 'timeout'), ms);
+    }
+
     _hostDrop(peerId) {
+        const e = this.conns.get(peerId);
+        if (e) clearTimeout(e.timer);
         const k = this.knocks.get(peerId);
         if (k) { clearTimeout(k.timer); this.knocks.delete(peerId); this.app.onKnocks(this.knockList()); }
         if (!this.conns.delete(peerId)) return;
@@ -203,27 +268,68 @@ export class Net {
         if (!msg || typeof msg !== 'object') return;
         const from = entry.conn.peer;
         if (msg.type === 'bye') { this._hostDrop(from); setTimeout(() => { try { entry.conn.close(); } catch (e) { /* */ } }, 100); return; }
-        if (msg.type !== 'hello' && !entry.user) return;
+        if (msg.type !== 'hello' && msg.type !== 'password' && !entry.user) return;
         switch (msg.type) {
             case 'hello': {
                 if (entry.user || this.knocks.has(from)) return;
                 const name = cleanText(msg.name, 20) || 'Guest';
                 if (this.known.has(from)) { this._admit(entry, name); break; }
-                if (!this.invite || !sameKey(msg.key, this.invite.key)) { this._deny(entry, msg.key ? 'old' : 'nokey'); break; }
-                if (!this.inviteValid()) { this._deny(entry, 'expired'); break; }
-                if (this.knocks.size >= MAX_KNOCKS) { this._deny(entry, 'busy'); break; }
-                // A good key gets you to the door, not in: the host decides.
-                const timer = setTimeout(() => this.decide(from, false, 'timeout'), KNOCK_WAIT_MS);
-                this.knocks.set(from, { entry, name, timer });
-                entry.conn.send({ type: 'waiting' });
-                this.app.onKnocks(this.knockList());
+                if (entry.nonce) return;                // already asked for the password
+                const good = this.invite && sameKey(msg.key, this.invite.key);
+                if (!this.door.listed) {
+                    if (!good) { this._deny(entry, msg.key ? 'old' : 'nokey'); break; }
+                    if (!this.inviteValid()) { this._deny(entry, 'expired'); break; }
+                }
+                entry.name = name;
+                entry.via = good && this.inviteValid() ? 'link' : 'list';
+                if (this.door.lock) this._askPassword(entry, false); else this._knock(entry);
                 break;
             }
+            case 'password': this._checkPassword(entry, msg.proof); break;
             default: this._hostRoom(entry, msg, from); break;
         }
     }
 
-    knockList() { return [...this.knocks.entries()].map(([id, k]) => ({ id, name: k.name })); }
+    /** A good key, a listed room or the right password gets you to the door, not in: the host decides. */
+    _knock(entry) {
+        const from = entry.conn.peer, name = entry.name;
+        if (this.knocks.size >= MAX_KNOCKS) { this._deny(entry, 'busy'); return; }
+        clearTimeout(entry.timer);
+        const timer = setTimeout(() => this.decide(from, false, 'timeout'), KNOCK_WAIT_MS);
+        this.knocks.set(from, { entry, name, timer });
+        entry.conn.send({ type: 'waiting' });
+        this.app.onKnocks(this.knockList());
+    }
+
+    _tooManyWrong() {
+        const now = Date.now();
+        this.wrong = this.wrong.filter(t => now - t < WRONG_MS);
+        return this.wrong.length >= MAX_WRONG;
+    }
+
+    _askPassword(entry, again) {
+        if (this._tooManyWrong()) { this._deny(entry, 'locked'); return; }
+        entry.nonce = newKey();
+        this._doorTimer(entry, KNOCK_WAIT_MS);
+        try { entry.conn.send({ type: 'password', nonce: entry.nonce, again }); } catch (e) { /* gone */ }
+    }
+
+    async _checkPassword(entry, proof) {
+        const from = entry.conn.peer, nonce = entry.nonce, lock = this.door.lock;
+        if (!nonce || entry.checking || this.knocks.has(from)) return;
+        if (this._tooManyWrong()) { this._deny(entry, 'locked'); return; }
+        entry.checking = true;
+        const right = !lock || sameKey(proof, await prove(lock, nonce, from));
+        entry.checking = false;
+        if (this.role !== 'host' || this.conns.get(from) !== entry || entry.user) return;
+        if (this.door.lock && this.door.lock !== lock) { this._askPassword(entry, true); return; }   // changed meanwhile
+        if (right) { this._knock(entry); return; }
+        this.wrong.push(Date.now());
+        entry.tries = (entry.tries || 0) + 1;
+        if (entry.tries >= PASS_TRIES) this._deny(entry, 'badpass'); else this._askPassword(entry, true);
+    }
+
+    knockList() { return [...this.knocks.entries()].map(([id, k]) => ({ id, name: k.name, via: k.entry.via })); }
 
     /** Host: let a waiting person in, or turn them away. */
     decide(peerId, yes, why) {
@@ -237,6 +343,8 @@ export class Net {
     }
 
     _deny(entry, why) {
+        clearTimeout(entry.timer);
+        entry.nonce = null;
         try { entry.conn.send({ type: 'denied', why }); } catch (e) { /* gone already */ }
         setTimeout(() => { try { entry.conn.close(); } catch (e) { /* */ } }, 400);
     }
@@ -245,12 +353,13 @@ export class Net {
         const from = entry.conn.peer;
         const used = new Set(this.users.map(u => u.color));
         const color = COLORS.find(c => !used.has(c)) || COLORS[this.users.length % COLORS.length];
+        clearTimeout(entry.timer);
         entry.user = { id: from, name, color };
         this.known.add(from);
         this.users.push(entry.user);
         entry.conn.send({
             type: 'welcome', you: entry.user, users: this.users, project: this.app.project,
-            transport: this.app.transport(), hostNow: performance.now(), invite: this.invite,
+            transport: this.app.transport(), hostNow: performance.now(), invite: this.invite, door: this.door,
         });
         for (const rec of this.app.sampleList()) entry.conn.send({ type: 'sample', rec });
         this._broadcast({ type: 'users', users: this.users });
@@ -352,6 +461,7 @@ export class Net {
         const Peer = await loadPeer();
         if (attempt === 0) { this.close(); this.joinKey = validKey(key) ? key : null; this.invite = null; }
         const run = this.run;
+        if (this.code !== code) this.door = { listed: false, title: '', lock: null };
         this.code = code;
         this.role = 'connecting';
         this.status('connecting', attempt ? 'Reconnecting…' : 'Joining ' + code + '…');
@@ -400,11 +510,20 @@ export class Net {
                         this.status('waiting', code);
                         return;
                     }
+                    if (msg && msg.type === 'password' && this.role === 'connecting' && validKey(msg.nonce)) {
+                        clearTimeout(timer);
+                        waiting = true;
+                        this.nonce = msg.nonce;
+                        // Someone who was in before still has what it takes.
+                        if (this.door.lock && msg.again !== true) this._sendProof(this.door.lock);
+                        else this.status('password', msg.again === true ? 'again' : '');
+                        return;
+                    }
                     if (msg && msg.type === 'denied' && this.role === 'connecting') {
                         clearTimeout(timer);
                         this.hostConn = null;
                         this.role = 'offline';
-                        const why = ['old', 'nokey', 'expired', 'busy', 'full', 'declined', 'timeout'].includes(msg.why) ? msg.why : 'declined';
+                        const why = ['old', 'nokey', 'expired', 'busy', 'full', 'declined', 'timeout', 'badpass', 'locked'].includes(msg.why) ? msg.why : 'declined';
                         done(false);
                         this.status('denied', why);
                         return;
@@ -422,6 +541,20 @@ export class Net {
         });
     }
 
+    /** Visitor: what was typed into the password box. */
+    async answerPassword(text) {
+        const conn = this.hostConn, code = this.code;
+        const lock = await lockFor(text, code);
+        if (this.hostConn === conn && this.role === 'connecting') await this._sendProof(lock);
+    }
+
+    async _sendProof(lock) {
+        const conn = this.hostConn;
+        if (!conn || !this.nonce) return;
+        const proof = await prove(lock, this.nonce, this.myId);
+        if (this.hostConn === conn && conn.open) conn.send({ type: 'password', proof });
+    }
+
     _guestMessage(msg) {
         if (!msg || typeof msg !== 'object') return;
         switch (msg.type) {
@@ -430,6 +563,7 @@ export class Net {
                 this.migrating = false;
                 this.users = cleanUsers(msg.users) || [];
                 this.invite = cleanInvite(msg.invite) || this.invite;
+                this.door = cleanDoor(msg.door) || this.door;
                 // Rough offset until the first pong arrives.
                 this.offset = (Number(msg.hostNow) || 0) - performance.now();
                 this.samples = [];
@@ -464,6 +598,7 @@ export class Net {
                 break;
             }
             case 'sample': { const rec = checkSample(msg.rec); if (rec) this.app.onSample(rec); break; }
+            case 'door': { const d = cleanDoor(msg.door); if (d) this.door = d; break; }
             case 'invite': { const inv = cleanInvite(msg.invite); if (inv) this.invite = inv; break; }
             default: break;
         }
@@ -572,7 +707,7 @@ export class Net {
         clearInterval(this.pingTimer);
         for (const k of this.knocks.values()) clearTimeout(k.timer);
         if (this.knocks.size) { this.knocks.clear(); if (this.app.onKnocks) this.app.onKnocks([]); }
-        for (const e of this.conns.values()) { try { e.conn.close(); } catch (err) { /* */ } }
+        for (const e of this.conns.values()) { clearTimeout(e.timer); try { e.conn.close(); } catch (err) { /* */ } }
         this.conns.clear();
         if (this.hostConn) { const c = this.hostConn; this.hostConn = null; try { c.close(); } catch (err) { /* */ } }
         if (this.peer) { try { this.peer.destroy(); } catch (err) { /* */ } }
@@ -643,7 +778,7 @@ export function checkSample(rec) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function loadPeer() {
+export function loadPeer() {
     return new Promise((resolve, reject) => {
         if (window.Peer) return resolve(window.Peer);
         let n = 0;

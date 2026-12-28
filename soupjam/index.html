@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=20"></script>
+<script type="module" src="main.js?v=21"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -246,10 +246,18 @@
     <p class="tag">Make a song together, live. Drums, synths and samples — on phones, tablets and computers.</p>
     <label class="field">Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="Guest"></label>
     <button id="start" type="button" class="big">Start a jam</button>
+    <div class="start-opts">
+      <label class="check"><input id="start-listed" type="checkbox"> Show in active rooms</label>
+      <input id="start-pass" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Password (optional)" aria-label="Password for your jam (optional)">
+    </div>
     <div class="join-row">
       <input id="code" maxlength="400" placeholder="INVITE LINK" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Invite link">
       <button id="join" type="button" class="big">Join</button>
     </div>
+    <section class="rooms" aria-labelledby="rooms-title">
+      <div class="rooms-head"><h2 id="rooms-title">Active rooms</h2><button id="rooms-find" type="button" class="small">See rooms</button></div>
+      <div id="rooms-list" aria-live="polite"></div>
+    </section>
     <button id="paste" type="button" class="small" hidden>Paste invite link</button>
     <p id="lobby-connect" class="to-helper" hidden><button id="lobby-connect-go" type="button" class="small">Connect my helper</button><span class="hint">For your own VST3 plug-ins. You stay on this page.</span></p>
     <p id="lobby-app" class="hint" hidden><button id="lobby-app-get" type="button" class="link">Get the app</button> <a data-to-app href="soupjam://join" hidden>Open this jam in the app</a></p>
@@ -257,8 +265,18 @@
     <p id="lobby-helper" class="to-helper" hidden><a class="small" data-to-helper href="http://127.0.0.1:7777/soupjam/">Join with my VST3 plug-ins</a><span class="hint">Start the SoupJam helper first. This opens the same jam in it. <button id="lobby-get" type="button" class="link">Get the helper</button></span></p>
     <button id="solo" type="button" class="link">or just play on my own</button>
     <p id="lobby-msg" class="msg" aria-live="polite"></p>
-    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server. Only people with your invite link can knock, and you let each one in.</p>
+    <p class="fine">Peer-to-peer: your browsers talk directly. Nothing is stored on a server. Only people with your invite link can knock, unless you show your jam in active rooms. You let each one in.</p>
   </div>
+</div>
+
+<div id="pass-dlg" class="lobby" role="dialog" aria-modal="true" aria-labelledby="pass-title" hidden>
+  <form id="pass-form" class="lobby-card">
+    <h1 id="pass-title">Password</h1>
+    <p id="pass-say" class="hint" aria-live="polite"></p>
+    <label class="field">Room password <input id="pass-in" type="password" maxlength="64" autocomplete="off"></label>
+    <button id="pass-go" type="submit" class="big">Join</button>
+    <button id="pass-no" type="button" class="link">Cancel</button>
+  </form>
 </div>
 
 <div id="toast" class="toast" role="status"></div>

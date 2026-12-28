@@ -11,8 +11,9 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=3';
 import { Engine, renderWav } from './audio.js?v=5';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=9';
-import { UI } from './ui.js?v=12';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=10';
+import { Listing, findRooms } from './rooms.js?v=1';
+import { UI } from './ui.js?v=13';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=9';
 import { Helper } from './helper.js?v=5';
@@ -977,6 +978,17 @@ function invitePanel() {
         expires: net.invite ? net.invite.expires : 0,
         ttl: net.invite ? net.invite.ttl : '2h',
         ttls: Object.keys(INVITE_TTLS),
+        listed: net.door.listed, title: net.door.title, titleHint: jamTitle(), listState,
+        locked: !!net.door.lock, password: net.door.lock ? roomPassword : '',
+        async door(change) {
+            await net.setDoor(change);
+            if (change.password !== undefined) {
+                roomPassword = change.password;
+                ui.toast(change.password ? 'Password set. New people need it.' : 'Password removed.');
+            }
+            listing.set(net.role === 'host' && net.door.listed);
+            ui.renderInvite(invitePanel());
+        },
         async copy() {
             const url = roomLink(net.code);
             try {
@@ -992,7 +1004,54 @@ function invitePanel() {
     };
 }
 
+// ---- the list of active rooms, and passwords ----
+
+let roomPassword = '';      // the host's own, to show it again; it never leaves this page
+let listState = 'off';
+const jamTitle = () => (net.door.title || myName() + '’s jam');
+const listing = new Listing(
+    () => ({ code: net.code, title: jamTitle(), host: myName(), people: net.users.length, locked: !!net.door.lock }),
+    s => { listState = s; if (!$('#invite-panel').hidden && net.role === 'host' && !$('#invite-panel').contains(document.activeElement)) ui.renderInvite(invitePanel()); },
+);
+
+let looking = null;
+async function lookForRooms() {
+    if (looking) return;
+    const rooms = [];
+    const show = (more) => ui.renderRooms({ rooms, ...more }, r => { if (looking) looking.stop(); joinRoom(r.code); });
+    show({ looking: true });
+    looking = findRooms(r => { if (r.code !== net.code || net.role === 'offline') { rooms.push(r); show({ looking: true }); } });
+    let error = false;
+    try { await looking; } catch (e) { error = !rooms.length; }
+    looking = null;
+    show({ error });
+}
+
+async function joinRoom(c) {
+    localStorage.setItem(NAME_KEY, myName());
+    // Without a key only a listed room opens; the host's answer says so.
+    const key = sessionStorage.getItem(KEY_STORE + c);
+    ensureAudio();
+    const ok = await net.join(c, 0, key);
+    if (!ok && !/^(denied|error)/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
+}
+
+/** The password box: open while the host waits for a password, closed in any other state. */
+function passwordBox(state, detail) {
+    const dlg = $('#pass-dlg'), open = state === 'password';
+    if (open) {
+        $('#pass-say').textContent = detail === 'again' ? 'That is not the password. Try again.' : 'Room ' + net.code + ' has a password. Ask the host for it.';
+        $('#pass-go').disabled = false;
+        $('#pass-in').value = '';
+    }
+    dlg.hidden = !open;
+    if (open) $('#pass-in').focus();
+}
+
 const DENIED = {
+    badpass: 'That was not the password. Ask the host for it.',
+    locked: 'Too many wrong passwords. Try again in a few minutes.',
+    cancelled: 'You did not join.',
     old: 'This invite link no longer works. Ask the host for a new one.',
     nokey: 'The code alone does not open the door. Copy the whole invite link from your friend, then paste it here.',
     expired: 'This invite link has expired. Ask the host for a new one.',
@@ -1007,9 +1066,13 @@ function status(state, detail) {
     const labels = {
         host: 'Hosting · room ' + detail, guest: 'In room ' + detail, connecting: detail,
         error: detail, taken: 'Room ' + detail + ' is in use', offline: detail || 'Solo',
+        password: 'This room has a password',
         waiting: 'Waiting for the host to let you in…', denied: DENIED[detail] || DENIED.declined,
     };
     ui.status(labels[state] || detail, state);
+    passwordBox(state, detail);
+    if (state === 'guest') roomPassword = '';
+    listing.set(net.role === 'host' && net.door.listed);
     if (state === 'offline' || state === 'error' || state === 'denied') media.offline();
     media.render();
     $('#room-code').textContent = net.code && (state === 'host' || state === 'guest') ? net.code : '—';
@@ -1082,19 +1145,25 @@ function bindLobby() {
         remember();
         ensureAudio();
         let ok = false;
-        for (let i = 0; i < 3 && !ok; i++) ok = await net.host(newCode());
+        for (let i = 0; i < 3 && !ok; i++) ok = await net.host(newCode(), false, { listed: $('#start-listed').checked, password: $('#start-pass').value });
+        roomPassword = ok ? $('#start-pass').value : '';
         if (!ok) $('#lobby-msg').textContent = 'Could not open a room. Check your connection, or play solo.';
     });
     $('#join').addEventListener('click', async () => {
-        remember();
         const c = $('#code').value.trim().toUpperCase();
         if (!validCode(c)) { $('#lobby-msg').textContent = 'Paste the invite link the host sent you.'; return; }
-        const key = sessionStorage.getItem(KEY_STORE + c) || inviteKey;
-        if (!validKey(key)) { $('#lobby-msg').textContent = DENIED.nokey; return; }
-        ensureAudio();
-        const ok = await net.join(c, 0, key);
-        if (!ok && !/^(denied|error)/.test(document.body.dataset.net || '')) $('#lobby-msg').textContent = 'No jam answered on ' + c + '. The host may have closed it.';
+        await joinRoom(c);
     });
+    $('#rooms-find').addEventListener('click', lookForRooms);
+    $('#pass-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const text = $('#pass-in').value;
+        if (!text) return;
+        $('#pass-go').disabled = true;
+        $('#pass-say').textContent = 'Checking…';
+        net.answerPassword(text);
+    });
+    $('#pass-no').addEventListener('click', () => { net.close(); status('denied', 'cancelled'); });
     $('#solo').addEventListener('click', () => { remember(); enterSolo(); });
     $('#code').addEventListener('input', e => {
         // A pasted invite link fills in the code and keeps its key for this tab.
@@ -1122,7 +1191,7 @@ window.addEventListener('unhandledrejection', e => {
 bindLobby();
 bindInputPanel();
 bindController();
-window.addEventListener('pagehide', () => { net.leave(); if (apc.on) apc.stop(); });
+window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc.on) apc.stop(); });
 ui.full();
 ui.showPane('edit');
 idbLoadAll();
