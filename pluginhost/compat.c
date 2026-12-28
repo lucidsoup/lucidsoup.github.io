@@ -172,6 +172,16 @@ void open_browser(const char *url) {
    free(w);
 }
 
+int ask_owner(const char *title, const char *text) {
+   wchar_t *t = wide(title), *m = wide(text);
+   int      r = -1;
+   // "No" is the default button, so Enter pressed for something else says no.
+   if (t && m) r = MessageBoxW(NULL, m, t, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND);
+   free(t);
+   free(m);
+   return r == IDYES ? 1 : r == IDNO ? 0 : -1;
+}
+
 char *env_get(const char *name) {
    wchar_t *wn = wide(name);
    if (!wn) return NULL;
@@ -635,6 +645,46 @@ void open_browser(const char *url) {
    snprintf(cmd, sizeof cmd, "xdg-open '%s' >/dev/null 2>&1 &", url);
 #endif
    if (system(cmd) != 0 && verbose) say("could not open a browser; do it by hand");
+}
+
+// Runs a program and gives its exit code; 127 when there is no such program.
+static int run_quiet(char *const args[]) {
+   pid_t pid = fork();
+   if (pid < 0) return 127;
+   if (!pid) {
+      int null = open("/dev/null", O_RDWR);
+      if (null >= 0) {
+         dup2(null, 0);
+         dup2(null, 1);
+         dup2(null, 2);
+      }
+      execvp(args[0], args);
+      _exit(127);
+   }
+   int st;
+   while (waitpid(pid, &st, 0) < 0)
+      if (errno != EINTR) return 127;
+   return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+int ask_owner(const char *title, const char *text) {
+#if defined(__APPLE__)
+   // The words go in as arguments, never into the script. "No" is the default.
+   char *args[] = {"/usr/bin/osascript",
+                   "-e", "on run a",
+                   "-e", "tell current application to activate",
+                   "-e", "set r to display dialog (item 2 of a) with title (item 1 of a) buttons {\"No\", \"Allow\"} default button \"No\" with icon caution giving up after 120",
+                   "-e", "if button returned of r is not \"Allow\" then error number 1",
+                   "-e", "end run",
+                   (char *)title, (char *)text, NULL};
+   int code = run_quiet(args);
+   return code == 127 ? -1 : code == 0;
+#else
+   char *zen[] = {"zenity", "--question", "--no-markup", "--default-cancel", "--width=420", "--title", (char *)title, "--text", (char *)text, NULL};
+   char *kde[] = {"kdialog", "--title", (char *)title, "--warningyesno", (char *)text, NULL};
+   int   code = run_quiet(zen);
+   if (code == 127) code = run_quiet(kde);
+   return code == 127 ? -1 : code == 0;
+#endif
 }
 
 char *env_get(const char *name) {

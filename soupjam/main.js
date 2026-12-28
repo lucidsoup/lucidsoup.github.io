@@ -14,8 +14,8 @@ import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
 import { UI } from './ui.js?v=8';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=5';
-import { Helper } from './helper.js?v=2';
+import { Media } from './media.js?v=6';
+import { Helper } from './helper.js?v=3';
 import { Plugins } from './plugins.js?v=4';
 import { Controller } from './apc.js?v=1';
 
@@ -178,6 +178,7 @@ if (helper.present) {
     }).catch(() => { /* offline is fine */ });
 }
 const media = new Media({
+    getHelper: () => ui.getHelper(),
     helper,
     me: () => app.me(),
     myId: () => net.myId,

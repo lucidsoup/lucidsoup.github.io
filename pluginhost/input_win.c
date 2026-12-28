@@ -102,8 +102,11 @@ static void hook_thread(void *arg) {
 
 uint64_t inj_local_ms(void) { return (uint64_t)InterlockedCompareExchange64(&local_ms, 0, 0); }
 
+// Before any plugin is loaded: once a program has asked Windows about sizes,
+// it is too late to become DPI aware.
+void inj_prepare(void) { dpi_aware(); }
+
 bool inj_init(char *why, size_t cap) {
-   dpi_aware();
    HANDLE ready = CreateEventW(NULL, TRUE, FALSE, NULL);
    if (!ready || !thread_start(hook_thread, ready)) {
       snprintf(why, cap, "could not start the input watch thread");

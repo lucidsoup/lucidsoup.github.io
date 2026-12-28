@@ -67,6 +67,9 @@ const char *net_error(void);
 bool     random_bytes(void *out, size_t n);
 char    *exe_path(const char *argv0);  // malloc'd, '/' separators, or NULL
 void     open_browser(const char *url);
+// A yes/no window from this program itself, where no web page can press the
+// button. 1 yes, 0 no, -1 when this system has no way to show one.
+int      ask_owner(const char *title, const char *text);
 char    *env_get(const char *name);    // malloc'd UTF-8, or NULL when unset or empty
 char     path_list_sep(void);          // ';' on Windows, ':' elsewhere
 uint64_t now_ms(void);                 // monotonic

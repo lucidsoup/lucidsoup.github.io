@@ -18,7 +18,7 @@
    device only. */
 
 import { cleanText } from './state.js?v=2';
-import { Control } from './control.js?v=3';
+import { Control } from './control.js?v=4';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -45,7 +45,7 @@ export function musicSdp(sdp) {
     });
 }
 
-export { contentRect } from './control.js?v=3';
+export { contentRect } from './control.js?v=4';
 
 export class Media {
     /**
@@ -126,6 +126,7 @@ export class Media {
     stopScreen() {
         const m = this.mine;
         if (!m) return;
+        this.control.need = '';
         this.control.stop('share');
         this.mine = null;
         this._endOut(m);

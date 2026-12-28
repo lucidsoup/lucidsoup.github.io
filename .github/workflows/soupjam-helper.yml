@@ -68,6 +68,15 @@ jobs:
         run: node pluginhost/test/suite.mjs
       - name: A plug-in that crashes, and one that hangs, are left out
         run: node pluginhost/test/badplug.mjs
+      - name: Screen control asks the person at the computer first
+        if: matrix.os != 'linux'
+        run: node pluginhost/test/allow.mjs
+      - name: Screen control (Linux, on a virtual display)
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb xdotool x11-utils libxtst6 libxinerama1 >/dev/null
+          xvfb-run -a -s "-screen 0 1280x800x24" node pluginhost/test/allow.mjs
+          node pluginhost/test/control.mjs || { echo "::error::control.mjs failed"; exit 1; }
       - name: Pack
         run: sh scripts/pack-soupjam-helper.sh ${{ matrix.os }} "$BIN" out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

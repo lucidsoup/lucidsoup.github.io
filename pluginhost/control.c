@@ -141,6 +141,7 @@ const int ctl_nkeys = (int)(sizeof ctl_keys / sizeof *ctl_keys);
 static Mutex    mu;
 static bool     allowed = false, ready = false;
 static char     why[256] = "";
+static bool     asking = false;
 static bool     armed = false, arm_keys = false;
 static Screen   arm_scr;
 static uint64_t beat = 0;
@@ -210,10 +211,9 @@ static void watchdog(void *arg) {
    }
 }
 
-void control_setup(bool allow) {
-   mutex_init(&mu);
-   allowed = allow;
-   if (!allow) return;
+static void turn_on(void) {
+   allowed = true;
+   why[0] = 0;
    if (ctl_nkeys > NKEYS_MAX) {
       snprintf(why, sizeof why, "the key table is larger than NKEYS_MAX");
       return;
@@ -224,6 +224,42 @@ void control_setup(bool allow) {
       snprintf(why, sizeof why, "could not start the heartbeat thread");
    }
    if (!ready && !why[0]) snprintf(why, sizeof why, "this platform has no input backend");
+}
+
+void control_setup(bool allow) {
+   mutex_init(&mu);
+   inj_prepare();
+   if (allow) turn_on();
+}
+
+int control_ask_owner(void) {
+   mutex_lock(&mu);
+   if (ready || asking) {
+      int r = ready ? 200 : 409;
+      mutex_unlock(&mu);
+      return r;
+   }
+   asking = true;
+   mutex_unlock(&mu);
+   // The words are fixed here. Nothing the page or a guest sends is shown.
+   int yes = ask_owner("SoupJam helper",
+                       "Allow screen control?\n\n"
+                       "While you share your screen, a person you say yes to in SoupJam can use "
+                       "your mouse and keyboard. SoupJam asks you each time, for each person.\n\n"
+                       "This stays allowed until you close the SoupJam helper.");
+   int r = 403;
+   if (yes < 0) {
+      snprintf(why, sizeof why, "this system cannot show the question; start the helper with --allow-control");
+      r = 503;
+   } else if (yes) {
+      turn_on();
+      r = ready ? 200 : 503;
+      if (ready) say("pluginhost: you allowed screen control. Close this window to stop it.");
+   }
+   mutex_lock(&mu);
+   asking = false;
+   mutex_unlock(&mu);
+   return r;
 }
 
 bool        control_allowed(void) { return allowed; }

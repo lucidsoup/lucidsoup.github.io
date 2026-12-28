@@ -45,6 +45,7 @@ typedef struct {
 
 // All of these are called with the control lock held, so a platform file needs
 // no locking of its own (Xlib in particular is not safe to share unlocked).
+void     inj_prepare(void);                // at the start of every run, control or not
 bool     inj_init(char *why, size_t cap);  // false: not available; why says so
 int      inj_screens(Screen *out, int max);
 void     inj_move(int x, int y);
@@ -61,6 +62,10 @@ void control_setup(bool allowed);  // once, before the server starts
 bool control_allowed(void);        // started with --allow-control
 bool control_ready(void);          // allowed, and the platform part works
 const char *control_why(void);     // why it is not ready
+// Ask the person at this computer, in a window of the system's own, whether
+// SoupJam may use the mouse and keyboard from now until the helper stops.
+// 200: on. 403: they said no. 409: already asking. 503: cannot; see control_why.
+int control_ask_owner(void);
 void control_screens_json(Buf *b);
 void control_keys_json(Buf *b);
 // 0 on success, -1 for a screen index that does not exist.

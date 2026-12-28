@@ -26,6 +26,8 @@ export class Helper {
 
     get present() { return !!this.token; }
     get canControl() { return !!(this.info && this.info.control); }
+    /** Control is off, but this helper can ask the person at the computer to allow it. */
+    get canAllow() { return !!(this.info && this.info.canallow); }
 
     async _fetch(path, opts = {}) {
         if (!this.token) throw new Error('No helper on this computer');
@@ -48,6 +50,9 @@ export class Helper {
     }
 
     // ---- remote control ----------------------------------------------------------
+
+    /** The helper asks, in a window of its own. Answers when the person has; throws on No. */
+    async allowControl() { await this._fetch('/api/control/allow', { method: 'POST' }); await this.health(); }
 
     async screens() { const j = await this._fetch('/api/control/screens'); return Array.isArray(j.screens) ? j.screens : []; }
 

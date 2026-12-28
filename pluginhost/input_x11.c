@@ -59,6 +59,8 @@ static bool need(void *lib, const char *name, void *slot, char *why, size_t cap)
    return true;
 }
 
+void inj_prepare(void) {}
+
 bool inj_init(char *why, size_t cap) {
    void *x11 = lib_open("libX11.so.6");
    void *xtst = lib_open("libXtst.so.6");

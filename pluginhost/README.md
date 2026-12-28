@@ -220,7 +220,8 @@ friend control your screen. Your friend needs only a browser.
 3. From the repository root, start the helper:
    `pluginhost\pluginhost.exe --allow-control` (Windows) or
    `./pluginhost/pluginhost --allow-control` (Linux).
-   Leave out `--allow-control` if nobody must control your computer.
+   Without `--allow-control`, a window asks you the first time somebody wants
+   control.
 4. Open `http://127.0.0.1:7777/soupjam/` in Chrome, Edge or Firefox.
 5. Push **Start a jam**. Push **Invite**, then push **Copy link**. Send the
    link to your friend.
@@ -365,12 +366,13 @@ Remote control lets a SoupJam collaborator move the mouse and type on this
 computer during a screen share. This is dangerous. Thus the helper has these
 safety rules:
 
-1. **It is off by default.** Remote control works only if you start the helper
-   with `--allow-control`. Without the flag, all `/api/control/*` and
-   `/api/input` requests get 403 and this error:
-   `Remote control is off. Start the helper with --allow-control.`
-2. **It shows a warning.** When the flag is on, the helper writes a warning
-   line when it starts.
+1. **It is off until the owner allows it.** Without `--allow-control`, all
+   `/api/control/*` and `/api/input` requests get 403, except
+   `POST /api/control/allow`. That request makes the helper show a yes/no window
+   of its own. No web page can push its buttons. "No" is the default button.
+   After "Yes", control is available until the helper stops.
+2. **It says so.** The helper writes a line when control becomes available, or a
+   warning when it starts with `--allow-control` (which skips the window).
 3. **SoupJam grants it to one person at a time.** The owner of the computer
    chooses the person in SoupJam. The owner also chooses "mouse only" or
    "mouse and keyboard".
@@ -411,8 +413,8 @@ safety rules:
   Ubuntu, install the libraries with `sudo apt install libxtst6 libxinerama1`.
   **Wayland is not supported.** On Wayland, remote control reaches X11
   (XWayland) windows only. The helper does not use `uinput`.
-- **macOS (not tested):** The macOS code was written without a Mac. Nobody has
-  compiled it or run it yet. macOS must give the helper Accessibility access.
+- **macOS (not tested by hand):** The code builds and starts on a Mac, but nobody
+  has used it to control one yet. macOS must give the helper Accessibility access.
   Go to System Settings > Privacy & Security > Accessibility, and switch on
   your terminal or `pluginhost`. Without this access, `/api/health` gives
   `"control":false`. On macOS, screen coordinates are points, not physical
@@ -434,6 +436,13 @@ errors have the form `{"error":"…"}`.
 - `control` is `true` only if the helper started with `--allow-control` and
   the input part of this system works.
 - `site` is `true` if the helper serves a site.
+
+### `POST /api/control/allow`
+
+This shows the question to the person at this computer and answers when they
+do. 200: control is available. 403: they said no. 409: the question is already
+on the screen. 503: not possible here; the error gives the reason. In
+`/api/health`, `"canallow":true` means that the helper has this request.
 
 ### `GET /api/control/screens`
 

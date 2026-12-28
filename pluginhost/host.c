@@ -1236,7 +1236,7 @@ static void route_health(Reply *r) {
       if (found[i].be == &clap_backend) clap_n++; else vst3_n++;
    buf_fmt(&b,
            "{\"ok\":true,\"name\":\"pluginhost\",\"version\":2,\"platform\":\"%s\","
-           "\"plugins\":%d,\"clap\":%d,\"vst3\":%d,\"control\":%s,\"site\":%s}",
+           "\"plugins\":%d,\"clap\":%d,\"vst3\":%d,\"control\":%s,\"canallow\":true,\"site\":%s}",
            PH_PLATFORM, nfound, clap_n, vst3_n, control_ready() ? "true" : "false",
            site_root ? "true" : "false");
    reply_json(r, &b);
@@ -1372,6 +1372,30 @@ static size_t content_length(const char *head) {
 
 static void route_control(Reply *r, Conn *c, const char *method, const char *path,
                           const char *query) {
+   if (!strcmp(path, "/api/control/allow")) {
+      // The page can only ask. The person at this computer answers, in a
+      // window that belongs to this program.
+      if (strcmp(method, "POST")) {
+         reply_error(r, 405, "Method Not Allowed", "POST here.");
+         return;
+      }
+      int code = control_ask_owner();
+      if (code == 200) {
+         Buf b = {0};
+         buf_str(&b, "{\"ok\":true,\"control\":true}");
+         reply_json(r, &b);
+      } else if (code == 403) {
+         reply_error(r, 403, "Forbidden", "The answer on this computer was no.");
+      } else if (code == 409) {
+         reply_error(r, 409, "Conflict", "The question is already on the screen.");
+      } else {
+         Buf m = {0};
+         buf_fmt(&m, "Remote control is not available on this computer: %s", control_why());
+         reply_error(r, 503, "Service Unavailable", m.s);
+         free(m.s);
+      }
+      return;
+   }
    if (!control_allowed()) {
       reply_error(r, 403, "Forbidden", "Remote control is off. Start the helper with --allow-control.");
       return;
@@ -1855,7 +1879,8 @@ int main(int argc, char **argv) {
                 "  --site DIR        serve the files in DIR (default: the folder that\n"
                 "                    holds soupjam/index.html, if one is found)\n"
                 "  --allow-control   let a SoupJam collaborator you choose move this\n"
-                "                    computer's mouse and type on it (off by default)\n"
+                "                    computer's mouse and type on it (without this, a\n"
+                "                    window asks you the first time somebody wants to)\n"
                 "  --token TOK       use this token instead of a fresh random one\n"
                 "  --no-open         do not try to open a browser\n"
                 "  -v, --verbose     log what each plugin says\n");

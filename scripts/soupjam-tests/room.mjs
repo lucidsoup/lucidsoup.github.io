@@ -141,6 +141,44 @@ ok(H.hlog[H.hlog.length - 1] === 'disarm' && !H.media.control.grant, 'stopping t
 await H.media.startScreen();
 await wait(60);
 
+// Control not allowed yet: the helper asks the owner first, and nothing is armed before that.
+{
+    const h = H.media.control.helper, tid = A.net.myId;
+    let settle;
+    h.canControl = false; h.canAllow = true;
+    h.allowControl = () => new Promise((yes, no) => { settle = { yes: () => { h.canControl = true; yes(); }, no: () => no(Object.assign(new Error('no'), { status: 403 })) }; });
+    const m0 = H.hlog.length;
+    A.media.control.ask(hid, true); await wait(40);
+    let done = H.media.control.answer(tid, true, true); await wait(30);
+    ok(settle && H.hlog.length === m0 && !H.media.control.grant, 'yes in the page alone arms nothing: the helper asks too');
+    settle.no(); await done; await wait(30);
+    ok(A.media.control.stateFor(hid) === null && !H.media.control.grant && H.hlog.length === m0, 'no in the helper window is a no');
+    A.media.control.ask(hid, true); await wait(40);
+    done = H.media.control.answer(tid, true, true); await wait(20);
+    A.media.control.end(hid); await wait(250);
+    settle.yes(); await done; await wait(30);
+    ok(!H.media.control.grant && !H.hlog.slice(m0).some(l => l.startsWith('arm')), 'the asker gave up meanwhile: nothing is armed');
+    h.canControl = false;
+    A.media.control.ask(hid, true); await wait(40);
+    done = H.media.control.answer(tid, true, true); await wait(20);
+    settle.yes(); await done; await wait(30);
+    ok(H.media.control.grant && A.media.control.stateFor(hid) === 'on', 'yes in both: Theo has control');
+    H.media.control.stop('host'); await wait(30);
+    h.canControl = h.canAllow = false;
+    A.media.control.ask(hid, true); await wait(40);
+    ok(H.media.control.need === 'Theo' && A.media.control.stateFor(hid) === null, 'no helper: the sharer is told what is missing');
+    H.media.control.need = ''; h.canControl = true;
+    const was = H.media.mine.surface;
+    H.media.mine.surface = 'window';
+    A.media.control.ask(hid, true); await wait(40);
+    ok(!H.media.control.asks.size, 'a shared window cannot be controlled');
+    H.media.mine.surface = '';
+    A.media.control.ask(hid, true); await wait(40);
+    ok(H.media.control.asks.size === 1, 'a browser that does not say what is shared: the person decides');
+    A.media.control.end(hid); await wait(250);
+    H.media.mine.surface = was;
+}
+
 // Two screens of the same size: the sharer says which one.
 H.media.control.helper.screens = async () => [{ index: 0, x: 0, y: 0, w: 1920, h: 1080, primary: true }, { index: 1, x: 1920, y: 0, w: 1920, h: 1080, primary: false }];
 A.media.control.ask(hid, false);

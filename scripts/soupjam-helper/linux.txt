@@ -18,5 +18,11 @@ PRIVACY
 The helper works on this computer only. It does not send your plug-ins or your
 plug-in list to anybody. People in your room see the names and knobs of the
 plug-ins that you put on a track, and hear the sound.
-Nobody can control your computer with this helper as it is started here.
+SCREEN CONTROL
+
+While you share your whole screen, a friend can click "Ask to control". You say
+yes or no in SoupJam. The first time, the helper also asks in its own window.
+Click "Stop" in SoupJam to end it. Nobody can control your computer before you
+say yes, or after you close the helper.
+This needs an X11 session and zenity or kdialog.
 

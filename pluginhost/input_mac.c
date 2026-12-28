@@ -1,7 +1,6 @@
 // Remote control on macOS: Quartz events.
 //
-// UNTESTED. This file was written without a Mac to build or run it on. It
-// follows Apple's documented API, but treat it as a first draft until someone
+// It builds on a Mac, but nobody has yet used it to control one. It follows Apple's documented API, but treat it as a first draft until someone
 // has proven it on a real machine.
 //
 // macOS lets a program post input events only after the person grants it
@@ -26,8 +25,17 @@
 static bool  held[3];
 static float acc_x = 0, acc_y = 0;
 
+void inj_prepare(void) {}
+
 bool inj_init(char *why, size_t cap) {
-   if (!AXIsProcessTrusted()) {
+   // With the prompt option macOS shows its own window with a button that opens
+   // the right settings page, instead of only saying no.
+   const void     *k[] = {kAXTrustedCheckOptionPrompt}, *v[] = {kCFBooleanTrue};
+   CFDictionaryRef o = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks,
+                                          &kCFTypeDictionaryValueCallBacks);
+   bool trusted = AXIsProcessTrustedWithOptions(o);
+   if (o) CFRelease(o);
+   if (!trusted) {
       snprintf(why, cap, "macOS has not given this program Accessibility access (System "
                          "Settings > Privacy & Security > Accessibility)");
       return false;
