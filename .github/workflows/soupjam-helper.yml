@@ -1,0 +1,102 @@
+# Builds the SoupJam helper for Windows, macOS and Linux, each on its own kind of
+# machine, runs its tests there, and puts the three zips people download in the
+# release "soupjam-helper". The zip carries a copy of the SoupJam page, so a
+# change to the page makes new zips too.
+name: SoupJam helper
+
+on:
+  push:
+    branches: [main, soupjam-collab]
+    paths: ['soupjam/**', 'pluginhost/**', 'vendor/**', 'scripts/pack-soupjam-helper.sh', 'scripts/soupjam-helper/**', '.github/workflows/soupjam-helper.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soupjam-helper-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows, runner: windows-latest }
+          - { os: mac, runner: macos-latest }
+          - { os: linux, runner: ubuntu-22.04 }   # an older system, so the program runs on newer ones too
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Actions are pinned to a commit: a tag is a label its owner can move.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          sparse-checkout: |
+            soupjam
+            pluginhost
+            vendor
+            fonts
+            scripts
+      - name: Build (Windows)
+        if: matrix.os == 'windows'
+        run: |
+          MAKE=$(command -v make || command -v mingw32-make)
+          cd pluginhost && "$MAKE" win wintest/gainplug.clap wintest/gainvst.vst3 WINCC=gcc
+          echo "PLUGINHOST_CMD=$(cygpath -m "$PWD")/pluginhost.exe --only-scan" >> "$GITHUB_ENV"
+          echo "PLUGINHOST_SCAN=$(cygpath -m "$PWD")/wintest" >> "$GITHUB_ENV"
+          echo "BIN=pluginhost/pluginhost.exe" >> "$GITHUB_ENV"
+      - name: Build (Mac, both kinds of processor)
+        if: matrix.os == 'mac'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          make -C pluginhost CC="cc -arch arm64 -arch x86_64" pluginhost test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
+          lipo -info pluginhost/pluginhost
+          echo "BIN=pluginhost/pluginhost" >> "$GITHUB_ENV"
+      - name: Build (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          make -C pluginhost pluginhost test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
+          echo "BIN=pluginhost/pluginhost" >> "$GITHUB_ENV"
+      - name: Test
+        env:
+          PLUGINHOST_START_MS: '60000'
+        run: node pluginhost/test/suite.mjs
+      - name: A plug-in that crashes, and one that hangs, are left out
+        run: node pluginhost/test/badplug.mjs
+      - name: Pack
+        run: sh scripts/pack-soupjam-helper.sh ${{ matrix.os }} "$BIN" out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ${{ matrix.os }}
+          path: out
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          path: in
+      - name: Zip and publish
+        run: |
+          # The upload drops the "can be run" marks; the zip has to carry them.
+          chmod 755 in/mac/SoupJam/pluginhost/pluginhost "in/mac/SoupJam/Start SoupJam.command"
+          chmod 755 in/linux/SoupJam/pluginhost/pluginhost in/linux/SoupJam/start-soupjam.sh
+          for os in windows mac linux; do (cd in/$os && zip -qr -X "$OLDPWD/SoupJam-helper-$os.zip" SoupJam); done
+          ls -l *.zip
+          # Not marked "latest": other programs share this releases page.
+          gh release view soupjam-helper >/dev/null 2>&1 || gh release create soupjam-helper --target "$GITHUB_SHA" --latest=false \
+            --title "SoupJam helper" --notes "Play your own VST3 plug-ins in SoupJam (https://www.lucidsoup.com/soupjam/). Download the zip for your computer, unzip it, and read START-HERE.txt. These files are replaced after each change to SoupJam."
+          gh release upload soupjam-helper *.zip --clobber

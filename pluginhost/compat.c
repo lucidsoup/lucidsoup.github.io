@@ -246,6 +246,25 @@ void file_remove(const char *path) {
    free(w);
 }
 void quit_now(int code) { TerminateProcess(GetCurrentProcess(), (UINT)code); }
+int other_plugin_dirs(char **out, int n, int max) {
+   // Second disks and the older folders that many installers still offer.
+   static const char *subs[] = {"VST3", "VST3 Plugins", "VST Plugins", "VSTPlugins",
+                                "Program Files\\Common Files\\VST3", "Program Files\\VST3",
+                                "Program Files\\VSTPlugins", "Program Files\\Steinberg\\VSTPlugins"};
+   DWORD all = GetLogicalDrives();
+   for (int d = 0; d < 26; d++) {
+      wchar_t wroot[] = {(wchar_t)(L'A' + d), L':', L'\\', 0};
+      if (!(all & (1u << d)) || GetDriveTypeW(wroot) != DRIVE_FIXED) continue;
+      char root[] = {(char)('A' + d), ':', '\\', 0};
+      for (size_t i = 0; i < sizeof subs / sizeof *subs && n < max; i++) {
+         Buf b = {0};
+         buf_str(&b, root);
+         buf_str(&b, subs[i]);
+         out[n++] = b.s;
+      }
+   }
+   return n;
+}
 char *notes_dir(void) {
    char *base = env_get("LOCALAPPDATA");
    if (!base) return NULL;
@@ -450,7 +469,10 @@ bool thread_start(void (*fn)(void *), void *arg) {
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/wait.h>
 #if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
 #include <mach-o/dyld.h>
 #endif
 
@@ -695,15 +717,86 @@ bool thread_start(void (*fn)(void *), void *arg) {
 }
 
 
-void     plugin_thread_init(void) {}
-void     plugin_pump(unsigned ms) { (void)ms; }
-uint64_t file_stamp(const char *path) { (void)path; return 0; }
-bool     run_probe(const char *self, const char *path, const char *out, unsigned ms) {
-   (void)self; (void)path; (void)out; (void)ms;
-   return false;
+void plugin_thread_init(void) {}
+void plugin_pump(unsigned ms) {
+#if defined(__APPLE__)
+   // Mac plugins do their later work on the main thread's run loop, which is
+   // the thread this program keeps for them.
+   uint64_t until = now_ms() + ms;
+   do {
+      uint64_t t = now_ms();
+      double   left = t < until ? (double)(until - t) / 1000.0 : 0;
+      if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, left, false) == kCFRunLoopRunFinished && left > 0)
+         sleep_ms(10);
+   } while (now_ms() < until);
+#else
+   (void)ms;
+#endif
 }
-void  file_remove(const char *path) { remove(path); }
-void  quit_now(int code) { _exit(code); }
-char *notes_dir(void) { return NULL; }
+uint64_t file_stamp(const char *path) {
+   struct stat st;
+   if (stat(path, &st)) return 0;
+   return ((uint64_t)st.st_mtime << 24) ^ (uint64_t)st.st_size ^ ((uint64_t)st.st_ino << 8);
+}
+bool run_probe(const char *self, const char *path, const char *out, unsigned ms) {
+   char *args[] = {(char *)self, "--probe", (char *)path, (char *)out, NULL};
+   pid_t pid = fork();
+   if (pid < 0) return false;
+   if (!pid) {
+      // Only calls that are safe between fork and exec. Its own group, so that
+      // whatever the plugin starts can be stopped with it.
+      setpgid(0, 0);
+      int null = open("/dev/null", O_RDWR);
+      if (null >= 0) {
+         dup2(null, 0);
+         dup2(null, 1);
+         dup2(null, 2);
+      }
+      execv(self, args);
+      _exit(127);
+   }
+   setpgid(pid, pid);
+   uint64_t until = now_ms() + ms;
+   int      st;
+   while (waitpid(pid, &st, WNOHANG) == 0) {
+      if (now_ms() >= until) {
+         kill(-pid, SIGKILL);
+         kill(pid, SIGKILL);
+         waitpid(pid, &st, 0);
+         return true;
+      }
+      sleep_ms(10);
+   }
+   kill(-pid, SIGKILL);
+   return true;
+}
+void file_remove(const char *path) { remove(path); }
+void quit_now(int code) { _exit(code); }
+int  other_plugin_dirs(char **out, int n, int max) {
+#if !defined(__APPLE__)
+   if (n < max) out[n++] = xstrdup("/usr/lib64/vst3");
+   if (n < max) out[n++] = xstrdup("/usr/local/lib64/vst3");
+#else
+   (void)out; (void)max;
+#endif
+   return n;
+}
+char *notes_dir(void) {
+   char *home = env_get("HOME");
+   if (!home) return NULL;
+#if defined(__APPLE__)
+   char *up = path_join(home, "Library/Application Support");
+#else
+   char *up = path_join(home, ".cache");
+#endif
+   free(home);
+   mkdir(up, 0700);
+   char *d = path_join(up, "SoupJamHelper");
+   free(up);
+   mkdir(d, 0700);
+   if (is_dir(d)) return d;
+   free(d);
+   return NULL;
+}
 
 #endif

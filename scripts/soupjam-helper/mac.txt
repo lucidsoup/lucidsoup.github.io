@@ -1,0 +1,27 @@
+SOUPJAM HELPER FOR MAC (macOS 11 or later, Apple silicon and Intel)
+
+1. Unzip the folder.
+2. Double-click "Start SoupJam.command".
+3. macOS blocks it the first time, because the program is not signed. Open
+   System Settings > Privacy & Security, scroll down, and click "Open Anyway".
+   macOS can ask this again for "pluginhost". Do the same.
+4. SoupJam opens in your browser. If it does not, open
+   http://127.0.0.1:7777/soupjam/
+5. Click "+ Plug-in" for an instrument or "+ Add an effect" on a track.
+
+To stop, close the Terminal window.
+YOUR PLUG-INS
+
+The helper looks in the usual VST3 and CLAP folders. The first start looks at
+every plug-in and can take a minute. Later starts are quick. A plug-in that
+crashes is left out.
+On Apple silicon, plug-ins made only for Intel do not load.
+Plug-ins in another folder: type this in Terminal, with your folder, one time:
+   "./Start SoupJam.command" "/path/to/folder"
+PRIVACY
+
+The helper works on this computer only. It does not send your plug-ins or your
+plug-in list to anybody. People in your room see the names and knobs of the
+plug-ins that you put on a track, and hear the sound.
+Nobody can control your computer with this helper as it is started here.
+

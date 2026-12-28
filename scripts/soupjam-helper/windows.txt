@@ -1,0 +1,25 @@
+SOUPJAM HELPER FOR WINDOWS
+
+1. Unzip the whole folder, for example to Documents.
+2. Double-click "Start SoupJam".
+3. If Windows shows "Windows protected your PC", click "More info", then
+   "Run anyway". The program is not signed.
+4. If Windows Firewall asks, click "Cancel". The helper needs no access.
+5. SoupJam opens in your browser. If it does not, open
+   http://127.0.0.1:7777/soupjam/
+6. Click "+ Plug-in" for an instrument or "+ Add an effect" on a track.
+
+To stop, close the black window.
+YOUR PLUG-INS
+
+The helper looks in the usual VST3 and CLAP folders. The first start looks at
+every plug-in and can take a minute. Later starts are quick. A plug-in that
+crashes is left out.
+Plug-ins in another folder: drag that folder onto "Start SoupJam" one time.
+PRIVACY
+
+The helper works on this computer only. It does not send your plug-ins or your
+plug-in list to anybody. People in your room see the names and knobs of the
+plug-ins that you put on a track, and hear the sound.
+Nobody can control your computer with this helper as it is started here.
+

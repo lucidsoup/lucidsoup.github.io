@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=14"></script>
+<script type="module" src="main.js?v=15"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -155,6 +155,25 @@
     <input id="plug-find" type="search" placeholder="Search your plug-ins" aria-label="Search plug-ins" autocomplete="off">
     <div id="plug-list" class="plug-list"></div>
     <button id="plug-close" type="button" class="small">Cancel</button>
+  </div>
+</div>
+
+<div id="get-helper" class="lobby" role="dialog" aria-modal="true" aria-labelledby="gh-title" hidden>
+  <div class="lobby-card">
+    <h1 id="gh-title">Use your own VST3 plug-ins</h1>
+    <p class="hint">A browser cannot open VST3 plug-ins by itself. The SoupJam helper is a small free program that finds the ones on your computer and plays them here. Your friends hear them without it.</p>
+    <p class="gh-links">
+      <a class="small" data-os="windows" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-helper/SoupJam-helper-windows.zip">Windows</a>
+      <a class="small" data-os="mac" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-helper/SoupJam-helper-mac.zip">Mac</a>
+      <a class="small" data-os="linux" href="https://github.com/lucidsoup/lucidsoup.github.io/releases/download/soupjam-helper/SoupJam-helper-linux.zip">Linux</a>
+    </p>
+    <ol class="gh-steps">
+      <li>Download it for your computer and unzip it.</li>
+      <li>Open <b>Start SoupJam</b> in the folder. The first start looks at every plug-in, so give it a minute.</li>
+      <li>SoupJam opens in your browser with your plug-ins. Start or join the jam there.</li>
+    </ol>
+    <p class="hint">It is not signed, so Windows or macOS asks before the first start. START-HERE.txt says what to do. It works on this computer only and sends your plug-in list to nobody.</p>
+    <button id="gh-close" type="button" class="small">Close</button>
   </div>
 </div>
 

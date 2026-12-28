@@ -208,9 +208,9 @@ void found_push(Found f) {
 }
 
 // Opening a plugin runs its code, and among a hundred of them one will crash,
-// hang or put up a dialog. So on Windows each file is opened first in a copy of
+// hang or put up a dialog. So each file is opened first in a copy of
 // this program (--probe) that may die without taking anything with it, and what
-// it found is remembered until the file changes. Elsewhere it is opened here.
+// it found is remembered until the file changes.
 typedef struct {
    char          *path;
    const Backend *be;
@@ -236,7 +236,13 @@ static void bundle_add(const char *path, const Backend *be) {
    }
    Bundle b = {.path = xstrdup(path), .be = be};
    // A bundle folder keeps its date when the plugin inside is updated.
-   char *in = path_join(path, "Contents" PATH_SEP_S "x86_64-win");
+#if defined(_WIN32)
+   char *in = path_join(path, "Contents\\x86_64-win");
+#elif defined(__APPLE__)
+   char *in = path_join(path, "Contents/MacOS");
+#else
+   char *in = path_join(path, "Contents/x86_64-linux");
+#endif
    b.stamp = file_stamp(path) ^ (file_stamp(in) * 3u);
    free(in);
    bundles[nbundles++] = b;
@@ -401,8 +407,8 @@ static void notes_write(const char *file) {
 
 static void scan_all(char **extra, int nextra, bool usual, bool rescan) {
    for (int i = 0; usual && i < NBACKENDS; i++) {
-      char *dirs[8];
-      int   n = backends[i]->dirs(dirs, 8);
+      char *dirs[256];
+      int   n = backends[i]->dirs(dirs, 256);
       for (int k = 0; k < n; k++) {
          if (is_dir(dirs[k])) scan_dir(dirs[k], 0);
          free(dirs[k]);
@@ -1695,11 +1701,56 @@ static void on_quit(void) {
    control_shutdown();
 }
 
+// plugin-folders.txt, next to the starter: one more folder to look in per line.
+#define MAX_FOLDERS 200
+static int read_folders(const char *file, char **out, int n, int max) {
+   char *all = slurp(file);
+   if (!all) return n;
+   char *p = all;
+   if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;  // Notepad's mark
+   while (*p && n < max) {
+      char  *eol = p + strcspn(p, "\r\n");
+      char   end = *eol;
+      *eol = 0;
+      while (*p == ' ' || *p == '\t' || *p == '"') p++;
+      size_t k = strlen(p);
+      while (k && (p[k - 1] == ' ' || p[k - 1] == '\t' || p[k - 1] == '"')) p[--k] = 0;
+      if (k && *p != '#') out[n++] = xstrdup(p);
+      p = end ? eol + 1 : eol;
+   }
+   free(all);
+   return n;
+}
+static void add_folder(const char *file, const char *folder) {
+   char *real = path_real(folder);
+   if (!real || !is_dir(real)) {
+      say("  not a folder: %s", folder);
+      free(real);
+      return;
+   }
+   char *have[MAX_FOLDERS];
+   int   n = read_folders(file, have, 0, MAX_FOLDERS);
+   bool  known = false;
+   for (int i = 0; i < n; i++) {
+      if (!strcmp(have[i], real)) known = true;
+      free(have[i]);
+   }
+   FILE *f = known ? NULL : file_open(file, "ab");
+   if (f) {
+      fprintf(f, "%s\n", real);
+      fclose(f);
+   }
+   if (known || f) say("pluginhost: also looking in %s", real);
+   else say("  could not write %s", file);
+   free(real);
+}
+
 int main(int argc, char **argv) {
    compat_args(&argc, &argv);
    compat_console();
 
-   char **extra = xmalloc((size_t)argc * sizeof *extra);
+   char **extra = xmalloc(((size_t)argc + MAX_FOLDERS) * sizeof *extra);
+   char  *folder = NULL;
    int    nextra = 0;
    int    no_open = 0;
    bool   usual = true, rescan = false;
@@ -1717,6 +1768,8 @@ int main(int argc, char **argv) {
          site_arg = argv[++i];
       else if (!strcmp(argv[i], "--scan") && i + 1 < argc)
          extra[nextra++] = argv[++i];
+      else if (!strcmp(argv[i], "--add-folder") && i + 1 < argc)
+         folder = argv[++i];
       else if (!strcmp(argv[i], "--only-scan"))
          usual = false;
       else if (!strcmp(argv[i], "--rescan"))
@@ -1737,6 +1790,7 @@ int main(int argc, char **argv) {
          printf("pluginhost — your CLAP and VST3 plugins, played in a browser\n\n"
                 "  --port N          listen on 127.0.0.1:N (default 7777)\n"
                 "  --scan PATH       also scan this folder, or load this one plugin\n"
+                "  --add-folder DIR  look in DIR now and every time after this\n"
                 "  --only-scan       leave out the usual plugin folders\n"
                 "  --rescan          look at every plugin again, not only changed ones\n"
                 "  --page FILE       serve this page.html at /\n"
@@ -1776,6 +1830,12 @@ int main(int argc, char **argv) {
    } else {
       site_root = default_site(dir);
    }
+   char *up = parent_of(dir);
+   char *list = path_join(up, "plugin-folders.txt");
+   free(up);
+   if (folder) add_folder(list, folder);
+   if (usual) nextra = read_folders(list, extra, nextra, nextra + MAX_FOLDERS);
+   free(list);
    free(dir);
 
    if (!net_init()) {

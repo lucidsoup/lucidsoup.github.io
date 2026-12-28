@@ -24,6 +24,9 @@
 // pointers, with each method recovering the object from the address of the
 // vtable pointer it was called through.
 
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -533,7 +536,14 @@ EXPORT bool ExitDll(void) { return true; }
 #endif
 EXPORT bool ModuleEntry(void *handle) { return true; }
 EXPORT bool ModuleExit(void) { return true; }
+#if defined(__APPLE__)
+// As strict as real plugins are: anything but this bundle's CFBundle is refused.
+EXPORT bool bundleEntry(void *handle) {
+   return handle && CFGetTypeID(handle) == CFBundleGetTypeID() && CFBundleGetIdentifier((CFBundleRef)handle);
+}
+#else
 EXPORT bool bundleEntry(void *handle) { return true; }
+#endif
 EXPORT bool bundleExit(void) { return true; }
 
 EXPORT struct Steinberg_IPluginFactory *GetPluginFactory(void) {

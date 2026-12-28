@@ -105,16 +105,26 @@ plugin on Windows is one DLL file with the name `X.clap`.
 
 Scanning opens each plugin, reads its descriptors and closes it again.
 
-On Windows each new or changed plugin file is opened in a separate short-lived
-process, six at a time, with a limit of 25 seconds. A plugin that crashes or
-hangs there is left out and named in the log. What was found is kept in
-`%LOCALAPPDATA%\SoupJamHelper\plugins.txt`, so later starts take a second or
-two. `--rescan` looks at everything again.
+Each new or changed plugin file is opened in a separate short-lived process, six
+at a time, with a limit of 25 seconds. A plugin that crashes or hangs there is
+left out and named in the log. What was found is kept in `plugins.txt`, so later
+starts take a second or two. `--rescan` looks at everything again. The file is in
+`%LOCALAPPDATA%\SoupJamHelper` on Windows, `~/Library/Application Support/SoupJamHelper`
+on a Mac and `~/.cache/SoupJamHelper` on Linux.
 
-On Linux and macOS plugins are opened in the helper itself. That
-means a plugin that crashes on load takes the scanner with it — run with
-`--verbose` and the last path printed is the one that did it, then start again
-without that folder.
+On Windows the scan also looks for the usual plugin folder names on every fixed
+disk. For any other folder, type `pluginhost --add-folder DIR` once. The folder is
+kept in `plugin-folders.txt`, in the folder above the program.
+
+The list of plugins stays on the computer. Only a plugin that somebody puts on a
+SoupJam track is named to the room.
+
+## Downloads
+
+The workflow `.github/workflows/soupjam-helper.yml` builds and tests the helper on
+Windows, macOS and Linux after each change on `main`. It puts one zip for each
+system in the release `soupjam-helper`. `scripts/pack-soupjam-helper.sh` makes the
+folder that goes in the zip.
 
 ## Two formats, and the one that is missing
 
@@ -570,8 +580,9 @@ release on disarm and the heartbeat timeout.
 |---|---|
 | `--port N` | listen on `127.0.0.1:N` (default 7777) |
 | `--scan PATH` | also scan this folder, or load this one `.clap` |
+| `--add-folder DIR` | look in this folder now and every time after this |
 | `--only-scan` | leave out the usual plugin folders and look only at `--scan` paths |
-| `--rescan` | look at every plugin again, not only new or changed ones (Windows) |
+| `--rescan` | look at every plugin again, not only new or changed ones |
 | `--page FILE` | serve this `page.html` at `/` |
 | `--site DIR` | serve the files in `DIR` (see [The site](#the-site-soupjam)) |
 | `--allow-control` | permit remote control (see [Remote control](#remote-control)) |

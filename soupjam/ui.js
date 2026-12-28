@@ -95,6 +95,7 @@ export class UI {
             const b = $('#add-' + type);
             if (!b) continue;
             b.addEventListener('click', () => {
+                if (type === 'plugin' && !a.plugins) return this.getHelper();
                 if (this.p.order.length >= MAX_TRACKS) return this.toast('Track limit reached (' + MAX_TRACKS + ')');
                 const names = { drum: 'Drums', synth: 'Synth', sampler: 'Sampler', plugin: 'Plug-in' };
                 const t = makeTrack(type, names[type] + ' ' + (this.p.order.length + 1), null, this.p.order.length);
@@ -320,7 +321,7 @@ export class UI {
         const full = this.p.order.length >= MAX_TRACKS;
         for (const type of ['drum', 'synth', 'sampler', 'plugin']) { const b = $('#add-' + type); if (b) b.disabled = full; }
         const addPlug = $('#add-plugin');
-        if (addPlug) addPlug.hidden = !this.app.plugins;
+        if (addPlug) addPlug.hidden = false;
     }
 
     /** Swaps the track's name in the list for a text box. Enter keeps it, Esc puts it back. */
@@ -485,8 +486,15 @@ export class UI {
         t.fx.forEach((f, i) => box.append(this._plugRow(t, i, f)));
         if (t.type !== 'plugin' && t.fx.length) { const n = this._renderNote(t); if (n) box.append(n); }
         if (P && t.fx.length < MAX_FX) box.append(el('button', { class: 'small', type: 'button', text: '+ Add an effect…', onclick: () => this.pickPlugin(t.id, t.fx.length) }));
-        if (!P && !t.fx.length) box.append(el('p', { class: 'hint', text: 'Open SoupJam from the SoupJam helper on your computer to add your own VST3 effects.' }));
+        if (!P && t.fx.length < MAX_FX) box.append(el('button', { class: 'small', type: 'button', text: '+ Add an effect…', onclick: () => this.getHelper() }));
         return box;
+    }
+
+    /** Where to get the helper, for a browser that is not running through it. */
+    getHelper() {
+        const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
+        for (const l of document.querySelectorAll('#get-helper [data-os]')) l.classList.toggle('mine', l.dataset.os === os);
+        $('#get-helper').hidden = false;
     }
 
     /** The plug-in picker: instruments for 'inst', effects for a slot number. */
@@ -503,7 +511,7 @@ export class UI {
             const q = find.value.trim().toLowerCase();
             list.textContent = '';
             const shown = all.filter(x => !q || (x.name + ' ' + x.vendor).toLowerCase().includes(q)).slice(0, 200);
-            if (!shown.length) list.append(el('p', { class: 'hint', text: all.length ? 'Nothing matches.' : 'The helper found no ' + (slot === 'inst' ? 'instruments' : 'effects') + '. Install VST3 plug-ins in the usual folder, then restart the helper.' }));
+            if (!shown.length) list.append(el('p', { class: 'hint', text: all.length ? 'Nothing matches.' : 'The helper found no ' + (slot === 'inst' ? 'instruments' : 'effects') + '. If they are in a folder of their own, drag it onto Start SoupJam (Windows) or see START-HERE.txt.' }));
             for (const x of shown) {
                 list.append(el('button', { class: 'plug-choice', type: 'button', onclick: () => { dlg.hidden = true; P.choose(trackId, slot, x); } }, [
                     el('b', { text: x.name }), el('span', { class: 'hint', text: [x.vendor, x.format.toUpperCase()].filter(Boolean).join(' · ') }),

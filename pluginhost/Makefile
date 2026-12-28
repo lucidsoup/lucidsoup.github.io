@@ -22,7 +22,7 @@ LDLIBS    += -lm
 UNAME := $(shell uname -s)
 ifeq ($(UNAME),Darwin)
   # Quartz events and the Accessibility check, for remote control (untested).
-  LDLIBS += -framework ApplicationServices -lpthread
+  LDLIBS += -framework ApplicationServices -framework CoreFoundation -lpthread
 else
   # X11 is not linked: input_x11.c opens it with dlopen when control is asked for.
   LDLIBS += -ldl -lpthread
@@ -67,8 +67,16 @@ test/gainplug.clap: test/gainplug.c $(HDRS)
 test/toneplug.clap: test/toneplug.c $(HDRS)
 	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE $(CPPFLAGS) -shared -fPIC -fvisibility=hidden -o $@ test/toneplug.c $(LDLIBS)
 
+ifeq ($(UNAME),Darwin)
+# A real bundle, because that is the only kind of VST3 a Mac has.
+test/gainvst.vst3: test/gainvst.c $(HDRS)
+	mkdir -p $@/Contents/MacOS
+	printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>gainvst</string><key>CFBundleIdentifier</key><string>com.lucidsoup.gainvst</string></dict></plist>' > $@/Contents/Info.plist
+	$(CC) $(CFLAGS) $(CPPFLAGS) -bundle -fvisibility=hidden -o $@/Contents/MacOS/gainvst test/gainvst.c $(LDLIBS)
+else
 test/gainvst.vst3: test/gainvst.c $(HDRS)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -shared -fPIC -fvisibility=hidden -o $@ test/gainvst.c $(LDLIBS)
+endif
 
 test: pluginhost test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
 	./test/run.sh

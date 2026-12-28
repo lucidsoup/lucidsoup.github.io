@@ -23,6 +23,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 #include "vst3_c_api.h"
 
 #include "host.h"
@@ -535,7 +539,8 @@ static int dirs(char **out, int max) {
    if (n < max) out[n++] = xstrdup("/usr/local/lib/vst3");
    n = dirs_under_env("HOME", ".vst3", out, n, max);
 #endif
-   return dirs_from_list_env("VST3_PATH", out, n, max);
+   n = dirs_from_list_env("VST3_PATH", out, n, max);
+   return other_plugin_dirs(out, n, max);
 }
 
 // A .vst3 is normally a bundle, and where the library sits inside it depends on
@@ -581,7 +586,22 @@ typedef struct Steinberg_IPluginFactory *(SMTG_STDMETHODCALLTYPE *GetFactoryFn)(
 // module that exports neither just wants GetPluginFactory called. Windows'
 // InitDll takes no argument at all, unlike the other two, so it is called
 // through its own type rather than handed a handle it never declared.
-static bool module_enter(void *lib) {
+// On a Mac bundleEntry takes the plugin's CFBundle, not the library, and plugins
+// keep it: they find their pictures and presets through it.
+static bool module_enter(void *lib, const char *dso) {
+#if defined(__APPLE__)
+   ModuleEntryFn enter = (ModuleEntryFn)lib_sym(lib, "bundleEntry");
+   const char   *in = strstr(dso, "/Contents/MacOS/");
+   if (enter && in) {
+      CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)dso, in - dso, true);
+      CFBundleRef bundle = url ? CFBundleCreate(NULL, url) : NULL;
+      if (url) CFRelease(url);
+      // Never released: a plugin may hold on to it for as long as it is loaded.
+      return bundle && enter(bundle);
+   }
+#else
+   (void)dso;
+#endif
 #if defined(_WIN32)
    InitDllFn init = (InitDllFn)lib_sym(lib, "InitDll");
    if (init) return init();
@@ -633,7 +653,7 @@ static void scan(const char *bundle, const Backend *self) {
       free(dso);
       return;
    }
-   if (!module_enter(lib)) {
+   if (!module_enter(lib, dso)) {
       say("  skipped %s: module entry refused", bundle);
       lib_close(lib);
       free(dso);
@@ -820,7 +840,7 @@ static const char *load(const Found *f, double rate) {
    void *lib = lib_open(f->dso);
    if (!lib) return "The plugin file would not open.";
    GetFactoryFn getfac = (GetFactoryFn)lib_sym(lib, "GetPluginFactory");
-   if (!getfac || !module_enter(lib)) {
+   if (!getfac || !module_enter(lib, f->dso)) {
       lib_close(lib);
       return "The plugin module refused to start.";
    }

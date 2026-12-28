@@ -282,6 +282,10 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .fx-box { margin-top: 10px; }
 .fx-box h3 { margin: 4px 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .plug-card { max-width: 520px; text-align: left; }
+.gh-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.gh-links a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; color: var(--ink); text-decoration: none; background: var(--deep); }
+.gh-links a:hover, .gh-links a.mine { border-color: var(--mint); color: var(--mint); }
+.gh-steps { padding-left: 20px; line-height: 1.5; font-size: 14px; }
 #plug-find { width: 100%; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 9px; margin: 8px 0; }
 .plug-list { max-height: 50dvh; overflow: auto; display: grid; gap: 6px; margin-bottom: 10px; }
 .plug-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #2C2238; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

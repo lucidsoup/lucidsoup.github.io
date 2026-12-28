@@ -85,6 +85,9 @@ bool run_probe(const char *self, const char *path, const char *out, unsigned ms)
 // Leave now, without running any plugin's clean-up code.
 void quit_now(int code);
 void file_remove(const char *path);
+// More places where people keep plugins than the two the VST3 rules name.
+// Adds them to out[n..max) and returns the new count; they may not exist.
+int other_plugin_dirs(char **out, int n, int max);
 // The folder for this program's own notes (made if needed), or NULL.
 char *notes_dir(void);
 

@@ -12,7 +12,7 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
-import { UI } from './ui.js?v=7';
+import { UI } from './ui.js?v=8';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=5';
 import { Helper } from './helper.js?v=2';
@@ -170,6 +170,12 @@ if (helper.present) {
     }, helper);
     app.plugins = plugins;
     helper.health().then(() => plugins.scan()).then(() => { ui.full(); plugins.renderAllMine(); });
+    // The helper carries its own copy of this page: say when the public one has moved on.
+    const mine = +(/[?&]v=(\d+)/.exec(import.meta.url) || [])[1];
+    fetch('https://www.lucidsoup.com/soupjam/index.html', { cache: 'no-store', credentials: 'omit' }).then(r => r.text()).then(t => {
+        const now = +(/main\.js\?v=(\d+)/.exec(t) || [])[1];
+        if (now > mine) ui.chatLine(null, 'A newer SoupJam helper is out. Download it at lucidsoup.com/soupjam (+ Plug-in).', true);
+    }).catch(() => { /* offline is fine */ });
 }
 const media = new Media({
     helper,
@@ -933,6 +939,7 @@ function bindLobby() {
     });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
+    $('#gh-close').addEventListener('click', () => { $('#get-helper').hidden = true; });
     $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 }
 

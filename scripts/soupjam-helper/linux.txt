@@ -1,0 +1,22 @@
+SOUPJAM HELPER FOR LINUX (x86-64)
+
+1. Unzip the folder and open a terminal in it.
+2. Type ./start-soupjam.sh
+3. SoupJam opens in your browser. If it does not, open
+   http://127.0.0.1:7777/soupjam/
+4. Click "+ Plug-in" for an instrument or "+ Add an effect" on a track.
+
+To stop, push Ctrl+C.
+YOUR PLUG-INS
+
+The helper looks in the usual VST3 and CLAP folders. The first start looks at
+every plug-in and can take a minute. Later starts are quick. A plug-in that
+crashes is left out.
+Plug-ins in another folder: ./start-soupjam.sh /path/to/folder (one time).
+PRIVACY
+
+The helper works on this computer only. It does not send your plug-ins or your
+plug-in list to anybody. People in your room see the names and knobs of the
+plug-ins that you put on a track, and hear the sound.
+Nobody can control your computer with this helper as it is started here.
+
