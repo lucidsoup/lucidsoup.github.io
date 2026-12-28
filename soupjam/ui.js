@@ -460,7 +460,7 @@ export class UI {
         if (pl && slot !== 'inst') head.append(el('button', { class: 'small danger', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + pl.name, onclick: () => P ? P.remove(t.id, slot) : this.app.op({ t: 'plug', id: t.id, slot, pl: null }) }));
         const wrap = el('div', { class: 'plug' }, [head]);
         if (slot === 'inst') { const n = this._renderNote(t); if (n) wrap.append(n); }
-        if (!P && slot === 'inst' && !pl) wrap.append(el('p', { class: 'hint', text: 'Plug-ins need the SoupJam helper on the computer that plays them. Someone who runs it can choose one.' }));
+        if (!P && slot === 'inst' && !pl) wrap.append(el('p', { class: 'hint', text: 'Plug-ins need the SoupJam helper on the computer that plays them. Someone who has it can choose one.' }));
         if (pl && pl.params.length) {
             const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
             for (const q of pl.params) {
@@ -490,7 +490,7 @@ export class UI {
         return box;
     }
 
-    /** Where to get the helper, for a browser that is not running through it. */
+    /** Where to get the helper, and to connect it. */
     getHelper() {
         const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
         for (const l of document.querySelectorAll('#get-helper [data-os]')) l.classList.toggle('mine', l.dataset.os === os);

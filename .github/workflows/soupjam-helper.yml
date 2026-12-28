@@ -68,6 +68,8 @@ jobs:
         run: node pluginhost/test/suite.mjs
       - name: A plug-in that crashes, and one that hangs, are left out
         run: node pluginhost/test/badplug.mjs
+      - name: The website connects only after a yes
+        run: node pluginhost/test/connect.mjs
       - name: Screen control asks the person at the computer first
         if: matrix.os != 'linux'
         run: node pluginhost/test/allow.mjs

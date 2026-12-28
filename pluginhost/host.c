@@ -823,6 +823,101 @@ static bool may_hold_token(const char *head) {
           hdr_get(head, "sec-fetch-dest", dest, sizeof dest) && !strcmp(dest, "document");
 }
 
+// ------------------------------------------------------- the SoupJam website
+//
+// One website may use this helper, and only after the person at this computer
+// said yes in a window that belongs to this program. That yes makes a key for
+// the site. The key is not the token: it works together with the site's Origin
+// only, which a browser sets and a page cannot fake, and "disconnect" ends it.
+// It is kept in the notes folder, so the answer lasts longer than one start.
+
+#define SITE_ORIGIN "https://www.lucidsoup.com"
+
+static Mutex site_mu;
+static char  site_key[49];  // empty: not connected
+static bool  site_asking = false;
+
+static char *site_key_file(void) {
+   char *d = notes_dir();
+   if (!d) return NULL;
+   char *f = path_join(d, "website-key.txt");
+   free(d);
+   return f;
+}
+
+static void site_setup(void) {
+   mutex_init(&site_mu);
+   char *path = site_key_file();
+   FILE *f = path ? file_open(path, "rb") : NULL;
+   if (f) {
+      char k[49] = {0};
+      if (fread(k, 1, 48, f) == 48 && strspn(k, "0123456789abcdef") == 48)
+         memcpy(site_key, k, sizeof k);
+      fclose(f);
+   }
+   free(path);
+}
+
+// With site_mu held. An empty key empties the file.
+static void site_key_save(void) {
+   char *path = site_key_file();
+   FILE *f = path ? file_open(path, "wb") : NULL;
+   if (f) {
+      fputs(site_key, f);
+      fclose(f);
+   }
+   free(path);
+}
+
+static bool site_key_ok(const char *k) {
+   mutex_lock(&site_mu);
+   bool ok = site_key[0] && !strcmp(k, site_key);
+   mutex_unlock(&site_mu);
+   return ok;
+}
+
+static void route_connect(Reply *r) {
+   mutex_lock(&site_mu);
+   bool busy = site_asking;
+   site_asking = true;
+   mutex_unlock(&site_mu);
+   if (busy) {
+      reply_error(r, 409, "Conflict", "The question is already on the screen.");
+      return;
+   }
+   // The words are fixed here. Nothing the page sends is shown.
+   int yes = ask_owner("SoupJam helper",
+                       "Connect to SoupJam on www.lucidsoup.com?\n\n"
+                       "The website can then see which plug-ins you have and play them in your jam. "
+                       "Screen control still asks you separately.\n\n"
+                       "Say yes only if you just pushed \"Connect my helper\". "
+                       "You can disconnect in SoupJam at any time.");
+   char key[49] = {0};
+   mutex_lock(&site_mu);
+   if (yes > 0) {
+      if (!site_key[0]) {
+         unsigned char raw[24];
+         if (random_bytes(raw, sizeof raw)) {
+            for (int i = 0; i < 24; i++) snprintf(site_key + i * 2, 3, "%02x", raw[i]);
+            site_key_save();
+         }
+      }
+      memcpy(key, site_key, sizeof key);
+   }
+   site_asking = false;
+   mutex_unlock(&site_mu);
+   if (key[0]) {
+      say("pluginhost: connected to SoupJam on www.lucidsoup.com");
+      Buf b = {0};
+      buf_fmt(&b, "{\"ok\":true,\"key\":\"%s\"}", key);
+      reply_json(r, &b);
+   } else if (yes == 0) {
+      reply_error(r, 403, "Forbidden", "The answer on this computer was no.");
+   } else {
+      reply_error(r, 503, "Service Unavailable", "The helper cannot show its question on this system.");
+   }
+}
+
 // ------------------------------------------------------------- the site files
 
 static const struct {
@@ -1523,13 +1618,32 @@ static void route(Reply *r, Conn *c) {
    // code. Same-origin requests send either no Origin or ours; anything else is
    // another site using this browser, and gets nothing. The token is the real
    // lock — this is the bolt that makes guessing it unnecessary to defend.
+   // The one other origin is the SoupJam website, with a key of its own.
    char obuf[512];
+   bool from_site = false;
    if (hdr_get(head, "origin", obuf, sizeof obuf)) {
       char a[128], b[128];
       snprintf(a, sizeof a, "http://127.0.0.1:%d", port);
       snprintf(b, sizeof b, "http://localhost:%d", port);
-      if (strcmp(obuf, a) && strcmp(obuf, b)) {
+      from_site = !strcmp(obuf, SITE_ORIGIN) && !strncmp(target, "/api/", 5);
+      if (!from_site && strcmp(obuf, a) && strcmp(obuf, b)) {
          reply_error(r, 403, "Forbidden", "This answers its own page only.");
+         return;
+      }
+   }
+
+   if (from_site) {
+      bool ask = !strcmp(method, "OPTIONS");
+      snprintf(r->extra, sizeof r->extra,
+               "access-control-allow-origin: " SITE_ORIGIN "\r\nvary: origin\r\n%s",
+               ask ? "access-control-allow-methods: GET, POST\r\n"
+                     "access-control-allow-headers: x-pluginhost-token, content-type\r\n"
+                     "access-control-allow-private-network: true\r\n"
+                     "access-control-allow-local-network: true\r\n"
+                     "access-control-max-age: 600\r\n"
+                   : "");
+      if (ask) {
+         reply(r, 204, "No Content", "text/plain", "", 0);
          return;
       }
    }
@@ -1542,7 +1656,8 @@ static void route(Reply *r, Conn *c) {
    // The token travels in a header on the API calls, so it never reaches the URL
    // bar or a log. Pages and files are the things served without it.
    char tbuf[160];
-   bool authed = hdr_get(head, "x-pluginhost-token", tbuf, sizeof tbuf) && !strcmp(tbuf, token);
+   bool authed = hdr_get(head, "x-pluginhost-token", tbuf, sizeof tbuf) &&
+                 (from_site ? site_key_ok(tbuf) : !strcmp(tbuf, token));
 
    if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
       if (strcmp(method, "GET")) {
@@ -1560,12 +1675,40 @@ static void route(Reply *r, Conn *c) {
       route_static(r, head, path);
       return;
    }
+   if (from_site && !strcmp(path, "/api/hello")) {
+      // "Is a helper here, and does it know me?" Nothing about the computer.
+      Buf b = {0};
+      buf_fmt(&b, "{\"soupjam\":true,\"connected\":%s}", authed ? "true" : "false");
+      reply_json(r, &b);
+      return;
+   }
+   if (from_site && !strcmp(path, "/api/connect")) {
+      if (strcmp(method, "POST")) reply_error(r, 405, "Method Not Allowed", "POST here.");
+      else route_connect(r);
+      return;
+   }
    if (!authed) {
       reply_error(r, 401, "Unauthorized",
                   "Wrong or missing token. Open the address pluginhost printed.");
       return;
    }
 
+   if (!strcmp(path, "/api/disconnect")) {
+      if (strcmp(method, "POST")) {
+         reply_error(r, 405, "Method Not Allowed", "POST here.");
+         return;
+      }
+      mutex_lock(&site_mu);
+      site_key[0] = 0;
+      site_key_save();
+      mutex_unlock(&site_mu);
+      bool paused;
+      control_disarm(&paused);
+      Buf b = {0};
+      buf_str(&b, "{\"ok\":true}");
+      reply_json(r, &b);
+      return;
+   }
    if (!strcmp(path, "/api/health")) {
       route_health(r);
       return;
@@ -1929,6 +2072,7 @@ int main(int argc, char **argv) {
    cond_init(&jobs_ready);
    cond_init(&jobs_done);
    mutex_init(&workers_mu);
+   site_setup();
    control_setup(allow_control);
 
    bool jam = false, running;

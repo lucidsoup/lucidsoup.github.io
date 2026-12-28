@@ -12,10 +12,10 @@
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
-import { UI } from './ui.js?v=9';
+import { UI } from './ui.js?v=10';
 import { AudioIn } from './input.js?v=2';
-import { Media } from './media.js?v=6';
-import { Helper } from './helper.js?v=3';
+import { Media } from './media.js?v=7';
+import { Helper } from './helper.js?v=4';
 import { Plugins } from './plugins.js?v=4';
 import { Controller } from './apc.js?v=1';
 
@@ -158,8 +158,9 @@ const net = new Net(app);
 app.toHelper = () => toHelper($('#code').value, sessionStorage.getItem(KEY_STORE + $('#code').value));
 const ui = new UI(app);
 const helper = new Helper();
-if (helper.present) {
-    plugins = new Plugins({
+/** The helper is there: this computer's plug-ins join the jam that is open. */
+async function usePlugins() {
+    const mine = plugins = new Plugins({
         get project() { return project; },
         op: o => app.op(o),
         myId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
@@ -170,8 +171,76 @@ if (helper.present) {
         ui,
     }, helper);
     app.plugins = plugins;
-    helper.health().then(() => plugins.scan()).then(() => { ui.full(); plugins.renderAllMine(); });
-    // The helper carries its own copy of this page: say when the public one has moved on.
+    await helper.health();
+    await mine.scan();
+    if (plugins !== mine) return;
+    ui.full();
+    mine.renderAllMine();
+}
+function dropPlugins() {
+    plugins = app.plugins = null;
+    helperUI();
+    ui.full();
+}
+helper.onlost = () => { dropPlugins(); ui.toast('The helper is disconnected.'); };
+
+let connecting = null;             // AbortController while "Connect my helper" is busy
+let useLinks = !helper.canConnect; // Safari and the like: open the helper's own page instead
+
+async function connectHelper() {
+    ui.getHelper();
+    if (connecting || helper.present) return;
+    const stop = connecting = new AbortController();
+    helperUI();
+    const state = $('#gh-state');
+    try {
+        const ok = await helper.connect(s => {
+            if (stop.signal.aborted) return;
+            state.textContent = {
+                look: 'Looking for the helper… If your browser asks, allow it.',
+                start: 'The helper is not running yet. Open Start SoupJam on this computer, in its newest version. This connects as soon as it runs.',
+                ask: 'Say Yes in the window that the helper opened.',
+            }[s];
+        }, stop.signal);
+        if (ok) {
+            state.textContent = '';
+            await usePlugins();
+            const n = plugins && plugins.list ? plugins.list.length : 0;
+            ui.toast('Helper connected: ' + n + ' plug-in' + (n === 1 ? '' : 's') + ' ready');
+            $('#get-helper').hidden = true;
+        }
+    } catch (e) {
+        state.textContent = String(e.message || e);
+        if (e.blocked) useLinks = true;
+    }
+    if (connecting === stop) connecting = null;
+    helperUI();
+}
+function closeHelper() {
+    $('#get-helper').hidden = true;
+    if (connecting) { connecting.abort(); connecting = null; $('#gh-state').textContent = ''; }
+    helperUI();
+}
+
+/** Every place that shows whether the helper is connected. */
+function helperUI() {
+    const on = helper.present && !helper.own;
+    $('#lobby-connect').hidden = $('#gh-connect-box').hidden = $('#plug-helper').hidden = !helper.canConnect;
+    $('#lobby-connect-go').textContent = on ? '✓ Helper connected' : 'Connect my helper';
+    $('#gh-connect').hidden = on;
+    $('#gh-connect').disabled = !!connecting;
+    $('#gh-disconnect').hidden = !on;
+    if (on && !connecting) $('#gh-state').textContent = 'Connected. Your VST3 plug-ins are ready in this jam.';
+    else if (!on && /^Connected/.test($('#gh-state').textContent)) $('#gh-state').textContent = '';
+    $('#gh-step3').textContent = helper.canConnect
+        ? 'Push Connect my helper above, then say Yes in the window that the helper opens.'
+        : 'SoupJam opens in your browser with your plug-ins. Start or join the jam there.';
+    $('#lobby-own').hidden = !helper.own;
+    app.toHelper();
+}
+
+if (helper.own) {
+    usePlugins();    // The helper carries its own copy of this page: say when the public one has moved on.
     const mine = +(/[?&]v=(\d+)/.exec(import.meta.url) || [])[1];
     fetch('https://www.lucidsoup.com/soupjam/index.html', { cache: 'no-store', credentials: 'omit' }).then(r => r.text()).then(t => {
         const now = +(/main\.js\?v=(\d+)/.exec(t) || [])[1];
@@ -802,7 +871,7 @@ const PUBLIC_PAGE = 'https://www.lucidsoup.com/soupjam/';
 
 function roomLink(code) {
     const k = net.invite && net.invite.key;
-    const page = helper.present ? PUBLIC_PAGE : location.origin + location.pathname;
+    const page = helper.own ? PUBLIC_PAGE : location.origin + location.pathname;
     return page + '?room=' + code + (k ? '#k=' + k : '');
 }
 
@@ -811,12 +880,12 @@ const HELPER_PAGE = 'http://127.0.0.1:7777/soupjam/';
 /**
  * Points the "in my helper" links at this same jam on the helper's own page,
  * where VST3 plug-ins work. The key travels after the #, so it is never sent to
- * a server, not even the helper. A page cannot look whether the helper runs, so
- * the text next to the link says to start it first.
+ * a server, not even the helper. Only for browsers that cannot connect to the
+ * helper from here; the text next to the link says to start it first.
  */
 function toHelper(code, key) {
     if (net.code && net.role !== 'offline') { code = net.code; key = net.invite && net.invite.key; }
-    const have = !helper.present && validCode(code) && validKey(key) && !/Android|iPhone|iPad/.test(navigator.userAgent);
+    const have = useLinks && !helper.present && validCode(code) && validKey(key) && !/Android|iPhone|iPad/.test(navigator.userAgent);
     for (const a of document.querySelectorAll('[data-to-helper]')) {
         a.href = have ? HELPER_PAGE + '?room=' + code + '#k=' + key : HELPER_PAGE;
         // The host's page holds the jam: it has to stay open until the new one is in.
@@ -940,7 +1009,7 @@ function bindLobby() {
         toHelper(code, inviteKey);
     }
     // On the helper's page nobody arrives through a link, so pasting is one push.
-    $('#paste').hidden = !(helper.present && navigator.clipboard && navigator.clipboard.readText);
+    $('#paste').hidden = !(helper.own && navigator.clipboard && navigator.clipboard.readText);
     $('#paste').addEventListener('click', async () => {
         let text = '';
         try { text = await navigator.clipboard.readText(); } catch (e) { $('#code').focus(); $('#lobby-msg').textContent = 'Push Ctrl+V to paste the invite link.'; return; }
@@ -951,6 +1020,15 @@ function bindLobby() {
         $('#lobby-msg').textContent = 'Room ' + inv.code + '. Push Join; the host lets you in.';
     });
     $('#lobby-get').addEventListener('click', () => { ui.getHelper(); });
+    $('#lobby-connect-go').addEventListener('click', connectHelper);
+    $('#gh-connect').addEventListener('click', connectHelper);
+    $('#gh-disconnect').addEventListener('click', async () => {
+        try { await helper.disconnect(); } catch (e) { ui.toast('Disconnected here. ' + String(e.message || e)); }
+        dropPlugins();
+    });
+    $('#plug-helper').addEventListener('click', () => { $('#plug-picker').hidden = true; ui.getHelper(); });
+    helperUI();
+    helper.reconnect().then(ok => { if (ok && !plugins) { helperUI(); return usePlugins(); } });
     const remember = () => localStorage.setItem(NAME_KEY, myName());
     $('#start').addEventListener('click', async () => {
         remember();
@@ -979,8 +1057,8 @@ function bindLobby() {
     });
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
-    $('#gh-close').addEventListener('click', () => { $('#get-helper').hidden = true; });
-    $('#get-helper').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('#get-helper').hidden = true; } });
+    $('#gh-close').addEventListener('click', closeHelper);
+    $('#get-helper').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeHelper(); } });
     $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 }
 

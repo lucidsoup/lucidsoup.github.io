@@ -10,6 +10,11 @@ SOUPJAM HELPER FOR WINDOWS
 6. Click "+ Plug-in" for an instrument or "+ Add an effect" on a track.
 
 To stop, close the black window.
+STAY ON THE WEBSITE
+
+You can also use the helper from www.lucidsoup.com/soupjam. Keep the helper
+running, push "Connect my helper" there, and say Yes in the helper's window.
+Next time it connects by itself. "Disconnect" ends it.
 YOUR PLUG-INS
 
 The helper looks in the usual VST3 and CLAP folders. The first start looks at

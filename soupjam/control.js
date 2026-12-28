@@ -372,7 +372,7 @@ export class Control {
         if (this.need) {
             const done = () => { this.need = ''; this._renderAsks(); };
             box.append(el('div', { class: 'knock ctl-ask', role: 'alertdialog', 'aria-label': 'Control needs the SoupJam helper' }, [
-                el('p', {}, [el('b', { text: this.need }), document.createTextNode(' asks to control your screen. That needs ' + (this.helper.present ? 'the newest SoupJam helper' : 'SoupJam opened through the SoupJam helper') + ' on this computer.')]),
+                el('p', {}, [el('b', { text: this.need }), document.createTextNode(' asks to control your screen. That needs ' + (this.helper.present ? 'the newest SoupJam helper' : 'the SoupJam helper, connected') + ' on this computer.')]),
                 el('div', { class: 'knock-btns' }, [
                     el('button', { class: 'small', type: 'button', text: 'Get the helper', onclick: () => { done(); if (this.media.app.getHelper) this.media.app.getHelper(); } }),
                     el('button', { class: 'small', type: 'button', text: 'Not now', onclick: done }),

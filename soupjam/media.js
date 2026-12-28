@@ -18,7 +18,7 @@
    device only. */
 
 import { cleanText } from './state.js?v=2';
-import { Control } from './control.js?v=4';
+import { Control } from './control.js?v=5';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -45,7 +45,7 @@ export function musicSdp(sdp) {
     });
 }
 
-export { contentRect } from './control.js?v=4';
+export { contentRect } from './control.js?v=5';
 
 export class Media {
     /**

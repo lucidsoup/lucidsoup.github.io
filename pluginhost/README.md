@@ -47,6 +47,10 @@ that simply does not arise: one origin, no mixed content, no permission prompt,
 no CORS, and the same behaviour in Safari, Chrome and Firefox. `page.html` in
 this folder *is* the page you get at `127.0.0.1`.
 
+SoupJam can use both ways. Its page on `www.lucidsoup.com` can also connect to
+the helper; see [Connecting from the website](#connecting-from-the-website).
+Safari still needs the page that the helper serves.
+
 ## What it does
 
 ```
@@ -58,6 +62,9 @@ GET  /api/params?id=…      a plugin's ports and its parameters (&fresh=1: relo
 POST /api/render           audio in, audio out
      /api/control/*        remote control (see "Remote control")
 POST /api/input            remote control input
+GET  /api/hello            website only: is a helper here, is this site connected
+POST /api/connect          website only: ask the owner to connect the site
+POST /api/disconnect       end the connection of the website
 ```
 
 Rendering is offline, not a live stream, and that is a deliberate choice rather
@@ -267,6 +274,21 @@ Your friend does these steps on their computer:
    the song plays.
 5. Set the DAW to the tempo of the jam, and tune it to A4 = 432 Hz
    (−31.77 cents).
+
+## Connecting from the website
+
+1. Start the helper.
+2. In SoupJam on `www.lucidsoup.com`, push **Connect my helper**.
+3. If the browser asks for local network access, allow it.
+4. Push **Yes** in the window that the helper opens.
+
+- Only the origin `https://www.lucidsoup.com` can connect. Other sites get 403.
+- The website gets a key, not the token. The key works only together with that
+  origin. The helper keeps it in `website-key.txt` in its notes folder, so the
+  website connects again after a restart.
+- **Disconnect** deletes the key, for all browsers on the computer.
+- A connected website can do what the helper's own page can do. Remote control
+  still asks the owner in a separate window.
 
 ## The site (SoupJam)
 
@@ -530,13 +552,16 @@ the care taken is proportionate:
   page as it is served, so it never reaches the address bar, your history, or a
   referer header.
 - **A foreign `Origin` is refused.** Another website, in your browser, cannot
-  drive it even if it guesses the port.
+  drive it even if it guesses the port. The one exception is
+  `https://www.lucidsoup.com`, after the owner says yes. See
+  [Connecting from the website](#connecting-from-the-website).
 - **Lengths off the socket are checked before anything is read through them.**
 - **The `Host` header must be `127.0.0.1` or `localhost`.** This stops DNS
   rebinding, where another site points its own name at `127.0.0.1`.
 - **Remote control is off by default.** See [Remote control](#remote-control).
 
-It holds nothing between requests and writes nothing to disk.
+It holds no audio between requests. On disk it keeps only the scan list, your
+plug-in folders and the key of the website, all on this computer.
 
 ## Tests
 

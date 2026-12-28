@@ -3,9 +3,16 @@
    A web page cannot load a .vst3 or move the mouse: both need a program on the
    computer. When that program serves this page itself, on http://127.0.0.1, it
    writes a one-time token into the page's <meta name="soupjam-helper-token">.
-   This file reads it and sends it with every call. Anywhere else (the public
-   site, a phone) there is no token, and SoupJam simply works without these two
-   things. The helper listens on 127.0.0.1 only and refuses other sites. */
+   This file reads it and sends it with every call.
+
+   On www.lucidsoup.com there is no token. There the person pushes "Connect my
+   helper"; the helper asks them in a window of its own, and on yes gives this
+   site a key that works from this site only. The key is kept in this browser, so
+   the next visit connects by itself. Nothing here looks for a helper before that
+   push, so a visitor without one is never asked about their local network.
+
+   Anywhere else (a phone, Safari, which blocks such calls) SoupJam simply works
+   without these two things. The helper listens on 127.0.0.1 only. */
 
 const MARK = '__SOUPJAM_' + 'HELPER_TOKEN__';   // split so the helper does not replace this one
 
@@ -16,9 +23,21 @@ function readToken() {
     return local && t && t !== MARK && /^[A-Za-z0-9_-]{16,128}$/.test(t) ? t : null;
 }
 
+const SITE = 'https://www.lucidsoup.com';
+const KEY = 'soupjam.helper.key';
+const PORTS = [7777, 7778, 7779, 7780, 7781, 7782, 7783, 7784, 7785, 7786];   // the helper takes the first free one
+const phone = /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const safari = /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Firefox/.test(navigator.userAgent);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
 export class Helper {
     constructor() {
         this.token = readToken();
+        this.own = !!this.token;   // the helper itself serves this page
+        /** Can this page reach a helper on the same computer? */
+        this.canConnect = !this.own && location.origin === SITE && !phone && !safari;
+        this.base = '';            // the helper's address, when it is not this page's own
+        this.onlost = null;        // the helper no longer knows this site
         this.info = null;          // /api/health once it has answered
         this.keyList = null;       // DOM KeyboardEvent.code names, in the helper's order
         this.keyIndex = null;
@@ -29,9 +48,97 @@ export class Helper {
     /** Control is off, but this helper can ask the person at the computer to allow it. */
     get canAllow() { return !!(this.info && this.info.canallow); }
 
+    // ---- connecting from the website ------------------------------------------------
+
+    /** Finds a running helper. Resolves { base, connected } or null. `ms`: how long the browser's own question may take. */
+    async find(ms = 5000) {
+        const key = this.token || localStorage.getItem(KEY);
+        const hello = async (port, t) => {
+            const base = 'http://127.0.0.1:' + port;
+            const r = await fetch(base + '/api/hello', { headers: key ? { 'x-pluginhost-token': key } : {}, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(t) });
+            const j = await r.json();
+            if (!j || j.soupjam !== true) throw new Error('not a SoupJam helper');
+            return { base, connected: j.connected === true };
+        };
+        try { return await hello(PORTS[0], ms); } catch (e) { /* the next ones */ }
+        try { return await Promise.any(PORTS.slice(1).map(p => hello(p, 4000))); } catch (e) { return null; }
+    }
+
+    /** Back to a helper that said yes before. Quiet when it is not running. */
+    async reconnect() {
+        const key = localStorage.getItem(KEY);
+        if (!this.canConnect || !key) return false;
+        const at = await this.find();
+        if (!at || !at.connected) return false;
+        this.base = at.base;
+        this.token = key;
+        return true;
+    }
+
+    /**
+     * Connects, and waits for the helper to be started if it does not run yet.
+     * say(state) gets 'look', 'start' (not running) and 'ask' (its window is open).
+     * Throws with .blocked when this browser or system cannot do it.
+     */
+    async connect(say, signal) {
+        const blocked = why => Object.assign(new Error(why), { blocked: true });
+        say('look');
+        for (;;) {
+            const at = await this.find(60000);
+            if (signal.aborted) return false;
+            if (at) {
+                let key = localStorage.getItem(KEY);
+                if (!at.connected) {
+                    say('ask');
+                    const r = await fetch(at.base + '/api/connect', { method: 'POST', cache: 'no-store', credentials: 'omit' })
+                        .catch(() => { throw new Error('The helper was closed. Start it and try again.'); });
+                    const j = await r.json().catch(() => ({}));
+                    if (r.status === 503) throw blocked(j.error);
+                    if (!r.ok || !/^[a-f0-9]{48}$/.test(j.key || '')) throw new Error(j.error || 'The helper sent something unexpected');
+                    key = j.key;
+                    localStorage.setItem(KEY, key);    // the yes counts, even when the dialog was closed meanwhile
+                }
+                this.base = at.base;
+                this.token = key;
+                return true;
+            }
+            for (const name of ['loopback-network', 'local-network-access']) {
+                const p = await navigator.permissions.query({ name }).catch(() => null);
+                if (p && p.state === 'denied') throw blocked('This browser does not let the website reach the helper. Click the icon left of the address, allow local network access (or apps on this device), and try again.');
+            }
+            say('start');
+            await wait(1500);
+            if (signal.aborted) return false;
+        }
+    }
+
+    /** Ends the connection for this website in every browser on this computer. */
+    async disconnect() {
+        try { await this._fetch('/api/disconnect', { method: 'POST' }); } finally { this._forget(); }
+    }
+
+    _forget() {
+        if (this.own) return;
+        localStorage.removeItem(KEY);
+        this.token = null;
+        this.info = null;
+    }
+
     async _fetch(path, opts = {}) {
         if (!this.token) throw new Error('No helper on this computer');
-        const res = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'x-pluginhost-token': this.token }, cache: 'no-store' });
+        const go = () => fetch(this.base + path, { ...opts, headers: { ...(opts.headers || {}), 'x-pluginhost-token': this.token }, cache: 'no-store', credentials: 'omit' });
+        let res;
+        try { res = await go(); } catch (e) {
+            // Restarted, maybe on another port? Input is never sent twice.
+            const at = this.own || path === '/api/input' || path === '/api/disconnect' ? null : await this.find();
+            if (!at || !this.token) throw new Error('the SoupJam helper is not running');
+            this.base = at.base;
+            res = await go();
+        }
+        if (res.status === 401 && !this.own) {
+            this._forget();
+            if (this.onlost) this.onlost();
+        }
         const type = res.headers.get('content-type') || '';
         if (!res.ok) {
             let why = res.status + ' ' + res.statusText;
