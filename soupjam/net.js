@@ -150,9 +150,10 @@ export class Net {
             const peer = new Peer(PREFIX + code, { debug: 1, config: iceConfig() });
             this.peer = peer;
             if (this.app.onPeer) this.app.onPeer(peer);
-            const timer = setTimeout(() => { if (this.role === 'connecting') { this.status('error', 'Could not reach the PeerJS broker.'); resolve(false); } }, 15000);
+            const timer = setTimeout(() => { if (this.role === 'connecting') { this.status('error', brokerTrouble('timeout')); resolve(false); } }, 15000);
             peer.on('open', () => {
                 clearTimeout(timer);
+                if (this.role === 'host') return;   // back after a drop: the room goes on as it was
                 this.role = 'host';
                 this.myId = peer.id;
                 const me = this.app.me();
@@ -162,11 +163,11 @@ export class Net {
                 resolve(true);
             });
             peer.on('connection', conn => this._hostAccept(conn));
-            peer.on('disconnected', () => { if (this.role === 'host') { try { peer.reconnect(); } catch (e) { /* will retry */ } } });
+            this._keepBroker(peer);
             peer.on('error', err => {
                 clearTimeout(timer);
                 if (err.type === 'unavailable-id') { this.status('taken', code); resolve(false); return; }
-                if (this.role === 'connecting') { this.status('error', err.message || String(err.type)); resolve(false); }
+                if (this.role === 'connecting') { this.status('error', brokerTrouble(err.type)); resolve(false); }
             });
         });
     }
@@ -308,17 +309,59 @@ export class Net {
 
     // ---- joining -------------------------------------------------------------
 
+    /** The broker only introduces browsers; a jam goes on without it. But new people and
+     *  new shares need it, so when it drops us we go back to it, under the same id. */
+    _keepBroker(peer) {
+        peer.on('disconnected', () => setTimeout(() => {
+            if (this.peer !== peer || peer.destroyed || !peer.disconnected) return;
+            try { peer.reconnect(); } catch (e) { /* the next 'disconnected' tries again */ }
+        }, 1500));
+    }
+
+    /** A guest's own line to the broker, with a few tries: one hiccup should not end a join.
+     *  Resolves to the open peer, or null when another join or host() took over. */
+    async _guestPeer(Peer, run, quiet) {
+        for (let i = 0; ; i++) {
+            const old = this.peer && !this.peer.destroyed ? this.peer : null;
+            const peer = old || new Peer({ debug: 1, config: iceConfig() });
+            if (!old) {
+                this.peer = peer;
+                this._keepBroker(peer);
+                if (this.app.onPeer) this.app.onPeer(peer);
+                this._guestSide(peer);
+            }
+            const why = peer.open ? null : await new Promise(done => {
+                const timer = setTimeout(() => done('timeout'), BROKER_WAIT_MS);
+                peer.on('open', () => { clearTimeout(timer); done(null); });
+                peer.on('error', e => { clearTimeout(timer); done((e && e.type) || 'unknown'); });
+            });
+            if (this.run !== run) return null;
+            if (!why) return peer;
+            // Reconnecting after a lost host: keep this peer, the new host knows us by its id.
+            if (old && quiet) throw new Error(brokerTrouble(why));
+            try { peer.destroy(); } catch (e) { /* */ }
+            if (this.peer === peer) this.peer = null;
+            if (i + 1 >= BROKER_TRIES || why === 'browser-incompatible') throw new Error(brokerTrouble(why));
+            if (!quiet) this.status('connecting', 'No answer yet, trying again…');
+            await sleep(700 * (i + 1));
+            if (this.run !== run) return null;
+        }
+    }
+
     async join(code, attempt = 0, key) {
         const Peer = await loadPeer();
         if (attempt === 0) { this.close(); this.joinKey = validKey(key) ? key : null; this.invite = null; }
+        const run = this.run;
         this.code = code;
         this.role = 'connecting';
         this.status('connecting', attempt ? 'Reconnecting…' : 'Joining ' + code + '…');
+        let peer;
+        try { peer = await this._guestPeer(Peer, run, attempt > 0); } catch (e) {
+            if (!attempt) { this.role = 'offline'; this.status('error', e.message); }
+            return false;
+        }
+        if (!peer) return false;
         return new Promise(resolve => {
-            const peer = this.peer && !this.peer.destroyed ? this.peer : new Peer({ debug: 1, config: iceConfig() });
-            this.peer = peer;
-            if (this.app.onPeer) this.app.onPeer(peer);
-            this._guestSide(peer);
             // A retry after the host left stays quiet: _hostLost says how it ends.
             // Once this attempt has ended, its listeners stay quiet: a later attempt on the
             // same peer must not hear an error meant for this one (and stop the shares).
@@ -373,15 +416,9 @@ export class Net {
                 conn.on('error', lost);
                 watchLink(conn, () => { lost(); try { conn.close(); } catch (e) { /* */ } });
             };
-            if (peer.open) go();
-            else {
-                const broker = setTimeout(() => fail('Could not reach the PeerJS broker. Check your connection.'), 15000);
-                peer.on('open', () => { clearTimeout(broker); go(); });
-            }
-            peer.on('error', err => {
-                if (err.type === 'peer-unavailable') fail('No jam with code ' + code + '.');
-                else if (!peer.open) fail('Could not reach the PeerJS broker. Check your connection.');
-            });
+            go();
+            // Losing the broker from here on is no reason to stop: the line to the host is its own.
+            peer.on('error', err => { if (err.type === 'peer-unavailable') fail('No jam with code ' + code + '. Ask your friend for a fresh invite link.'); });
         });
     }
 
@@ -531,6 +568,7 @@ export class Net {
     }
 
     close() {
+        this.run = (this.run || 0) + 1;       // a join still under way gives up
         clearInterval(this.pingTimer);
         for (const k of this.knocks.values()) clearTimeout(k.timer);
         if (this.knocks.size) { this.knocks.clear(); if (this.app.onKnocks) this.app.onKnocks([]); }
@@ -552,6 +590,14 @@ function cleanUsers(list) {
 }
 
 const LINK_LOST_MS = 8000;
+const BROKER_WAIT_MS = 10000;
+const BROKER_TRIES = 3;
+
+/** What to tell someone whose browser cannot get to the PeerJS broker. */
+function brokerTrouble(type) {
+    if (type === 'browser-incompatible') return 'This browser has WebRTC turned off, and SoupJam needs it. Turn it on, or use another browser.';
+    return 'Could not reach 0.peerjs.com, the server that connects you (' + (type || 'unknown') + '). An ad blocker, VPN or firewall may block it. Try again, or use another browser.';
+}
 
 /** Calls lost() once when a link dies without a goodbye. When the other browser
  *  vanishes, WebRTC can sit at "disconnected" and PeerJS then never says "close".

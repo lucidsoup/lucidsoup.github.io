@@ -21,7 +21,8 @@ export class FakePeer extends Emitter {
     constructor(id) {
         super();
         if (typeof id !== 'string') id = 'p' + (++auto);
-        this.destroyed = false; this.open = false;
+        this.destroyed = false; this.open = false; this.disconnected = false;
+        if (FakePeer.fail.length) { const type = FakePeer.fail.shift(); this.id = id; setTimeout(() => this.emit('error', { type }), 0); return; }
         if (peers.has(id)) { setTimeout(() => this.emit('error', { type: 'unavailable-id' }), 0); this.id = id; return; }
         this.id = id; peers.set(id, this);
         setTimeout(() => { this.open = true; this.emit('open', id); }, 0);
@@ -52,8 +53,11 @@ export class FakePeer extends Emitter {
         return c;
     }
     destroy() { this.destroyed = true; this.open = false; if (peers.get(this.id) === this) peers.delete(this.id); this.emit('close'); }
-    reconnect() {}
+    /** The broker drops this browser; its open connections to others live on. */
+    dropBroker() { this.open = false; this.disconnected = true; this.emit('error', { type: 'network' }); this.emit('disconnected'); }
+    reconnect() { this.disconnected = false; setTimeout(() => { this.open = true; this.emit('open', this.id); }, 0); }
 }
+FakePeer.fail = [];   // error types for the next peers: they never reach the broker
 export function killPeer(id) {
     const p = peers.get(id);
     if (!p) return;

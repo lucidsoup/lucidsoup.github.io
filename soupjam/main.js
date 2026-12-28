@@ -11,7 +11,7 @@
 
 import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
 import { Engine, renderWav } from './audio.js?v=4';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=6';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=7';
 import { UI } from './ui.js?v=7';
 import { AudioIn } from './input.js?v=2';
 import { Media } from './media.js?v=5';

@@ -176,5 +176,31 @@ ok(B.net.role === 'guest' && A.knocks.length === 0, 'Sam reconnects by himself, 
 ok(!B.media.tiles.has(hostId), 'old host tile is gone');
 await wait(2500);
 ok(A.live.get(B.net.myId) === 'Sam', 'live sound carries on to the new host');
+
+// ---- a shaky line to the broker ----
+const H2 = person('Ana'), G = person('Ben');
+await H2.net.host('BRKR22');
+const key2 = H2.net.invite.key;
+FakePeer.fail = ['network'];
+let going = G.net.join('BRKR22', 0, key2);
+await wait(1200);
+ok(H2.knocks.length === 1 && last(G).startsWith('waiting'), 'one failed try at the broker does not end a join');
+const line = G.net.peer, id2 = line.id;
+line.dropBroker();
+await wait(50);
+ok(last(G).startsWith('waiting'), 'losing the broker while waiting at the door does not end it');
+H2.net.decide(H2.knocks[0].id, true);
+ok(await going === true && G.net.role === 'guest', 'and the host can still let them in');
+await wait(1700);
+ok(line.open && line.id === id2, 'the guest goes back to the broker by itself, under the same id');
+H2.net.peer.dropBroker();
+await wait(1700);
+ok(H2.net.peer.open && H2.net.role === 'host' && H2.users.length === 2, 'so does the host, and nobody is thrown out');
+const L = person('Lou');
+FakePeer.fail = ['network', 'network', 'network'];
+ok(await L.net.join('BRKR22', 0, key2) === false && /0\.peerjs\.com.*network.*ad blocker/.test(last(L)), 'three failed tries: says what could not be reached and why');
+FakePeer.fail = ['browser-incompatible'];
+ok(await L.net.join('BRKR22', 0, key2) === false && /WebRTC/.test(last(L)), 'a browser without WebRTC is told so at once');
+FakePeer.fail = [];
 console.log(pass + ' passed');
 process.exit(0);
