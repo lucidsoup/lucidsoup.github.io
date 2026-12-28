@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>BassBoY, running</title>
+<link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
+<style>
+  :root { --void: #1D1526; --text: #ebe8ff; --dim: #8d86b8; --c: #8a5cf6; --mint: #2ec4b6; }
+  html, body { margin: 0; background: transparent; color: var(--text); font-family: var(--lucid-mono); }
+  #stage { position: relative; width: 100%; max-width: 960px; margin: 0 auto; }
+  #stage.cutout canvas { background: transparent; }
+  canvas { display: block; margin: 0 auto; touch-action: none; border-radius: 10px; background: #0d0718; }
+  #menu { position: absolute; z-index: 3; min-width: 170px; max-height: 60vh; overflow: auto; padding: 6px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); border-radius: 8px; background: rgba(13, 7, 24, .96); box-shadow: 0 10px 30px rgba(0, 0, 0, .6), 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); }
+  #menu .title { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); padding: 4px 8px 6px; }
+  #menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--text); background: none; border: 0; border-radius: 5px; padding: 6px 8px; cursor: pointer; }
+  #menu button:hover, #menu button:focus-visible { background: color-mix(in srgb, var(--c) 30%, transparent); outline: none; }
+  #menu button.on::before { content: "\2726 "; color: var(--mint); }
+  #words { position: absolute; z-index: 3; width: 60%; font: inherit; font-size: 13px; color: var(--text); background: rgba(13, 7, 24, .95); border: 1px solid var(--mint); border-radius: 6px; padding: 6px 8px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin: 12px auto 8px; max-width: 960px; }
+  .bar button { font: inherit; font-size: 12px; letter-spacing: .08em; color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .bar button:hover { box-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+  .bar button:disabled { opacity: .6; cursor: default; box-shadow: none; }
+  #note { text-align: center; font-size: 12px; color: var(--dim); margin: 4px 12px 10px; }
+  #keys { display: flex; justify-content: center; position: relative; height: 92px; max-width: 760px; margin: 0 auto 6px; user-select: none; touch-action: none; }
+  .k { flex: 1 1 0; max-width: 46px; height: 92px; margin: 0 1px; border: 1px solid rgba(160, 255, 240, .25); border-radius: 0 0 8px 8px; background: linear-gradient(#2a1d3f, #3b2a58); cursor: pointer; padding: 0; }
+  .k.b { flex: 0 0 26px; height: 58px; margin: 0 -14px; z-index: 2; background: linear-gradient(#08040f, #1a0f2b); border-color: rgba(232, 67, 147, .45); }
+  .k.down { background: linear-gradient(var(--c), var(--mint)); box-shadow: 0 0 16px color-mix(in srgb, var(--mint) 70%, transparent); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="head" width="960" height="720" aria-label="BassBoY's own window"></canvas>
+  <div id="menu" hidden role="menu"></div>
+  <input id="words" hidden aria-label="Words for BassBoY to sing" autocomplete="off" spellcheck="false">
+</div>
+<div class="bar">
+  <button id="wake" type="button">&#9654; Wake BassBoY</button>
+  <button id="midi" type="button">Use my MIDI keyboard</button>
+</div>
+<p id="note">Drag a tooth, pull the tongue, or click the forehead to type words, exactly as in the plug-in.</p>
+<div id="keys" aria-label="Keys"></div>
+<script src="bassboy.js?v=20261228a"></script>
+</body>
+</html>
