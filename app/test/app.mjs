@@ -89,6 +89,6 @@ try {
 if (OS === "win32") { try { execFileSync("taskkill", ["/F", "/PID", String(app.pid)]); } catch (e) { /* ended */ } } else app.kill("SIGKILL");
 await sleep(2500);
 ok("no helper is left when the app is gone", helpers().every(p => before.includes(p)));
-if (fail && process.env.GITHUB_ACTIONS) console.log("::error::" + (log + "\n" + said.slice(-2500)).replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A"));
+if (fail && process.env.GITHUB_ACTIONS) console.log("::error::" + (log + "\n" + said.split("\n").filter(l => !/mtime|dbus/.test(l)).join("\n").slice(-2500)).replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A"));
 try { rmSync(box, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { /* a file is still held */ }
 process.exit(fail ? 1 : 0);

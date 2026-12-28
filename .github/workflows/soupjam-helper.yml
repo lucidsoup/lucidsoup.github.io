@@ -96,7 +96,10 @@ jobs:
       - name: The app starts, finds a plug-in, shares a screen and ends clean
         run: |
           RUN=""
-          if [ "${{ matrix.os }}" = linux ]; then RUN='xvfb-run -a -s "-screen 0 1280x800x24"'; fi
+          if [ "${{ matrix.os }}" = linux ]; then
+            sudo apt-get install -yq openbox >/dev/null
+            RUN='xvfb-run -a -s "-screen 0 1280x800x24 +extension RANDR +extension Composite" dbus-run-session -- sh app/test/desktop.sh'
+          fi
           eval "$RUN node --experimental-websocket app/test/app.mjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:

@@ -160,11 +160,20 @@ async function onDisplayMedia(request, callback) {
         if (r.response === 0) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
         return none();
     }
+    // Asked for apart, so a system that can only show one kind still shows that.
+    // (Wayland brings its own question, and answers once: there, one is enough.)
     let sources = [];
-    try { sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 360, height: 220 } }); } catch (e) { /* refused */ }
+    const wayland = process.env.XDG_SESSION_TYPE === 'wayland';
+    for (const types of wayland ? [['screen', 'window']] : [['screen'], ['window']]) {
+        try { sources.push(...await desktopCapturer.getSources({ types, thumbnailSize: { width: 360, height: 220 } })); } catch (e) { console.error('SoupJam: no list of ' + types + ': ' + (e && e.message || e)); }
+    }
     const own = win.getMediaSourceId();
     sources = sources.filter(s => s.id !== own);
-    if (!sources.length) return none();
+    if (!sources.length) {
+        console.error('SoupJam: nothing to share was found');
+        toast('This computer does not let SoupJam see a screen or a window.');
+        return none();
+    }
     const a = await pickSource(sources);
     if (!a) return none();
     callback({ video: sources.find(s => s.id === a.id), ...(a.sound && request.audioRequested ? { audio: 'loopback' } : {}) });
