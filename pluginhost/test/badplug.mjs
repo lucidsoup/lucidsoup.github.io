@@ -29,7 +29,13 @@ const start = args => new Promise(done => {
    let out = "";
    const end = () => { clearTimeout(timer); p.kill(); done({ out, ms: Date.now() - t0 }); };
    const timer = setTimeout(end, 60000);
-   for (const s of [p.stdout, p.stderr]) s.on("data", d => { out += d; if (out.includes("Ctrl-C")) end(); });
+   // The plugin list comes on stderr and the last line on stdout, in either
+   // order: stop only when both are here.
+   for (const s of [p.stdout, p.stderr]) s.on("data", d => {
+      out += d;
+      if (out.includes("Ctrl-C") && out.includes("serving the site in")) end();
+      else if (out.includes("Ctrl-C")) setTimeout(end, 2000);
+   });
    p.on("exit", code => { out += "\nexit " + code; end(); });
 });
 const one = await start(["--add-folder", plugs]);
