@@ -302,3 +302,17 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .plug-list { max-height: 50dvh; overflow: auto; display: grid; gap: 6px; margin-bottom: 10px; }
 .plug-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #2C2238; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .plug-choice:hover { border-color: var(--violet); }
+
+/* ---- stems ---- */
+#stem-dlg { z-index: 50; }
+.stem-card { width: min(620px, calc(100vw - 24px)); }
+#st-pick, #st-close, #st-go { justify-self: center; }
+.st-name { margin: 0; color: var(--mint); overflow-wrap: anywhere; }
+.st-name:empty, #st-say:empty { display: none; }
+#st-edit { display: grid; gap: 10px; }
+#st-edit[hidden], #st-parts[hidden], #st-go[hidden], #st-pick[hidden] { display: none; }
+#st-wave { width: 100%; height: 96px; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; touch-action: none; }
+.st-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.st-row input[type="number"], .st-row select { background: var(--deep); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px; }
+.st-row input[type="number"] { width: 84px; }
+#st-bar { width: 100%; accent-color: var(--mint); }

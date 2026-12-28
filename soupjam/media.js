@@ -24,8 +24,8 @@
    the whole window, go full screen, change its volume, or be hidden on this
    device only. */
 
-import { cleanText } from './state.js?v=2';
-import { Control } from './control.js?v=5';
+import { cleanText } from './state.js?v=3';
+import { Control } from './control.js?v=6';
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -83,7 +83,7 @@ export function peak(o) {
 
 const surfaceOf = stream => { const v = stream.getVideoTracks()[0]; return v && v.getSettings ? v.getSettings().displaySurface || '' : ''; };
 
-export { contentRect } from './control.js?v=5';
+export { contentRect } from './control.js?v=6';
 
 export class Media {
     /**

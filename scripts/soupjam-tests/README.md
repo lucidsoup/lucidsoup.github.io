@@ -12,6 +12,7 @@ start a host and guests in one process and check what they do.
 3. Run `node scripts/soupjam-tests/room.mjs "$PWD/soupjam"`.
 
 4. Run `node scripts/soupjam-tests/engine.mjs "$PWD"`.
+5. Run `node scripts/soupjam-tests/stems.mjs "file://$PWD/soupjam"`.
 5. Run `node scripts/soupjam-tests/apc.mjs "$PWD/soupjam"`.
 6. Optional, on Linux: build the helper and its test plug-ins with
    `make -C pluginhost test`. Then run

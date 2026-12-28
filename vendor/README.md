@@ -27,3 +27,14 @@ comes from and whether anyone could have substituted it.
 To update: fetch the new tarball, verify it against the registry's `integrity`
 field, extract `dist/peerjs.min.js`, and change the filename here and the one
 `<script src>` in `drumseek.html` together, so the version is never a guess.
+
+## ort/
+
+ONNX Runtime Web 1.31.1 (Microsoft, MIT licensed), used by SoupJam to split a
+song into stems (`soupjam/stems-worker.js`). Taken from the npm tarball of
+`onnxruntime-web`:
+
+    sha512-5GeH+bWQ+HxM10z7erGlsWqryrwMbSvm/1tkIsKTT48g0fI19VXVVC435t4t7VsPdSQeS7NmuZPXrQ73k82URw==
+
+The three files are byte-identical to those in its `dist/`. The model itself is
+not kept here; the worker downloads it once and checks its SHA-256.

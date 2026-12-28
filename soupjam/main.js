@@ -9,15 +9,16 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=2';
-import { Engine, renderWav } from './audio.js?v=4';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=8';
-import { UI } from './ui.js?v=11';
-import { AudioIn } from './input.js?v=2';
-import { Media, peak } from './media.js?v=8';
-import { Helper } from './helper.js?v=4';
-import { Plugins } from './plugins.js?v=4';
-import { Controller } from './apc.js?v=1';
+import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=3';
+import { Engine, renderWav } from './audio.js?v=5';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=9';
+import { UI } from './ui.js?v=12';
+import { AudioIn } from './input.js?v=3';
+import { Media, peak } from './media.js?v=9';
+import { Helper } from './helper.js?v=5';
+import { Plugins } from './plugins.js?v=5';
+import { Stems } from './stems.js?v=1';
+import { Controller } from './apc.js?v=2';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -150,6 +151,8 @@ const app = {
     loadFile,
     toggleRecord,
     loadSample,
+    openStems: () => stems.open(),
+    layOutSlices,
     get inputLive() { return audioIn.live; },
     roomId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
 };
@@ -376,7 +379,17 @@ async function toggleLive() {
     if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
     renderLive();
 }
-window.soupjam = { app, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+const stems = new Stems({
+    audio: () => { ensureAudio(); return { ctx, out: engine.out }; },
+    get project() { return project; },
+    op: o => app.op(o),
+    addRec: rec => { addSample(rec); net.sendSample(rec); },
+    newSid,
+    toast: m => ui.toast(m),
+    select: id => ui.select(id),
+});
+
+window.soupjam = { app, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -627,6 +640,15 @@ async function useAudio(trackId, arrayBuffer, name) {
     } catch (e) {
         ui.toast('Could not read that audio');
     }
+}
+
+/** A chopped sample as it was: every slice on its own row, one after the other. */
+function layOutSlices(id) {
+    const t = project.tracks[id], rec = t && t.sample && recs.get(t.sample.sid), cuts = t ? +t.p.chop || 0 : 0;
+    if (!rec || !cuts) return;
+    const steps = rec.pcm.byteLength / 2 / rec.sr / (15 / project.bpm), each = Math.max(1, Math.round(steps / cuts)), loop = loopSteps(project);
+    app.op({ t: 'clear', id });
+    for (let s = 0, i = 0; s < loop; s += each, i++) app.op({ t: 'note', id, k: (i % cuts) + ':' + s, v: { l: Math.min(64, each), v: 1 } });
 }
 
 async function loadSample(trackId, file) {

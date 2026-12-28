@@ -5,7 +5,7 @@
    host's clock (see net.js) into AudioContext time, so everyone hears step N at
    the same wall-clock moment, give or take the clock-sync error (a few ms). */
 
-import { STEPS_PER_BAR, loopSteps } from './state.js?v=2';
+import { STEPS_PER_BAR, loopSteps } from './state.js?v=3';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Concert pitch here is A4 = 432 Hz, for every instrument SoupJam plays. VST3
@@ -488,16 +488,20 @@ export class Engine {
         const ctx = this.ctx, P = tr.p;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = Math.pow(2, (row - 12 + P.root) / 12);
+        const cuts = +P.chop || 0;
+        if (cuts && row >= cuts) return;
+        src.playbackRate.value = Math.pow(2, ((cuts ? 0 : row - 12) + P.root) / 12);
         const g = ctx.createGain(), G = g.gain, peak = vel;
         G.setValueAtTime(0, t);
         G.linearRampToValueAtTime(peak, t + Math.max(0.001, P.attack));
-        const offset = P.start * buf.duration;
+        const piece = buf.duration / (cuts || 1), offset = cuts ? row * piece : P.start * piece;
         let end;
         if (P.oneshot === 'one-shot') {
-            end = t + (buf.duration - offset) / src.playbackRate.value + 0.05;
+            const stop = t + (cuts ? piece : buf.duration - offset) / src.playbackRate.value;
+            if (cuts) G.setTargetAtTime(0, stop, 0.002);          // the next slice must not be heard
+            end = stop + (cuts ? 0.012 : 0.05);
         } else {
-            const rel = t + Math.max(dur, P.attack + 0.005);
+            const rel = t + Math.max(cuts ? Math.min(dur, piece / src.playbackRate.value) : dur, P.attack + 0.005);
             G.setTargetAtTime(0, rel, P.release / 4);
             end = rel + P.release + 0.05;
         }

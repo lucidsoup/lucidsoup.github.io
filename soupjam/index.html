@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=19"></script>
+<script type="module" src="main.js?v=20"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -68,6 +68,7 @@
       <button id="add-synth" type="button" class="small">+ Synth</button>
       <button id="add-sampler" type="button" class="small">+ Sampler</button>
       <button id="add-plugin" type="button" class="small" title="A track played by a VST3 instrument on your computer" hidden>+ Plug-in</button>
+      <button id="add-stems" type="button" class="small" title="Split a song into drums, bass, vocals and the rest, each on its own track">+ Stems</button>
     </div>
     <p class="hint">Everyone in the room edits the same song. A coloured dot shows who is on which track.</p>
   </section>
@@ -157,6 +158,38 @@
     <div id="plug-list" class="plug-list"></div>
     <button id="plug-close" type="button" class="small">Cancel</button>
     <button id="plug-helper" type="button" class="link" hidden>Helper…</button>
+  </div>
+</div>
+
+<div id="stem-dlg" class="lobby" role="dialog" aria-modal="true" aria-labelledby="st-title" hidden>
+  <div class="lobby-card stem-card">
+    <h1 id="st-title">Stems</h1>
+    <p class="hint">Choose a song. SoupJam splits a part of it into drums, bass, vocals and the rest, on your computer. Or choose several files that are stems already.</p>
+    <label id="st-pick" class="small filebtn">Choose a song or stem files…<input id="st-file" type="file" accept="audio/*,.flac,.m4a,.aif,.aiff" multiple></label>
+    <p id="st-name" class="st-name"></p>
+    <div id="st-edit" hidden>
+      <canvas id="st-wave" tabindex="0" role="slider" aria-label="Where the section starts. Left and right move it by a beat." aria-valuemin="0"></canvas>
+      <div class="st-row">
+        <label>Tempo <input id="st-bpm" type="number" min="40" max="220" step="0.01" inputmode="decimal"></label>
+        <button id="st-half" type="button" class="small" title="Half the tempo">÷2</button>
+        <button id="st-double" type="button" class="small" title="Twice the tempo">×2</button>
+        <label>Length <select id="st-bars"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option></select></label>
+        <button id="st-play" type="button" class="small">▶ Hear it</button>
+      </div>
+      <p id="st-note" class="hint" aria-live="polite"></p>
+      <div class="st-row"><select id="st-tempo" aria-label="Tempo"><option value="jam">Fit the song to the jam</option><option value="song">Set the jam to the song</option></select></div>
+      <div id="st-parts" class="st-row">
+        <label><input id="st-drums" type="checkbox" checked> Drums</label>
+        <label><input id="st-bass" type="checkbox" checked> Bass</label>
+        <label><input id="st-vocals" type="checkbox" checked> Vocals</label>
+        <label><input id="st-other" type="checkbox" checked> Other</label>
+      </div>
+    </div>
+    <button id="st-go" type="button" class="big" hidden>Split into stems</button>
+    <p id="st-say" class="msg" aria-live="polite"></p>
+    <progress id="st-bar" max="1" value="0" hidden></progress>
+    <p class="fine">The first split downloads the splitter (166 MB) from Hugging Face. The song stays on your computer; only the stems you add go to the people in your jam. Splitter: HTDemucs by Meta, MIT licence.</p>
+    <button id="st-close" type="button" class="small">Close</button>
   </div>
 </div>
 

@@ -44,6 +44,7 @@ export const SPECS = {
         ['root', 'Pitch', -24, 24, 0, 1], ['start', 'Start', 0, 0.95, 0],
         ['attack', 'Attack', 0.001, 1, 0.002], ['release', 'Release', 0.01, 3, 0.15],
         ['oneshot', 'Mode', ['gate', 'one-shot'], 'one-shot'],
+        ['chop', 'Chop', ['off', '4', '8', '16'], 'off'],   // rows play slices instead of pitches
     ],
     // A VST3 instrument. The plug-in's own knobs live in pl.params; these are ours.
     plugin: [

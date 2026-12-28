@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=2';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=3';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -104,6 +104,7 @@ export class UI {
                 if (type === 'plugin') this.pickPlugin(t.id, 'inst');
             });
         }
+        $('#add-stems').addEventListener('click', () => a.openStems());
         for (const b of document.querySelectorAll('#tabs button')) {
             b.addEventListener('click', () => this.showPane(b.dataset.pane));
         }
@@ -397,6 +398,10 @@ export class UI {
                 el('label', { class: 'small filebtn' }, [document.createTextNode('Load…'), el('input', { type: 'file', accept: 'audio/*', onchange: e => { if (e.target.files[0]) this.app.loadSample(t.id, e.target.files[0]); e.target.value = ''; } })]),
             ]);
             box.append(sm);
+            if (+t.p.chop) box.append(el('div', { class: 'sample-row' }, [
+                el('span', { class: 'hint', text: 'Each row plays one slice.' }),
+                el('button', { class: 'small', type: 'button', text: 'Lay out the slices', title: 'Replaces the notes: every slice in its own place, so it sounds like before. Then move them.', onclick: () => this.app.layOutSlices(t.id) }),
+            ]));
         }
         if (t.type === 'plugin') box.append(this._plugRow(t, 'inst', t.pl));
         const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
@@ -806,7 +811,8 @@ export class UI {
             g.fillStyle = dark ? '#120C17' : '#2A2034';
             g.fillRect(0, y, L - 2, H - 1);
             g.fillStyle = dark ? '#9C8FAA' : '#E9DFF2';
-            const label = t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
+            const cuts = t.type === 'sampler' ? +t.p.chop || 0 : 0;
+            const label = cuts ? (r < cuts ? 'Slice ' + (r + 1) : '') : t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
             g.fillText(label, 6, y + H / 2);
         }
         // Beat and bar lines.

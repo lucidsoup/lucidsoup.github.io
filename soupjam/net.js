@@ -21,7 +21,7 @@
    People who were already in the room are let back in by themselves when they
    reconnect, so a dropped connection does not mean asking again. */
 
-import { COLORS, cleanText } from './state.js?v=2';
+import { COLORS, cleanText } from './state.js?v=3';
 
 const PREFIX = 'soupjam-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
