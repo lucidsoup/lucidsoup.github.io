@@ -940,6 +940,7 @@ function bindLobby() {
     $('#lobby-open').addEventListener('click', () => { $('#lobby').hidden = false; });
     $('#invite-close').addEventListener('click', () => { $('#invite-panel').hidden = true; });
     $('#gh-close').addEventListener('click', () => { $('#get-helper').hidden = true; });
+    $('#get-helper').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('#get-helper').hidden = true; } });
     $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 }
 

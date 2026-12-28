@@ -495,6 +495,7 @@ export class UI {
         const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) ? 'mac' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
         for (const l of document.querySelectorAll('#get-helper [data-os]')) l.classList.toggle('mine', l.dataset.os === os);
         $('#get-helper').hidden = false;
+        $('#gh-close').focus();
     }
 
     /** The plug-in picker: instruments for 'inst', effects for a slot number. */

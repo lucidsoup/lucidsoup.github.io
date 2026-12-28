@@ -39,7 +39,11 @@ const list = join(box, "SoupJam", "plugin-folders.txt");
 ok("the added folder is written down once", existsSync(list) && readFileSync(list, "utf8").trim().split("\n").length === 1);
 const two = await start([]);
 ok("the next start remembers folder and plugins (" + two.ms + " ms)", /Gainvst \u2014/.test(two.out) && two.ms < 8000);
-if (fail) console.log(one.out, "\n----\n", two.out);
+if (fail) {
+   const all = `first start, ${one.ms} ms:\n${one.out}\n---- second start, ${two.ms} ms:\n${two.out}`;
+   // On GitHub, a line like this puts the text on the page of the run.
+   console.log(process.env.GITHUB_ACTIONS ? "::error::" + all.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A") : all);
+}
 await new Promise(r => setTimeout(r, 500));
 rmSync(box, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 process.exit(fail ? 1 : 0);
