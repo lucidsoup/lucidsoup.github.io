@@ -101,6 +101,28 @@ jobs:
             RUN='xvfb-run -a -s "-screen 0 1280x800x24 +extension RANDR +extension Composite" dbus-run-session -- sh app/test/desktop.sh'
           fi
           eval "$RUN node --experimental-websocket app/test/app.mjs"
+      - name: The installer installs that app (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait app\dist\SoupJam-Setup.exe -ArgumentList '/S'
+          $env:APP_EXE = "$env:LOCALAPPDATA\Programs\soupjam\SoupJam.exe"
+          if (-not (Test-Path $env:APP_EXE)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 | Out-String | Write-Host; Write-Host "::error::not installed where expected"; exit 1 }
+          node --experimental-websocket app/test/app.mjs
+      - name: The disk images open and hold a whole app (Mac)
+        if: matrix.os == 'mac'
+        run: |
+          for a in arm64 x64; do
+            hdiutil attach -nobrowse -mountpoint /tmp/$a app/dist/SoupJam-mac-$a.dmg >/dev/null
+            codesign --verify --deep --strict /tmp/$a/SoupJam.app
+            /tmp/$a/SoupJam.app/Contents/Resources/SoupJam/pluginhost/pluginhost --help >/dev/null
+            hdiutil detach /tmp/$a >/dev/null
+          done
+      - name: The AppImage starts (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          cd "$RUNNER_TEMP" && chmod +x "$GITHUB_WORKSPACE/app/dist/SoupJam-linux.AppImage" && "$GITHUB_WORKSPACE/app/dist/SoupJam-linux.AppImage" --appimage-extract >/dev/null
+          cd "$GITHUB_WORKSPACE" && APP_EXE="$RUNNER_TEMP/squashfs-root/soupjam" xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- sh app/test/desktop.sh node --experimental-websocket app/test/app.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: app-${{ matrix.os }}
