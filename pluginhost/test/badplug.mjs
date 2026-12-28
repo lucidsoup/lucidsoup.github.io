@@ -30,7 +30,7 @@ const start = args => new Promise(done => {
    const end = () => { clearTimeout(timer); p.kill(); done({ out, ms: Date.now() - t0 }); };
    const timer = setTimeout(end, 60000);
    for (const s of [p.stdout, p.stderr]) s.on("data", d => { out += d; if (out.includes("Ctrl-C")) end(); });
-   p.on("exit", code => { out += "\nexit " + code; });
+   p.on("exit", code => { out += "\nexit " + code; end(); });
 });
 const one = await start(["--add-folder", plugs]);
 ok("the good plugin is found, the bad ones are not", /Gainvst \u2014/.test(one.out) && !/exit/.test(one.out));

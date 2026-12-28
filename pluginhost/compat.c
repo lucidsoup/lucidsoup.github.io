@@ -785,7 +785,10 @@ char *notes_dir(void) {
    char *home = env_get("HOME");
    if (!home) return NULL;
 #if defined(__APPLE__)
-   char *up = path_join(home, "Library/Application Support");
+   char *lib = path_join(home, "Library");
+   mkdir(lib, 0700);
+   char *up = path_join(lib, "Application Support");
+   free(lib);
 #else
    char *up = path_join(home, ".cache");
 #endif
