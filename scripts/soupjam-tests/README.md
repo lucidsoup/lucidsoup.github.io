@@ -35,6 +35,8 @@ Each test prints one line for each check, then the number of checks that passed.
   Stop, input without a grant), a call from outside the room, and a host that
   leaves.
 - `drums.mjs`: the small mixer that every drum has.
+- `patch.mjs`: devices that control each other through the matrix's cables: clock, circles, all at once.
+- `tv.mjs`: which links SoupTV plays, and the shape of its eye.
 - `midiroom.mjs`: the MIDI matrix with the devices of several people (run like `midi.mjs`).
 - `locks.mjs`: which changes a locked track refuses, and from whom.
 - `rooms.mjs`: room passwords (right, wrong, made up, too many tries, changed)

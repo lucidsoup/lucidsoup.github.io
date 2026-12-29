@@ -8,12 +8,16 @@
    Times are performance.now() milliseconds, which is also what Web MIDI uses. The
    APC40 is not ours: apc.js has it. Nothing here touches the page except bindPanel(). */
 
+import { bindRack, boxName } from './rack.js?v=1';
 import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=6';
 
 const KEY = 'soupjam.midi.v1';
 const TICKS = 6;                    // clock ticks in one step (24 a beat, 4 steps a beat)
+const BEAT = 4 * TICKS;
 const AHEAD = 100;                  // ms of clock and notes handed to the device early
 const isApc = name => /apc\s*40/i.test(name || '');
+// Not somebody's instrument: a wire inside the computer, or the second port a DAW uses.
+const isWire = name => /loopmidi|virtual|through|\biac\b|rtpmidi|^microsoft|^MIDI(IN|OUT)\d/i.test(name);
 export const isDigitakt = name => /digitakt/i.test(name || '');
 
 // ---- notes <-> rows ---------------------------------------------------------------------
@@ -136,6 +140,9 @@ export class Midi {
         this.heard = { port: '', t: -1e9 };   // who sent a clock last, also when nobody follows it
         this.passed = new Map();        // notes held from device to device: key -> { from, to, ch, note }
         this.share = false;             // the others may see, connect and play this computer's devices
+        this.lit = new Map();           // 'from>to' -> when something last went (or will go) through it
+        this.beats = new Map();         // device -> when its clock was last heard
+        this.jam = new Map();           // 'from>to' -> what went through lately, to notice a circle
         this.peers = new Map();         // who shares theirs: id -> what cleanPeer() returns
         this.cross = [];                // [{ from, user, to }]: from a device here straight to somebody else's
         this.pedal = new Set();
@@ -190,7 +197,7 @@ export class Midi {
         this.learn = null;
         clearTimeout(this.timer);
         this.access.onstatechange = null;
-        const ports = [...this.access.inputs.values(), ...this.access.outputs.values()].filter(p => !isApc(p.name));
+        const ports = [...this.access.inputs.values(), ...[...this.access.outputs.values()].filter(p => !isApc(p.name))];
         for (const p of ports) if ('onmidimessage' in p) p.onmidimessage = null;
         setTimeout(() => { if (!this.on) for (const p of ports) { const c = p.close(); if (c && c.catch) c.catch(() => {}); } }, 250);   // after the last messages
         this._state('off');
@@ -210,6 +217,14 @@ export class Midi {
     _state(s) { this.state = s; this.h.changed(); }
     _ports(kind) { return this.access ? [...this.access[kind].values()].filter(p => p.state === 'connected' && !isApc(p.name)) : []; }
     names(kind) { return [...new Set(this._ports(kind).map(p => p.name))]; }
+    /** What can have a cable in the matrix: the inputs, and the APC40, but that only straight to devices. */
+    sources() { return this.access ? [...new Set([...this.access.inputs.values()].filter(p => p.state === 'connected').map(p => p.name))] : []; }
+
+    /** Something goes from here to there at time t: its cable lights up. */
+    flash(from, to, t) {
+        const k = from + '>' + to, now = performance.now(), was = this.lit.get(k);
+        if (!(was > now)) this.lit.set(k, Math.max(now, t || 0));
+    }
 
     async scan() {
         if (!this.on) return;
@@ -217,6 +232,10 @@ export class Midi {
         const used = new Set([...Object.values(s.routes).flat().map(r => r.port), ...s.thru.map(x => x.to)]);
         const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).flat().map(r => r.port), ...s.thru.map(x => x.from), ...this.cross.map(x => x.from), ...s.map.map(m => m.port)];
         await Promise.all([
+            ...[...this.access.inputs.values()].filter(p => p.state === 'connected' && isApc(p.name)).map(async p => {
+                if (![...s.thru, ...this.cross].some(x => x.from === p.name)) { p.onmidimessage = null; return; }
+                try { await p.open(); p.onmidimessage = e => { if (e.data[0] < 0xF0) this._thru(p.name, e.data, e.timeStamp || performance.now()); }; } catch (e) { busy.add(p.name); }
+            }),
             ...this._ports('inputs').map(async p => {
                 if (!wants.some(w => w === '*' || w === p.name)) { p.onmidimessage = null; return; }
                 try { await p.open(); p.onmidimessage = e => this.recv(p.name, e.data, e.timeStamp || performance.now()); } catch (e) { busy.add(p.name); }
@@ -226,7 +245,8 @@ export class Midi {
                 try { await p.open(); } catch (e) { busy.add(p.name); }
             }),
         ]);
-        const ins = new Set(this.names('inputs'));
+        const ins = new Set(this.sources());
+        this.fed = null;
         for (const [k, v] of [...this.held]) if (!ins.has(v.port)) this._release(k);   // unplugged with a key down
         this._endThru(v => !v.net && !ins.has(v.from));
         this.busy = busy;
@@ -282,11 +302,12 @@ export class Midi {
 
     _link(from, to, s, cross) {
         const [a, x] = this._end(from), [b, y] = this._end(to);
+        if (a === 'in' && isApc(x) && !b.startsWith('out')) return null;       // on the tracks it does its own work
         const find = list => (list || []).find(r => r.port === (a === 'in' ? x : y)) || (a === 'in' && (list || []).find(r => r.port === '*'));
         if (a === 'in' && b === 'tr') { const r = find(s.ins[y]); return { on: !!r, ch: r ? String(+r.ch || 0) : '0' }; }
         if (a === 'tr' && b === 'out') { const r = find(s.routes[x]); return { on: !!r, ch: r ? String(r.ch) : '1' }; }
         if (a === 'in' && b.startsWith('out@')) return { on: cross.some(c => c.from === x && c.user === b.slice(4) && c.to === y) };
-        if (a === 'in' && b === 'out') return x === y ? null : { on: s.thru.some(t => t.from === x && t.to === y) };
+        if (a === 'in' && b === 'out') return boxName(x) === boxName(y) ? null : { on: s.thru.some(t => t.from === x && t.to === y) };
         if (a === 'in' && b === 'clock') return { on: s.from === '*' || s.from === x };
         if (a === 'clock' && b === 'out') return { on: s.to.includes('*') || s.to.includes(y) };
         return null;
@@ -319,15 +340,27 @@ export class Midi {
         else if (a === 'clock') { const l = s.to.includes('*') ? names('outputs') : s.to; s.to = on ? [...new Set([...l, y])] : l.filter(n => n !== y); }
         else {
             s.thru = s.thru.filter(t => t.from !== x || t.to !== y);
-            if (on) s.thru.push({ from: x, to: y }); else this._endThru(v => v.from === x && v.to === y);
+            if (on) s.thru.push({ from: x, to: y });
+            else { this._endThru(v => v.from === x && v.to === y); if (this._feeds().get(boxName(y)) === boxName(x)) this._send(y, [0xFC]); }
         }
         this.save();
         return this.scan();
     }
     _channelFor(id, port) { const t = this.h.project.tracks[id]; return t && t.type === 'drum' && isDigitakt(port) ? 'tracks' : this.freeChannel(port); }
 
+    /** Every instrument here plays every other one and the selected track, all on SoupJam's clock. */
+    async connectAll() {
+        const s = this.set, real = kind => this.names(kind).filter(n => !isWire(n));
+        for (const from of real('inputs')) for (const to of real('outputs')) if (boxName(from) !== boxName(to) && !s.thru.some(t => t.from === from && t.to === to)) s.thru.push({ from, to });
+        s.keys = '*';
+        if (!s.from && !s.to.length) s.to = real('outputs');
+        this.save();
+        await this.scan();
+    }
+
     /** Takes everything apart. Keyboards go back to playing the selected track. */
     async disconnectAll() {
+        for (const [to] of this._feeds()) for (const n of this.names('outputs')) if (boxName(n) === to && !(this.out || []).includes(n)) this._send(n, [0xFC]);
         this._endThru(() => true);
         for (const k of [...this.held.keys()]) this._release(k);
         Object.assign(this.set, { routes: {}, ins: {}, thru: [], from: '', to: [] });
@@ -352,7 +385,7 @@ export class Midi {
     _tell(again) {
         const r = this.share && this.h.room && this.h.room(), s = this.set;
         if (!r) return;
-        const mine = { inputs: this.on ? this.names('inputs') : [], outputs: this.on ? this.names('outputs') : [], routes: s.routes, ins: s.ins, thru: s.thru, cross: this.cross, from: s.from, to: s.to };
+        const mine = { inputs: this.on ? this.sources() : [], outputs: this.on ? this.names('outputs') : [], routes: s.routes, ins: s.ins, thru: s.thru, cross: this.cross, from: s.from, to: s.to };
         const now = JSON.stringify(mine);
         if (now === this.told && !again) return;
         this.told = now;
@@ -394,7 +427,7 @@ export class Midi {
             if (typeof from !== 'string' || typeof to !== 'string' || typeof on !== 'boolean' || this._keeperOdd(from, to)) return;
             const [a, x] = this._end(from), [b, y] = this._end(to), id2 = a === 'tr' ? x : b === 'tr' ? y : '';
             if ((a === 'tr' || b === 'tr') && !Object.hasOwn(this.h.project.tracks, id2)) return;
-            if ((a === 'in' && !this.names('inputs').includes(x)) || (b === 'out' && !this.names('outputs').includes(y))) return;
+            if ((a === 'in' && !this.sources().includes(x)) || (b === 'out' && !this.names('outputs').includes(y))) return;
             const num = ch === null || ch === undefined ? undefined : a === 'in' ? (Number.isInteger(ch) && ch >= 0 && ch <= 16 ? ch : undefined) : ch === 'tracks' || /^([1-9]|1[0-6])$/.test(ch) ? String(ch) : undefined;
             this.connect(from, to, on, num);
             this.h.toast(who.name + (on ? ' connected ' : ' disconnected ') + (b === 'out' ? y : x));
@@ -409,6 +442,7 @@ export class Midi {
             if (++this.many > 800 && !off) return;             // two devices answering each other
             const kind = d[0] & 0xF0, k = 'net|' + id + '|' + to + '|' + (d[0] & 15) + '|' + d[1];
             if (off) this.passed.delete(k); else if (kind === 0x90) this.passed.set(k, { from: '', net: id, to, ch: d[0] & 15, note: d[1] });
+            this.flash('@' + id, 'out:' + to);
             this._send(to, d);
         }
     }
@@ -428,16 +462,67 @@ export class Midi {
             const kind = d[0] & 0xF0, k = port + '|' + x.user + '|' + x.to + '|' + (d[0] & 15) + '|' + d[1];
             if (kind === 0x90 && d[2] > 0) this.passed.set(k, { from: port, user: x.user, to: x.to, ch: d[0] & 15, note: d[1] });
             else if (kind === 0x90 || kind === 0x80) this.passed.delete(k);
+            if (this._circle(x, d, t)) continue;
+            this.flash('in:' + port, 'out@' + x.user + ':' + x.to);
             r.send(x.user, { m: [x.to, ...d] });
         }
         for (const x of this.set.thru) {
-            if (x.from !== port) continue;
+            if (x.from !== port || this._circle(x, d, t)) continue;
+            this.flash('in:' + port, 'out:' + x.to);
             const kind = d[0] & 0xF0, k = port + '|' + x.to + '|' + (d[0] & 15) + '|' + d[1];
             if (kind === 0x90 && d[2] > 0) this.passed.set(k, { from: port, to: x.to, ch: d[0] & 15, note: d[1] });
             else if (kind === 0x90 || kind === 0x80) this.passed.delete(k);
             this._send(x.to, [...d], t);
         }
     }
+    /** True while a cable rests, because what went in came straight back round, again and again. */
+    _circle(x, d, t) {
+        const k = x.from + '|' + (x.user || '') + '|' + x.to;
+        let c = this.jam.get(k);
+        if (!c || t - c.t > 500 || t < c.t) { if (c && c.until > t) return true; this.jam.set(k, c = { t, all: 0, same: new Map(), until: 0 }); }
+        if (c.until > t) return true;
+        const m = d[0] << 14 | d[1] << 7 | (d[2] || 0), n = (c.same.get(m) || 0) + 1;
+        c.same.set(m, n);
+        if (++c.all <= 500 && n <= 20) return false;          // no roll and no knob is that quick
+        c.until = t + 2000;
+        this._endThru(v => v.from === x.from && v.to === x.to && (v.user || '') === (x.user || ''));
+        this.h.toast('MIDI went round in circles between ' + x.from + ' and ' + x.to + '. That cable rests for a moment: take one of the two out.');
+        return true;
+    }
+
+    /** Which device gives which one the clock: Map(to -> from). One each, never in a circle, and SoupJam's own comes first. */
+    _feeds() {
+        const now = performance.now();
+        if (this.fed && now - this.fedAt < 250) return this.fed;
+        const src = new Map(), us = '\0', follows = this.set.from === '*' ? this.leader : this.set.from;
+        if (follows) src.set(us, boxName(follows));
+        for (const n of this._clockTo()) src.set(boxName(n), us);
+        const fed = new Map();
+        for (const x of this.set.thru) {
+            const a = boxName(x.from), b = boxName(x.to);
+            if (src.has(b) || now - (this.beats.get(x.from) ?? -1e9) > 1000) continue;
+            let up = a;
+            while (up !== undefined && up !== b) up = src.get(up);
+            if (up === b) continue;
+            src.set(b, a);
+            fed.set(b, a);
+        }
+        this.fedAt = now;
+        return this.fed = fed;
+    }
+
+    /** Clock, Start and Stop on their way from one device to another. */
+    _thruClock(port, d, t) {
+        if (performance.now() - (this.beats.get(port) ?? -1e9) > 1000) this.fed = null;       // a new one: who feeds whom?
+        this.beats.set(port, performance.now());
+        if (!this.set.thru.some(x => x.from === port)) return;
+        const fed = this._feeds(), a = boxName(port), n = (this.tocks = (this.tocks || 0) + (d[0] === 0xF8));
+        for (const x of this.set.thru) if (x.from === port && fed.get(boxName(x.to)) === a) {
+            this._send(x.to, [...d], t);
+            if (d[0] !== 0xF8 || n % 24 === 0) this.flash('in:' + port, 'out:' + x.to);
+        }
+    }
+
     _endThru(which) { for (const [k, v] of [...this.passed]) if (which(v)) {
         this.passed.delete(k);
         const off = [0x80 | v.ch, v.note, 0], r = v.user && this.h.room && this.h.room();
@@ -549,6 +634,7 @@ export class Midi {
         const s = this.set;
         if (d[0] >= 0xF0) {
             if (d[0] === 0xF8) this.heard = { port, t };
+            if ([0xF2, 0xF8, 0xFA, 0xFB, 0xFC].includes(d[0])) this._thruClock(port, d, t);
             if ((s.from === '*' || s.from === port) && [0xF2, 0xF8, 0xFA, 0xFB, 0xFC].includes(d[0])) this._clock(port, d, t);
             return;
         }
@@ -588,6 +674,8 @@ export class Midi {
             v.step = best;
             v.pos = pos;
         }
+        if ((this.set.ins[track.id] || []).some(r => r.port === '*' || r.port === port)) this.flash('in:' + port, 'tr:' + track.id);
+        for (const o of v.outs) this.flash('tr:' + track.id, 'out:' + o.port);
         this.held.set(k, v);
     }
 
@@ -625,6 +713,7 @@ export class Midi {
             case 0xFB: c.cont(); return;
             case 0xFC: c.stop(); h.stop(); return;
         }
+        if (c.n % BEAT === 0) this.flash('in:' + port, 'clock');
         const first = c.tick(t), playing = h.transport().playing;
         if (first) { const f = c.fit(); h.start(c.n / TICKS, t, f ? this._range(f.bpm) : h.project.bpm); return; }
         if (!playing) c.running = false;
@@ -732,7 +821,7 @@ export class Midi {
         }
         if (this.run !== null) {
             if (at(this.run) < now - 2000) { all([0xFC]); this.run = null; return; }   // asleep too long to catch up
-            for (let t = at(this.run); t <= until; t = at(this.run)) { all([0xF8], t); this.run++; this.free = t + beat; }
+            for (let t = at(this.run); t <= until; t = at(this.run)) { all([0xF8], t); if (this.run % BEAT === 0) for (const n of to) this.flash('clock', 'out:' + n, t); this.run++; this.free = t + beat; }
             return;
         }
         // Not started: the device still hears the tempo.
@@ -763,6 +852,7 @@ export class Midi {
                         // The same note is still down: it ends just before it starts again.
                         this.offs = this.offs.filter(q => { if (q.port !== o.port || q.ch !== o.ch || q.note !== o.note) return true; this._send(q.port, [0x80 | q.ch, q.note, 0], Math.max(q.on + 1, Math.min(q.at, on - 1))); return false; });
                         this._send(o.port, [0x90 | o.ch, o.note, Math.max(1, Math.round(tr.notes[k].v * 127))], on);
+                        this.flash('tr:' + id, 'out:' + o.port, on);
                         this.offs.push({ ...o, on, at: on + tr.notes[k].l * ms * 0.95 });
                     }
                 }
@@ -806,6 +896,15 @@ export function cleanPeer(s) {
 }
 
 // ---- the box on the page ------------------------------------------------------------------------
+
+/** The channels a connection can have, [value, text], or null when it has none. */
+function channelsOf(p, from, to, l) {
+    const t = p.tracks[(from.startsWith('tr:') ? from : to).slice(3)];
+    if (!l || !l.on || l.ch === undefined || !t || (from.startsWith('tr:') && t.type === 'midi' && t.p.grid === 'tracks')) return null;
+    const o = Array.from({ length: 16 }, (_, c) => [String(c + 1), 'ch ' + (c + 1)]);
+    if (!from.startsWith('tr:')) o.unshift(['0', 'all ch']); else if (t.type === 'drum') o.unshift(['tracks', '1 to 8']);
+    return o;
+}
 
 /** Draws the MIDI box, and returns a function that brings it up to date (cheap to call often). */
 export function bindPanel(midi, h) {
@@ -884,18 +983,22 @@ export function bindPanel(midi, h) {
         matrix();
     };
 
+    const rack = bindRack(midi, { channels: (from, to, l) => channelsOf(h.project(), from, to, l), changed: () => matrix() });
+
     // Rows are where MIDI comes from, columns where it goes. A push connects the two.
     const matrix = () => {
         if ($('matrix-dlg').hidden) return;
-        const p = h.project(), ins = midi.names('inputs'), outs = midi.names('outputs'), trs = p.order.map(id => ['tr:' + id, p.tracks[id].name, p.tracks[id].color]);
+        const p = h.project(), ins = midi.sources(), outs = midi.names('outputs'), trs = p.order.map(id => ['tr:' + id, p.tracks[id].name, p.tracks[id].color]);
         const room = h.room(), others = room ? room.users.filter(u => midi.peers.has(u.id)) : [];
         const theirs = (kind, key) => others.flatMap(u => midi.peers.get(u.id)[kind].map(n => [key + '@' + u.id + ':' + n, u.name + ' · ' + n, u.color]));
         const rows = [...ins.map(n => ['in:' + n, n]), ...theirs('inputs', 'in'), ...trs, ['clock', 'SoupJam clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ...theirs('outputs', 'out'), ['clock', 'SoupJam clock']];
         const cells = rows.map(r => cols.map(c => midi.link(r[0], c[0]))), sig = JSON.stringify([rows, cols, cells]);
-        $('matrix-say').textContent = midi.on ? (ins.length + outs.length ? 'Push where a row and a column meet. A keyboard without a track of its own plays the selected track.' : midi.say()) : midi.say();
+        $('matrix-say').textContent = midi.on ? (ins.length + outs.length ? (rack.on ? 'Drag a cable from one jack to another, or tap one and then the other. ' : 'Push where a row and a column meet. ') + 'A keyboard without a cable to a track plays the selected track.' : midi.say()) : midi.say();
         $('matrix-share').hidden = !room;
         $('matrix-share-in').checked = midi.share;
         $('matrix-others').textContent = !room ? 'In a jam, the others’ devices can be here too.' : others.length ? 'Also here: the devices of ' + others.map(u => u.name).join(', ') + '.' : room.users.length > 1 ? 'Nobody else shares their devices yet. They tick the same box in their own matrix.' : '';
+        $('matrix-all').disabled = !midi.on;
+        if (rack.on) return rack.update(p, rows, cols, cells);
         const box = $('matrix');
         if (box.dataset.sig === sig) return;
         box.dataset.sig = sig;
@@ -922,16 +1025,13 @@ export function bindPanel(midi, h) {
                     // The other computer answers with how it is now: wait for that.
                     b.addEventListener('click', () => { if (midi._keeper(from, to)) { b.classList.add('busy'); setTimeout(() => b.classList.remove('busy'), 3000); } midi.connect(from, to, !l.on); });
                     td.append(b);
-                    const t = p.tracks[(from.startsWith('tr:') ? from : to).slice(3)];
-                    if (l.on && l.ch !== undefined && !(from.startsWith('tr:') && t.type === 'midi' && t.p.grid === 'tracks')) {
+                    const o = channelsOf(p, from, to, l);
+                    if (o) {
                         const s = make('select');
                         s.setAttribute('aria-label', 'Channel from ' + name + ' to ' + dest);
                         s.dataset.cell = 'ch ' + from + '>' + to;
-                        const o = Array.from({ length: 16 }, (_, c) => [String(c + 1), 'ch ' + (c + 1)]);
-                        if (from.startsWith('in:')) o.unshift(['0', 'all ch']);
-                        else if (t.type === 'drum') o.unshift(['tracks', '1 to 8']);
                         fill(s, o, l.ch);
-                        s.addEventListener('change', () => midi.connect(from, to, true, from.startsWith('in:') ? +s.value : s.value));
+                        s.addEventListener('change', () => midi.connect(from, to, true, from.startsWith('tr:') ? s.value : +s.value));
                         td.append(s);
                     }
                 } else td.className = 'none';
@@ -951,6 +1051,7 @@ export function bindPanel(midi, h) {
     $('matrix-share-in').addEventListener('change', e => midi.sharing(e.target.checked));
     $('matrix-close').addEventListener('click', () => { $('matrix-dlg').hidden = true; });
     $('matrix-dlg').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('matrix-dlg').hidden = true; } });
+    $('matrix-all').addEventListener('click', () => midi.connectAll());
     $('matrix-clear').addEventListener('click', () => { if (confirm('Take every MIDI connection on this computer apart?')) midi.disconnectAll(); });
     $('midi-btn').addEventListener('click', async () => {
         if (midi.on) return midi.stop();

@@ -6,7 +6,7 @@
 <!-- Same policy as the rest of the site: every script is a file on this origin (PeerJS
      included, from /vendor), so script-src names no other host. connect-src keeps wss:
      because the PeerJS broker that introduces the browsers is a websocket. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: data: https: http: wss:; worker-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com https://player.twitch.tv; upgrade-insecure-requests">
 <!-- Filled in only when the local SoupJam helper (pluginhost) serves this page on
      127.0.0.1. On the public site it stays as written; there "Connect my helper"
      gets a key of its own (see helper.js). -->
@@ -19,10 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=30"></script>
-<link rel="stylesheet" href="/splat.css?v=20261211c">
+<script type="module" src="main.js?v=31"></script>
 </head>
 <body data-lucid-no-broth data-pane="edit">
 
@@ -34,6 +33,7 @@
     <button id="screen-btn" type="button" class="small screen-btn" title="Show your screen, a window or a tab to the room" aria-pressed="false" hidden>Share screen</button>
     <button id="voice-btn" type="button" class="small screen-btn" title="Voice chat: talk to everyone in the room" aria-pressed="false" hidden>Talk</button>
     <button id="stage-btn" type="button" class="small" title="Show the shared screens" hidden>Screens</button>
+    <button id="tv-btn" type="button" class="small" title="Open SoupTV" aria-pressed="false" aria-controls="tv">SoupTV</button>
     <button id="update-btn" type="button" class="small update-btn" title="Get the newest version now. You come back to the same jam." hidden>Update</button>
     <span id="status" class="status"></span>
   </div>
@@ -229,7 +229,13 @@
     <p id="matrix-say" class="hint" role="status"></p>
     <label id="matrix-share" class="check" hidden><input id="matrix-share-in" type="checkbox"> Share my MIDI devices with the room: the others can connect and play them</label>
     <p id="matrix-others" class="hint"></p>
-    <div class="matrix-wrap"><table id="matrix"></table></div>
+    <div class="matrix-tools">
+      <span role="group" aria-label="View"><button id="view-rack" type="button" class="small tog" aria-pressed="true">Cables</button> <button id="view-grid" type="button" class="small tog" aria-pressed="false">Grid</button></span>
+      <button id="matrix-all" type="button" class="small">Patch all devices together</button>
+    </div>
+    <div id="rack-wrap" class="matrix-wrap"><div id="rack"><div id="rack-mods"></div><canvas id="rack-cables" aria-hidden="true"></canvas></div></div>
+    <div id="rack-bar" role="group" aria-label="Cables of this jack"></div>
+    <div id="matrix-wrap" class="matrix-wrap" hidden><table id="matrix"></table></div>
     <div class="matrix-foot"><button id="matrix-clear" type="button" class="small">Disconnect all</button> <button id="matrix-close" type="button" class="small">Done</button></div>
   </div>
 </div>
@@ -316,6 +322,18 @@
     <button id="gh-close" type="button" class="small">Close</button>
   </div>
 </div>
+
+<section id="tv" class="tv" hidden aria-label="SoupTV">
+  <header id="tv-top"><h2>SoupTV</h2><select id="tv-pick" aria-label="Channel" hidden></select>
+    <button id="tv-big" type="button" class="small">Bigger</button>
+    <button id="tv-pop-btn" type="button" class="small" title="Show it in a normal window">Pop out</button>
+    <button id="tv-close" type="button" class="small" aria-label="Close SoupTV">✕</button></header>
+  <div id="tv-eye"><div class="tv-lid"></div><div class="tv-glow"></div>
+    <div class="tv-open"><div id="tv-screen"></div><div class="tv-iris"></div><div class="tv-scan"></div></div></div>
+  <form id="tv-form"><input id="tv-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="YouTube, Twitch, .m3u8 or video link" aria-label="Link to watch"><button type="submit" class="small">Watch</button>
+    <input id="tv-vol" type="range" min="0" max="1" step="0.01" aria-label="SoupTV volume" hidden></form>
+  <p id="tv-say" class="hint" role="status"></p>
+</section>
 
 <section id="stage" class="stage" hidden aria-label="Shared screens">
   <header class="stage-bar">

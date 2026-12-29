@@ -304,7 +304,14 @@ async function open() {
         // A few buttons in the page stand for items of the menu.
         const own = mine(url) && /^\/soupjam-app\/([a-z-]+)$/.exec(new URL(url).pathname);
         if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'update') updateNow(); else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
+        // SoupTV, popped out, is a window of its own; the page puts the picture in it.
+        if (mine(url) && new URL(url).pathname === '/soupjam/tv.html') return { action: 'allow', overrideBrowserWindowOptions: { width: 960, height: 580, minWidth: 240, minHeight: 160, title: 'SoupTV', backgroundColor: '#0b0710', autoHideMenuBar: true, icon: MAC ? undefined : path.join(__dirname, 'icon.png') } };
         return { action: 'deny' };
+    });
+    wc.on('did-create-window', w => {
+        w.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
+        w.webContents.on('will-navigate', e => { if (!mine(e.url)) { e.preventDefault(); outside(e.url); } });
+        if (win) win.once('closed', () => { if (!w.isDestroyed()) w.destroy(); });
     });
     wc.on('will-navigate', e => { if (!mine(e.url)) { e.preventDefault(); outside(e.url); } });
     wc.on('will-redirect', e => { if (!mine(e.url)) e.preventDefault(); });

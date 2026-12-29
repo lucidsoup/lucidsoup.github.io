@@ -20,7 +20,8 @@ import { Helper } from './helper.js?v=6';
 import { Plugins } from './plugins.js?v=11';
 import { Stems } from './stems.js?v=4';
 import { Controller } from './apc.js?v=5';
-import { Midi, bindPanel, isDigitakt } from './midi.js?v=7';
+import { bindTv } from './tv.js?v=1';
+import { Midi, bindPanel, isDigitakt } from './midi.js?v=8';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -563,7 +564,7 @@ function ensureAudio() {
 // A worker keeps the scheduler ticking when the main thread is throttled.
 const timer = new Worker('./timer-worker.js');
 let beat = 0;
-timer.onmessage = () => { tick(); midi.tick(); if (++beat % 2 === 0) apc.tick(); if (beat % 8 === 0) midiPanel(); };
+timer.onmessage = () => { tick(); midi.tick(); if (++beat % 2 === 0) apc.tick(); if (beat % 8 === 0) { midiPanel(); tv.refresh(); } };
 
 // ---- the APC40 -------------------------------------------------------------------------
 
@@ -647,11 +648,13 @@ const midi = new Midi({
     recorded: id => !!(engine && project.tracks[id] && engine.loopFor(project.tracks[id], project)),
 });
 let midiPanel = () => {};
+let tv = { refresh() {} };
 
 /** The room as midi.js sees it, or null outside one. */
 function midiRoom() { return app.inRoom() ? { me: net.myId, host: users[0] && users[0].id, users, send: (to, data) => net.sendMidi(to, data) } : null; }
 
 function bindMidi() {
+    tv = bindTv({ toast: t => ui.toast(t), shares: () => [...media.tiles].map(([id, t]) => ({ id, name: t.name, stream: t.stream })) });
     midiPanel = bindPanel(midi, { room: midiRoom, project: () => project, selected: () => project.tracks[ui.sel] || null });
     // It was on last time and the browser still allows it: connect without asking.
     if (midi.set.auto && navigator.permissions) {
