@@ -297,6 +297,14 @@ export class Engine {
         else this._sample(tr, ch.input, row, t, dur, vel);
     }
 
+    /** A key held down: sounds until off(), or a minute. Drums and one-shots end by themselves. */
+    hold(tr, row, vel) {
+        if (tr.type === 'plugin') return null;
+        const ch = this.chans.get(tr.id) || this._channel(tr.id), t = this.ctx.currentTime + 0.002;
+        if (tr.type === 'drum') { this._drum(tr, ch.input, row, t, vel); return null; }
+        return (tr.type === 'synth' ? this._synth(tr.p, ch.input, row, t, 60, vel) : this._sample(tr, ch.input, row, t, 60, vel)) || null;
+    }
+
     // ---- instruments ------------------------------------------------------
 
     _env(param, t, peak, decay) {
@@ -480,6 +488,14 @@ export class Engine {
         o1.stop(end);
         o2.stop(end);
         setTimeout(() => amp.disconnect(), (end - ctx.currentTime + 0.2) * 1000);
+        return { off() {
+            const at = Math.max(ctx.currentTime, t + atk + 0.005);
+            if (at >= relAt) return;
+            A.cancelScheduledValues(at);
+            A.setTargetAtTime(0, at, Math.max(0.01, P.release) / 4);
+            o1.stop(at + P.release + 0.1);
+            o2.stop(at + P.release + 0.1);
+        } };
     }
 
     _sample(tr, out, row, t, dur, vel) {
@@ -509,6 +525,14 @@ export class Engine {
         src.start(t, offset);
         src.stop(end);
         setTimeout(() => g.disconnect(), (end - ctx.currentTime + 0.2) * 1000);
+        if (P.oneshot === 'one-shot') return null;
+        return { off() {
+            const at = Math.max(ctx.currentTime, t + P.attack + 0.005);
+            if (at + P.release >= end) return;
+            G.cancelScheduledValues(at);
+            G.setTargetAtTime(0, at, P.release / 4);
+            src.stop(at + P.release + 0.05);
+        } };
     }
 }
 

@@ -10,16 +10,17 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=4';
-import { Engine, renderWav } from './audio.js?v=6';
+import { Engine, renderWav } from './audio.js?v=7';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=11';
 import { Listing, findRooms } from './rooms.js?v=2';
 import { UI } from './ui.js?v=14';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=10';
 import { Helper } from './helper.js?v=5';
-import { Plugins } from './plugins.js?v=6';
+import { Plugins } from './plugins.js?v=7';
 import { Stems } from './stems.js?v=2';
 import { Controller } from './apc.js?v=3';
+import { Midi, bindPanel } from './midi.js?v=1';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -141,6 +142,7 @@ const app = {
         // differs by the offset we measured as a guest, so shift the anchor and re-announce.
         if (transport.playing) transport = { ...transport, anchor: transport.anchor - net.offset };
         nextStep = null;
+        midi.moved();
         net.sendTransport(transport);
         ui.chatLine(null, 'You are now hosting this jam.', true);
     },
@@ -428,7 +430,7 @@ const stems = new Stems({
     select: id => ui.select(id),
 });
 
-window.soupjam = { app, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+window.soupjam = { app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -458,6 +460,7 @@ function hostEffects(op) {
 function posAt(hostMs) { return transport.step + (hostMs - transport.anchor) * transport.bpm / 15000; }
 
 function hostTransport(playing) {
+    midi.byHand();
     if (playing) {
         // Start a little in the future so every browser has time to hear about it.
         setTransport({ playing: true, anchor: net.hostNow() + 180, step: 0, bpm: project.bpm });
@@ -470,13 +473,18 @@ function hostTransport(playing) {
 function setTransport(t) {
     if (!t || typeof t !== 'object') return;
     const bpm = Number(t.bpm), anchor = Number(t.anchor), step = Number(t.step);
+    const was = transport, h = net.hostNow(), pos = was.playing ? posAt(h) : null;
     transport = {
         playing: t.playing === true,
         anchor: Number.isFinite(anchor) ? anchor : 0,
         step: Number.isFinite(step) ? step : 0,
         bpm: bpm >= 50 && bpm <= 200 ? bpm : project.bpm,
     };
-    nextStep = null;
+    // Following another machine's clock moves the song by a hair, again and again: what is
+    // scheduled stays, and nothing that sounds is cut.
+    const same = pos !== null && transport.playing && Math.abs(posAt(h) - pos) < 0.5;
+    if (!same) { nextStep = null; midi.moved(); }
+    if (same && Math.abs(was.bpm - transport.bpm) < 0.6) return;
     ui.setPlaying(transport.playing);
     if (engine) engine.stopLoops();   // they restart in place on the next step if still playing
     if (recSync && app.recState !== 'idle') {
@@ -548,7 +556,7 @@ function ensureAudio() {
 // A worker keeps the scheduler ticking when the main thread is throttled.
 const timer = new Worker('./timer-worker.js');
 let beat = 0;
-timer.onmessage = () => { tick(); if (++beat % 2 === 0) apc.tick(); };
+timer.onmessage = () => { tick(); midi.tick(); if (++beat % 2 === 0) apc.tick(); if (beat % 8 === 0) midiPanel(); };
 
 // ---- the APC40 -------------------------------------------------------------------------
 
@@ -593,6 +601,48 @@ function bindController() {
     // It was on last time and the browser still allows it: connect without asking.
     if (localStorage.getItem(APC_KEY) && navigator.permissions) {
         navigator.permissions.query({ name: 'midi', sysex: true }).then(s => { if (s.state === 'granted') apc.start(); }).catch(() => { /* unknown permission */ });
+    }
+}
+
+// ---- MIDI keyboards, synths, drum machines and clock --------------------------------------
+
+/** Puts the transport where another machine's clock says it is. Host (or solo) only. */
+function leadTransport(step, at, bpm) {
+    setTransport({ playing: true, anchor: net.hostNow() + at - performance.now(), step, bpm });
+    net.sendTransport(transport);
+}
+
+const midi = new Midi({
+    get project() { return project; },
+    transport: () => transport,
+    toHost: ms => ms + net.hostNow() - performance.now(),
+    selected: () => project.tracks[ui.sel] || null,
+    canLead: () => net.role !== 'guest',
+    canEdit: id => app.canEdit(id),
+    addNote: (id, k, v) => { if (project.tracks[id]) app.op({ t: 'note', id, k, v }); },
+    play: (track, row, vel) => (engine && ctx.state === 'running' ? engine.hold(track, row, vel) : null),
+    start(step, at, bpm) {
+        ensureAudio();
+        if (transport.playing) setTransport({ ...transport, playing: false });
+        leadTransport(step, at, bpm);
+        nextStep = Math.ceil(step - 1e-6);          // its first step is due this very moment
+    },
+    stop() { if (transport.playing) hostTransport(false); },
+    sync(step, at, bpm) {
+        const off = posAt(net.hostNow() + at - performance.now()) - step;
+        if (Math.abs(off) * 15000 / bpm > 4 || Math.abs(bpm - transport.bpm) > 0.1) leadTransport(step, at, bpm);
+    },
+    tempo: bpm => app.op({ t: 'set', path: 'bpm', v: bpm }),
+    toast: s => ui.toast(s),
+    changed: () => midiPanel(),
+});
+let midiPanel = () => {};
+
+function bindMidi() {
+    midiPanel = bindPanel(midi, { selected: () => project.tracks[ui.sel] || null });
+    // It was on last time and the browser still allows it: connect without asking.
+    if (midi.set.auto && navigator.permissions) {
+        navigator.permissions.query({ name: 'midi' }).then(s => { if (s.state === 'granted') midi.start(); }).catch(() => { /* unknown permission */ });
     }
 }
 
@@ -1243,7 +1293,8 @@ window.addEventListener('unhandledrejection', e => {
 bindLobby();
 bindInputPanel();
 bindController();
-window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc.on) apc.stop(); });
+bindMidi();
+window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc.on) apc.stop(); midi.quiet(); });
 ui.full();
 ui.showPane('edit');
 idbLoadAll();

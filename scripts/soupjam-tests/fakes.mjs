@@ -119,5 +119,5 @@ export function fakeStream(withAudio, micOnly) {
     return { getTracks: () => tracks, getVideoTracks: () => tracks.filter(t => t.kind === 'video'), getAudioTracks: () => tracks.filter(t => t.kind === 'audio') };
 }
 fakeStream.leavesJamOut = true;
-export const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+export const wait = (ms = 20) => new Promise(r => setTimeout(r, ms < 500 ? ms * 5 : ms));   // short waits are for message hops, and timers can be 15 ms coarse
 export { tick };

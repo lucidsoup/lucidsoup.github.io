@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=22"></script>
+<script type="module" src="main.js?v=23"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -124,6 +124,43 @@
           <li><b>Right knobs</b>: the selected track's knobs, eight at a time (yellow names), plug-ins too. Device left and right: the next eight.</li>
           <li><b>Play, Stop, Record, Tap Tempo</b>. Nudge or Cue Level: tempo. <b>Bank / Send C</b>: tracks 9 to 12.</li>
         </ul>
+      </details>
+    </div>
+    <div id="midi">
+      <h2>MIDI</h2>
+      <button id="midi-btn" type="button" class="small" aria-pressed="false">Connect MIDI</button>
+      <p class="hint" id="midi-note" role="status"></p>
+      <div id="midi-set" hidden>
+        <div id="midi-digi" class="midi-digi" hidden>
+          <span>Digitakt sync</span>
+          <button id="digi-we" type="button" class="small" aria-pressed="false">SoupJam leads</button>
+          <button id="digi-it" type="button" class="small" aria-pressed="false">Digitakt leads</button>
+        </div>
+        <label class="midi-row"><span>Keys from</span><select id="midi-keys"></select></label>
+        <label class="check"><input id="midi-rec" type="checkbox"> Record what I play</label>
+        <label class="midi-row"><span>Follow clock from</span><select id="midi-from"></select></label>
+        <label class="midi-row"><span>Send clock to</span><select id="midi-to"></select></label>
+        <div id="midi-track" class="midi-row"><span id="midi-track-name"></span><select id="midi-port" aria-label="MIDI device this track also plays on"></select><select id="midi-ch" aria-label="MIDI channel"></select></div>
+        <label class="midi-row"><span>Shift (ms)</span><input id="midi-shift" type="number" min="-60" max="100" step="1" title="If your device sounds late, use a minus number. If it sounds early, use a plus number."></label>
+      </div>
+      <details class="howto">
+        <summary>How MIDI works here</summary>
+        <ul>
+          <li><b>Keys</b> play the selected track. The bottom of the grid is C3 (note 48). Drum pads follow General MIDI: 36 is the kick. You cannot hear keys on a plug-in track, but you can record them.</li>
+          <li><b>Record what I play</b> puts your notes in the loop while the song plays, on the nearest step.</li>
+          <li><b>Follow clock</b>: the other machine sets the tempo and starts and stops the jam, for everyone. Only the host can do this. <b>Send clock</b> works for everyone, each with their own gear.</li>
+          <li>SoupJam is tuned to A = 432 Hz. Tune your synth to 432 Hz too, or about 32 cents down.</li>
+        </ul>
+      </details>
+      <details class="howto">
+        <summary>Set up a Digitakt</summary>
+        <ol>
+          <li>Connect it with USB. On the Digitakt: Settings &gt; System &gt; USB Config, choose <b>USB MIDI</b> or <b>USB Audio/MIDI</b>. Plain MIDI may not work in Overbridge mode.</li>
+          <li>Settings &gt; MIDI Config &gt; Port Config: set <b>Input From</b> and <b>Output To</b> to USB, or MIDI+USB.</li>
+          <li>Settings &gt; MIDI Config &gt; Sync. If SoupJam leads: turn on <b>Clock Receive</b> and <b>Transport Receive</b>. If the Digitakt leads: turn on <b>Clock Send</b> and <b>Transport Send</b>.</li>
+          <li>Press Connect MIDI here, then <b>SoupJam leads</b> or <b>Digitakt leads</b>.</li>
+          <li>To play its sounds from here, select a Drums track and set <b>also plays on</b> to the Digitakt. The eight rows play its tracks 1 to 8. This needs <b>Receive Notes</b> on, and the tracks on channels 1 to 8.</li>
+        </ol>
       </details>
     </div>
     <div id="live-in" class="live-in" hidden aria-label="Live sound from other people">

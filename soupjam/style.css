@@ -340,3 +340,13 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .st-row input[type="number"], .st-row select { background: var(--deep); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px; }
 .st-row input[type="number"] { width: 84px; }
 #st-bar { width: 100%; accent-color: var(--mint); }
+
+/* MIDI */
+#midi-set { display: grid; gap: 8px; margin: 8px 0; }
+#midi-set[hidden], .midi-row[hidden], .midi-digi[hidden] { display: none; }
+.midi-row, .midi-digi { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.midi-row > span, .midi-digi > span { flex: 1 1 110px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.midi-row select, .midi-row input { flex: 1 1 110px; min-width: 0; max-width: 100%; background: var(--deep); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; }
+.midi-row #midi-ch { flex: 0 1 auto; }
+.midi-digi button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
+.midi-digi > span { flex-basis: 100%; }
