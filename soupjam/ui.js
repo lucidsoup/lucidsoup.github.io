@@ -236,6 +236,7 @@ export class UI {
         this.masterRows = {};
         for (const s of SPECS.master) {
             const r = this._knob(s, this.p.master[s[0]], v => this.app.op({ t: 'set', path: 'master.' + s[0], v }));
+            r.dataset.path = 'master.' + s[0];
             this.masterRows[s[0]] = r;
             box.append(r);
         }
@@ -325,9 +326,9 @@ export class UI {
             ]);
             const dots = el('span', { class: 'who' });
             for (const u of here) dots.append(el('span', { class: 'dot', style: 'background:' + u.color, title: u.name }));
-            const m = el('button', { class: 'tog' + (t.mute ? ' on' : ''), text: 'M', 'aria-label': 'Mute ' + t.name, 'aria-pressed': String(t.mute), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.mute', v: !t.mute }) });
-            const s = el('button', { class: 'tog solo' + (t.solo ? ' on' : ''), text: 'S', 'aria-label': 'Solo ' + t.name, 'aria-pressed': String(t.solo), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.solo', v: !t.solo }) });
-            const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: t.mix.vol, class: 'tvol', 'aria-label': t.name + ' volume' });
+            const m = el('button', { class: 'tog' + (t.mute ? ' on' : ''), text: 'M', 'data-path': 'tr.' + id + '.mute', 'aria-label': 'Mute ' + t.name, 'aria-pressed': String(t.mute), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.mute', v: !t.mute }) });
+            const s = el('button', { class: 'tog solo' + (t.solo ? ' on' : ''), text: 'S', 'data-path': 'tr.' + id + '.solo', 'aria-label': 'Solo ' + t.name, 'aria-pressed': String(t.solo), onclick: () => this.app.op({ t: 'set', path: 'tr.' + id + '.solo', v: !t.solo }) });
+            const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: t.mix.vol, class: 'tvol', 'data-path': 'tr.' + id + '.mix.vol', 'aria-label': t.name + ' volume' });
             vol.addEventListener('input', this._throttle(() => this.app.op({ t: 'set', path: 'tr.' + id + '.mix.vol', v: +vol.value })));
             const meter = el('span', { class: 'meter' }, [el('i')]);
             meter.dataset.track = id;
@@ -433,11 +434,13 @@ export class UI {
         const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
         for (const s of SPECS[t.type]) {
             const r = this._knob(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
+            r.dataset.path = 'tr.' + t.id + '.p.' + s[0];
             this.inspectorRows['p.' + s[0]] = r;
             grid.append(r);
         }
         for (const s of SPECS.mix) {
             const r = this._knob(s, t.mix[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.mix.' + s[0], v }));
+            r.dataset.path = 'tr.' + t.id + '.mix.' + s[0];
             this.inspectorRows['mix.' + s[0]] = r;
             grid.append(r);
         }
@@ -462,13 +465,14 @@ export class UI {
             const r = t.rows[i], own = SPECS.row.some(s => r[s[0]] !== s[4]);
             return el('div', { class: 'drum-chip' + (i === at ? ' on' : '') + (r.mute ? ' muted' : '') }, [
                 el('button', { type: 'button', class: 'dc-name', text: name + (own ? ' •' : ''), title: own ? 'Its knobs were turned' : 'Show its knobs', 'aria-pressed': String(i === at), onclick: () => { this.drumRow = i; this.renderInspector(); this.app.audio(); this.app.audition(t, i, 1); } }),
-                el('button', { type: 'button', class: 'tog' + (r.mute ? ' on' : ''), text: 'M', 'aria-label': 'Mute ' + name, 'aria-pressed': String(r.mute), onclick: () => this.app.op({ t: 'set', path: rowPath(i, 'mute'), v: !t.rows[i].mute }) }),
+                el('button', { type: 'button', class: 'tog' + (r.mute ? ' on' : ''), text: 'M', 'data-path': rowPath(i, 'mute'), 'aria-label': 'Mute ' + name, 'aria-pressed': String(r.mute), onclick: () => this.app.op({ t: 'set', path: rowPath(i, 'mute'), v: !t.rows[i].mute }) }),
             ]);
         }));
         const knobs = el('div', { class: 'knobs drum-knobs', style: '--kc:' + t.color });
         for (const s of SPECS.row) {
             const r = this._knob(s, t.rows[at][s[0]], v => this.app.op({ t: 'set', path: rowPath(at, s[0]), v }));
             r.querySelector('input').setAttribute('aria-label', DRUM_NAMES[at] + ' ' + s[1]);
+            r.dataset.path = rowPath(at, s[0]);
             this.inspectorRows['row.' + at + '.' + s[0]] = r;
             knobs.append(r);
         }
@@ -531,6 +535,7 @@ export class UI {
                 const v = Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d;
                 const r = this._knob(spec, v, val => this.app.op({ t: 'pv', id: t.id, slot, k: q.i, v: val }));
                 r.title = q.n;
+                r.dataset.path = 'pv.' + t.id + '.' + slot + '.' + q.i;
                 this.inspectorRows['pv.' + slot + '.' + q.i] = r;
                 grid.append(r);
             }

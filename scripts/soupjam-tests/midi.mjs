@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 const root = process.argv[2];
 const S = await import(root + '/state.js?v=5');
-const { Midi, ClockIn, rowFor, noteFor } = await import(root + '/midi.js');
+const { Midi, ClockIn, rowFor, noteFor, scaled, settingAt } = await import(root + '/midi.js');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 let now = 1000; performance.now = () => now;
 const noise = i => Math.sin(i * 12.9898) * 1.5;              // up to 1.5 ms of jitter
@@ -26,13 +26,14 @@ const access = { inputs: new Map([[1, digiIn], [2, keysIn], [3, apc]]), outputs:
 Object.defineProperty(globalThis, 'navigator', { value: { requestMIDIAccess: async () => access }, configurable: true });
 const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
 const p = S.newProject(); p.bpm = 120;
+let ops = 0;
 let tr = { playing: false, anchor: 0, step: 0, bpm: 120 }, sel = 'tkeys', role = 'host', plays = [], offs = 0, starts = [];
 const setT = n => { const was = tr, pos = was.playing ? m._pos(now) : null; tr = n; if (!(pos !== null && n.playing && Math.abs(m._pos(now) - pos) < 0.5)) m.moved(); };
 const h = {
     project: p, transport: () => tr, toHost: x => x + 70000, selected: () => p.tracks[sel], canLead: () => role !== 'guest', canEdit: () => true,
     addNote: (id, k, v) => S.applyOp(p, { t: 'note', id, k, v }), play: (a, row) => { plays.push(row); return { off() { offs++; } }; },
     start: (step, at, bpm) => { starts.push([step, bpm]); setT({ playing: true, anchor: at + 70000, step, bpm }); }, stop: () => setT({ ...tr, playing: false }),
-    sync: (step, at, bpm) => setT({ playing: true, anchor: at + 70000, step, bpm }), tempo: b => { p.bpm = b; }, toast() {}, changed() {},
+    sync: (step, at, bpm) => setT({ playing: true, anchor: at + 70000, step, bpm }), tempo: b => { p.bpm = b; }, op: o => { ops++; S.applyOp(p, o); }, toast() {}, changed() {},
 };
 const m = new Midi(h, store);
 const run = (ms, each = () => {}) => { for (let e = now + ms; now < e; now += 25) { each(); m.tick(); } };
@@ -100,6 +101,37 @@ const near = m._pos(d0 + (k - 1) * per) * 6; ok(Math.abs(near - Math.round(near)
 dt([0xFC], now); role = 'guest'; dt([0xFA], now); run(300, feed); ok(!tr.playing && /Only the host/.test(m.say()), 'a guest cannot take the tempo over'); role = 'host';
 await m.digitakt(false); ok(m.set.to === 'Elektron Digitakt' && !m.set.from, 'the other button: SoupJam leads');
 await m.choose('from', '*'); m.leader = 'Elektron Digitakt'; await m.choose('to', '*'); ok(m._clockTo().join() === 'Synth', 'the clock never goes back to the machine it came from');
+
+// Each track on its own
+ok(scaled(S.SPECS.mix[1], 64) === 0 && scaled(S.SPECS.mix[1], 0) === -1 && scaled(S.SPECS.mix[1], 127) === 1 && scaled(S.SPECS.synth[0], 127) === 'sine' && scaled(S.SPECS.row[2], 127) === 12, 'a knob covers a setting from end to end, with an exact middle');
+const cc = (d, v, ch = 0) => key([0xB0 | ch, d, v]), knob = path => m.arm(path), settle = () => { m.tick(); m.tick(); };
+await m.choose('from', ''); await m.choose('to', ''); await m.learning(true);
+knob('tr.tbass.mix.vol'); cc(21, 0); knob('tr.tdrums.row.0.pan'); cc(22, 64); knob('tr.tkeys.mute'); key([0x99, 44, 99]); knob('master.filter'); cc(21, 5, 3); await m.learning(false);
+ok(m.set.map.length === 4 && JSON.parse(store.v).map.length === 4, 'learned: a volume, one drum, a mute on a pad and the DJ filter');
+cc(21, 127); cc(22, 0); settle(); ok(p.tracks.tbass.mix.vol === 1 && p.tracks.tdrums.rows[0].pan === -1 && p.tracks.tdrums.mix.vol !== 1, 'each control turns its own track');
+cc(21, 0, 3); settle(); ok(p.master.filter === 0 && p.tracks.tbass.mix.vol === 1, 'the same knob number on another channel is another control');
+plays.length = 0; key([0x99, 44, 99]); key([0x89, 44, 0]); ok(p.tracks.tkeys.mute === true && !plays.length, 'the pad mutes, and plays nothing'); key([0x99, 44, 99]); key([0x89, 44, 0]); ok(!p.tracks.tkeys.mute, 'and again: unmutes');
+ops = 0; for (let i = 0; i < 100; i++) cc(21, i); settle(); ok(ops === 1 && Math.abs(p.tracks.tbass.mix.vol - 0.777) < 0.01, 'a fast turn is sent as one change at a time');
+await m.learning(true); knob('tr.tbass.mix.vol'); cc(30, 1); await m.learning(false); ok(m.set.map.filter(x => x.path === 'tr.tbass.mix.vol').length === 1, 'learning again replaces the old control');
+m.forget(m.set.map.findIndex(x => x.d === 22)); cc(22, 127); settle(); ok(p.tracks.tdrums.rows[0].pan === -1, 'forgotten');
+S.applyOp(p, { t: 'plug', id: 'tbass', slot: 0, pl: { id: 'vst3:x', name: 'X', params: [{ i: 7, n: 'Cut', lo: 0, hi: 4, d: 0 }] } });
+await m.learning(true); knob('pv.tbass.0.7'); cc(40, 1); await m.learning(false); cc(40, 127); settle(); ok(p.tracks.tbass.fx[0].pv[7] === 4, 'plug-in knobs too');
+ok(['', 'tr', 'tr.nope.mix.vol', 'tr.tbass.p.__proto__', 'tr.tbass.row.0.vol', 'pv.tbass.5.1', 'tr.tdrums.row.9.vol', 'x.y.z'].every(x => settingAt(p, x) === null), 'a setting that is not there does no harm');
+await m.playedFrom('tbass', 'Keys 25', 2); await m.playedFrom('tdrums', 'Keys 25', 2); sel = 'tkeys'; plays.length = 0;
+key([0x91, 48, 100]); ok(plays.length === 2, 'channel 2 plays its own two tracks'); offs = 0; key([0x81, 48, 0]); ok(offs === 2, 'and both stop');
+plays.length = 0; key([0x90, 60, 100]); key([0x80, 60, 0]); ok(plays.join() === '12', 'other channels play the selected track');
+await m.playedFrom('tbass', ''); await m.playedFrom('tdrums', ''); await m.strips(true);
+cc(7, 0, 1); cc(10, 127, 0); cc(94, 1, 2); settle(); ok(p.tracks[p.order[1]].mix.vol === 0 && p.tracks[p.order[0]].mix.pan === 1 && p.tracks[p.order[2]].mute === true, 'one channel per track: volume, pan and mute');
+cc(94, 0, 2); cc(7, 50, 9); settle(); ok(!p.tracks[p.order[2]].mute, 'mute off; a channel without a track does nothing');
+plays.length = 0; key([0x91, 50, 90]); key([0x81, 50, 0]); key([0x99, 50, 90]); ok(plays.join() === '2', 'and its notes play that track'); await m.strips(false);
+
+// Latch
+m.latch(true); offs = 0; plays.length = 0; sel = 'tbass';
+const hit = n => { key([0x90, n, 90]); key([0x80, n, 0]); };
+key([0x90, 48, 90]); key([0x90, 52, 90]); key([0x80, 48, 0]); key([0x80, 52, 0]); ok(offs === 0 && m.held.size === 2, 'latched: a chord rings on after the keys are up');
+hit(55); ok(offs === 2 && m.held.size === 1, 'the next key takes its place'); hit(55); ok(offs === 3 && !m.held.size, 'the same key again stops it');
+hit(50); m.latch(false); ok(offs === 4 && !m.held.size, 'and so does turning Latch off');
+m.latch(true); hit(50); setT({ playing: true, anchor: now + 70180, step: 0, bpm: 120 }); ok(m.held.size === 1, 'Play leaves it ringing'); setT({ ...tr, playing: false }); ok(!m.held.size, 'Stop ends it'); m.latch(false);
 
 synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
 key([0x90, 60, 100]); offs = 0; access.inputs.delete(2); await m.scan(); ok(offs === 1, 'an unplugged keyboard leaves no note hanging');

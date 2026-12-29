@@ -20,7 +20,7 @@
      track's place. Until the first render arrives you hear it dry. */
 
 import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js?v=5';
-import { renderTrack } from './audio.js?v=8';
+import { renderTrack, resample, EXPORT_RATE, TAIL } from './audio.js?v=9';
 
 const PLAY_RATE = 43200;            // a multiple of 54, so 432/440 of the plug-in rate is a whole number
 const PLAY_RATE_LONG = 32400;       // for long loops, to stay under the room's size limit
@@ -200,6 +200,44 @@ export class Plugins {
         if (job.again) this.schedule(trackId, 0);
     }
 
+    /** `loops` loops of a track through its plug-ins, plus `tail` frames, at the rate `play`: planar stereo, or null. */
+    async _through(p, tr, play, loops, tail) {
+        const retune = tr.type === 'plugin' && tr.p.tune !== 'as is';
+        const rate = retune ? Math.round(play * RETUNE) : play;   // what the plug-in is told
+        const bpm = p.bpm * rate / play;                          // the room's tempo, by the plug-in's clock
+        const values = pl => pl.params.map(q => [q.i, Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d]);
+
+        const frames = Math.round(loopSteps(p) * 60 / p.bpm / 4 * play) * loops + tail;
+        let chans;
+        if (tr.type === 'plugin' && tr.pl) {
+            const r = await this.helper.render({ id: tr.pl.id, rate, bpm, frames: frames, params: values(tr.pl), notes: loopNotes(p, tr, play, loops), input: null });
+            chans = r.channels;
+        } else if (tr.type === 'plugin') {
+            return null;
+        } else {
+            const dry = await renderTrack(p, tr.id, this.app.buffers, play, loops, tail);
+            chans = [dry.getChannelData(0), dry.getChannelData(1)];
+        }
+        if (!chans.length) throw new Error('the plug-in made no audio');
+        if (chans.length === 1) chans = [chans[0], chans[0]];
+        chans = chans.slice(0, 2);
+        for (const fx of tr.fx) {
+            const r = await this.helper.render({ id: fx.id, rate, bpm, frames: frames, params: values(fx), notes: [], input: chans });
+            if (r.channels.length) chans = r.channels.length === 1 ? [r.channels[0], r.channels[0]] : r.channels.slice(0, 2);
+        }
+        return chans;
+    }
+
+    /** For an export: the track played through from the first beat to the last echo, as an
+     *  AudioBuffer. Nothing is looped, cut or squeezed into 16 bits. */
+    async whole(p, trackId, loops) {
+        const L = await this._through(p, p.tracks[trackId], PLAY_RATE, loops, TAIL * PLAY_RATE);
+        if (!L) return null;
+        const out = new AudioBuffer({ numberOfChannels: 2, length: Math.floor(L[0].length * EXPORT_RATE / PLAY_RATE), sampleRate: EXPORT_RATE });
+        for (const c of [0, 1]) out.copyToChannel(resample(L[c], PLAY_RATE, EXPORT_RATE), c);
+        return out;
+    }
+
     async _render(trackId) {
         const p = this.app.project, tr = p.tracks[trackId];
         if (!tr || !(tr.pl || tr.fx.length)) return;
@@ -211,29 +249,9 @@ export class Plugins {
         if (loopSec * play * 4 > MAX_LOOP_BYTES) play = PLAY_RATE_LONG;
         if (loopSec * play * 4 > MAX_LOOP_BYTES) throw new Error('the loop is too long for a plug-in track at this tempo');
         const N = Math.round(loopSec * play);
-        const retune = tr.type === 'plugin' && tr.p.tune !== 'as is';
-        const rate = retune ? Math.round(play * RETUNE) : play;   // what the plug-in is told
-        const bpm = p.bpm * rate / play;                          // the room's tempo, by the plug-in's clock
-        const values = pl => pl.params.map(q => [q.i, Number.isFinite(pl.pv[q.i]) ? pl.pv[q.i] : q.d]);
-
         // Two loops back to back: the second one carries the first one's tails.
-        let chans;
-        if (tr.type === 'plugin' && tr.pl) {
-            const r = await this.helper.render({ id: tr.pl.id, rate, bpm, frames: 2 * N, params: values(tr.pl), notes: loopNotes(p, tr, play, 2), input: null });
-            chans = r.channels;
-        } else if (tr.type === 'plugin') {
-            return;                 // an empty plug-in track renders nothing
-        } else {
-            const dry = await renderTrack(p, trackId, this.app.buffers, play, 2);
-            chans = [dry.getChannelData(0), dry.getChannelData(1)];
-        }
-        if (!chans.length) throw new Error('the plug-in made no audio');
-        if (chans.length === 1) chans = [chans[0], chans[0]];
-        chans = chans.slice(0, 2);
-        for (const fx of tr.fx) {
-            const r = await this.helper.render({ id: fx.id, rate, bpm, frames: 2 * N, params: values(fx), notes: [], input: chans });
-            if (r.channels.length) chans = r.channels.length === 1 ? [r.channels[0], r.channels[0]] : r.channels.slice(0, 2);
-        }
+        const chans = await this._through(p, tr, play, 2, 0);
+        if (!chans) return;         // an empty plug-in track renders nothing
         // Somebody changed the track while it rendered: this one is already old.
         const now = this.app.project.tracks[trackId];
         if (!now || JSON.stringify([p.bpm, p.bars, p.swing, now.notes, now.p, now.pl, now.fx, now.sample, now.rows]) !== snapshot) {

@@ -8,7 +8,7 @@
    Times are performance.now() milliseconds, which is also what Web MIDI uses. The
    APC40 is not ours: apc.js has it. Nothing here touches the page except bindPanel(). */
 
-import { ROWS, loopSteps } from './state.js?v=5';
+import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=5';
 
 const KEY = 'soupjam.midi.v1';
 const TICKS = 6;                    // clock ticks in one step (24 a beat, 4 steps a beat)
@@ -37,6 +37,37 @@ export function noteFor(track, row) {
     if (track.type === 'drum') return DRUM_OUT[row];
     if (track.type === 'sampler') return (+track.p.chop ? 36 : 48) + row;
     return Math.min(127, 12 * ((track.p.octave ?? 3) + 1) + row);
+}
+
+// ---- controls -> settings -----------------------------------------------------------------
+
+// What the usual controller numbers do on a track's own channel (the first one the track has).
+const CC = { 7: ['mix.vol'], 10: ['mix.pan'], 91: ['mix.verb'], 93: ['mix.delay'], 71: ['p.reso'], 72: ['p.release'], 73: ['p.attack'], 74: ['p.cutoff', 'p.tone'], 75: ['p.decay'], 94: ['mute'], 95: ['mix.vol'] };
+
+/** Finds a setting by its path: { spec, value, name, op(v) }, or null when it is not there (any more). */
+export function settingAt(p, path) {
+    const a = String(path).split('.'), set = v => ({ t: 'set', path, v });
+    if (a[0] === 'master') { const spec = SPECS.master.find(s => s[0] === a[1]); return spec ? { spec, value: p.master[a[1]], name: spec[1], op: set } : null; }
+    const t = a[0] === 'tr' || a[0] === 'pv' ? p.tracks[a[1]] : null;
+    if (!t) return null;
+    if (a[0] === 'pv') {
+        const pl = a[2] === 'inst' ? t.pl : t.fx[a[2]], q = pl && pl.params.find(x => String(x.i) === a[3]);
+        return q ? { spec: [a[3], q.n, q.lo, q.hi, q.d, q.st ? 1 : undefined], value: pl.pv[q.i] ?? q.d, name: t.name + ' ' + q.n, op: v => ({ t: 'pv', id: t.id, slot: a[2] === 'inst' ? 'inst' : +a[2], k: q.i, v }) } : null;
+    }
+    if (a.length === 3 && (a[2] === 'mute' || a[2] === 'solo')) return { spec: null, value: t[a[2]], name: t.name + ' ' + a[2], op: set };
+    if (a[2] === 'row' && t.rows && t.rows[a[3]]) {
+        const spec = SPECS.row.find(s => s[0] === a[4]), name = t.name + ' ' + DRUM_NAMES[a[3]] + ' ';
+        return a[4] === 'mute' ? { spec: null, value: t.rows[a[3]].mute, name: name + 'mute', op: set } : spec ? { spec, value: t.rows[a[3]][a[4]], name: name + spec[1], op: set } : null;
+    }
+    const spec = a.length === 4 && (a[2] === 'mix' ? SPECS.mix : a[2] === 'p' ? SPECS[t.type] : []).find(s => s[0] === a[3]);
+    return spec ? { spec, value: t[a[2]][a[3]], name: t.name + ' ' + spec[1], op: set } : null;
+}
+
+/** A controller's 0..127 on that setting's own range; 64 is the exact middle. */
+export function scaled(spec, v) {
+    if (Array.isArray(spec[2])) return spec[2][Math.min(spec[2].length - 1, Math.floor(v / 128 * spec[2].length))];
+    const f = v <= 64 ? v / 128 : 0.5 + (v - 64) / 126, x = spec[2] + (spec[3] - spec[2]) * f;
+    return spec[5] === 1 ? Math.round(x) : x;
 }
 
 // ---- another machine's clock ---------------------------------------------------------------
@@ -85,7 +116,7 @@ export class ClockIn {
 /**
  * h: { project, transport(), toHost(ms), selected(), canLead(), canEdit(id), addNote(id, k, v),
  *      play(track, row, vel) -> { off() } | null, start(step, ms, bpm), stop(), sync(step, ms, bpm),
- *      tempo(bpm), toast(text), changed() }
+ *      tempo(bpm), op(op), toast(text), changed() }
  */
 export class Midi {
     constructor(h, store = globalThis.localStorage) {
@@ -101,6 +132,9 @@ export class Midi {
         this.offs = [];                 // note-offs still to send
         this.pedal = new Set();
         this.record = false;
+        this.learn = null;              // while learning: { path } of the knob that waits for a control
+        this.moves = new Map();         // path -> the newest value from a control, sent in tick()
+        this.last = new Map();          // where each control that works a button was
         this.run = null;                // our clock while the song plays: the next tick to send
         this.free = 0;                  // our clock while it does not: when the next tick is due
         this.outStep = null;
@@ -112,6 +146,10 @@ export class Midi {
             keys: str(s.keys, '*'), from: str(s.from, ''), to: str(s.to, ''),    // a port's name, '*' for all, '' for none
             shift: Number.isFinite(s.shift) ? Math.min(100, Math.max(-60, s.shift)) : 0,
             routes: s.routes && typeof s.routes === 'object' ? s.routes : {},       // track id -> { port, ch }
+            latch: s.latch === true,                                               // notes go on after the key is up
+            strips: s.strips === true,                                             // channel 1 is track 1, and so on
+            ins: s.ins && typeof s.ins === 'object' ? s.ins : {},                   // track id -> { port, ch } it is played from
+            map: (Array.isArray(s.map) ? s.map : []).filter(m => m && typeof m.port === 'string' && typeof m.path === 'string' && (m.kind === 'c' || m.kind === 'n') && Number.isInteger(m.ch) && Number.isInteger(m.d)),
             auto: s.auto === true,
         };
     }
@@ -137,6 +175,7 @@ export class Midi {
         this.set.auto = false;
         this.save();
         this.quiet();
+        this.learn = null;
         clearTimeout(this.timer);
         this.access.onstatechange = null;
         const ports = [...this.access.inputs.values(), ...this.access.outputs.values()].filter(p => !isApc(p.name));
@@ -151,6 +190,7 @@ export class Midi {
         for (const k of [...this.held.keys()]) this._release(k);
         this.pedal.clear();
         this.pending.length = 0;
+        this.moves.clear();
         this.clock.reset();
     }
 
@@ -162,9 +202,10 @@ export class Midi {
         if (!this.on) return;
         const s = this.set, busy = new Set();
         const used = new Set(Object.values(s.routes).map(r => r && r.port));
+        const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).map(r => r && r.port), ...s.map.map(m => m.port)];
         await Promise.all([
             ...this._ports('inputs').map(async p => {
-                if (![s.keys, s.from].some(w => w === '*' || w === p.name)) { p.onmidimessage = null; return; }
+                if (!wants.some(w => w === '*' || w === p.name)) { p.onmidimessage = null; return; }
                 try { await p.open(); p.onmidimessage = e => this.recv(p.name, e.data, e.timeStamp || performance.now()); } catch (e) { busy.add(p.name); }
             }),
             ...this._ports('outputs').map(async p => {
@@ -192,6 +233,85 @@ export class Midi {
         return this.scan();
     }
 
+    /** The keyboard and channel (0: any) that always play this track; no port: only when it is selected. */
+    playedFrom(id, port, ch) {
+        if (port) this.set.ins[id] = { port, ch };
+        else delete this.set.ins[id];
+        for (const k of [...this.held.keys()]) this._release(k);
+        this.save();
+        return this.scan();
+    }
+
+    latch(on) {
+        this.set.latch = on;
+        this.save();
+        if (!on) this._unlatch();
+        this.h.changed();
+    }
+    _unlatch() { for (const [k, v] of [...this.held]) if (v.latched) this._release(k); }
+
+    strips(on) { this.set.strips = on; this.save(); return this.scan(); }
+
+    /** Learning: pick a knob (path), then move a control. */
+    learning(on) { this.learn = on ? { path: null } : null; this.h.changed(); return this.scan(); }
+    arm(path) { if (this.learn && settingAt(this.h.project, path)) { this.learn.path = path; this.h.changed(); } }
+    forget(i) { this.set.map.splice(i, 1); this.save(); this.h.changed(); }
+
+    /** True when the message belonged to a control and must not play a note. */
+    _control(port, kind, ch, d, v) {
+        const s = this.set, press = kind === 'c' || v > 0;
+        if (this.learn && this.learn.path && press && !(kind === 'c' && d >= 120)) {
+            const path = this.learn.path, t = settingAt(this.h.project, path);
+            s.map = s.map.filter(m => m.path !== path && !(m.port === port && m.kind === kind && m.ch === ch && m.d === d));
+            s.map.push({ port, kind, ch, d, path });
+            this.learn.path = null;
+            this.last.set(port + kind + ch + '.' + d, v);
+            this.save();
+            if (t) this.h.toast((kind === 'c' ? 'CC ' : 'Note ') + d + ' now works ' + t.name);
+            this.h.changed();
+            return true;
+        }
+        const m = s.map.find(x => x.port === port && x.kind === kind && x.ch === ch && x.d === d);
+        if (m) {
+            const t = settingAt(this.h.project, m.path);
+            if (!t) return kind === 'c';                     // its track is gone: the key may play again
+            const k = port + kind + ch + '.' + d, was = this.last.get(k) || 0;
+            this.last.set(k, v);
+            // A button, on a pad or a knob: each press flips it.
+            if (!t.spec) { if (kind === 'n' ? v > 0 : v >= 64 && was < 64) this.h.op(t.op(!t.value)); }
+            else if (kind === 'c' || v > 0) this.moves.set(m.path, v);
+            return true;
+        }
+        if (s.strips && kind === 'c' && CC[d]) {
+            const id = this.h.project.order[ch];
+            for (const x of id ? CC[d] : []) {
+                const path = 'tr.' + id + '.' + x, t = settingAt(this.h.project, path);
+                if (!t) continue;
+                if (t.spec) this.moves.set(path, v);
+                else if (t.value !== v > 0) this.h.op(t.op(v > 0));
+                break;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    _moves() {
+        for (const [path, v] of this.moves) { const t = settingAt(this.h.project, path); if (t && t.spec) this.h.op(t.op(scaled(t.spec, v))); }
+        this.moves.clear();
+    }
+
+    /** The tracks a key plays: those with this keyboard as their own, else the selected one. */
+    _playedBy(port, ch) {
+        const p = this.h.project, s = this.set;
+        const own = p.order.filter(id => { const r = s.ins[id]; return r && (r.port === '*' || r.port === port) && (!+r.ch || +r.ch === ch + 1); });
+        if (own.length) return own.map(id => p.tracks[id]);
+        if (s.strips) return p.order[ch] ? [p.tracks[p.order[ch]]] : [];
+        if (s.keys !== '*' && s.keys !== port) return [];
+        const t = this.h.selected();
+        return t ? [t] : [];
+    }
+
     /** One press for a Digitakt: who gives the tempo and presses play. */
     digitakt(leads) {
         const port = this.names(leads ? 'inputs' : 'outputs').find(isDigitakt);
@@ -211,10 +331,10 @@ export class Midi {
             if ((s.from === '*' || s.from === port) && [0xF2, 0xF8, 0xFA, 0xFB, 0xFC].includes(d[0])) this._clock(port, d, t);
             return;
         }
-        if (s.keys !== '*' && s.keys !== port) return;
-        const kind = d[0] & 0xF0, src = port + '|' + (d[0] & 15), k = src + '|' + d[1];
-        if (kind === 0x90 && d[2] > 0) this._press(port, k, d[1], d[2] / 127, t);
-        else if (kind === 0x80 || kind === 0x90) { const v = this.held.get(k); if (v && this.pedal.has(src)) v.up = src; else this._release(k, t); }
+        const kind = d[0] & 0xF0, ch = d[0] & 15, src = port + '|' + ch, k = src + '|' + d[1] + '|';
+        if (kind === 0xB0 ? this._control(port, 'c', ch, d[1], d[2]) : (kind === 0x90 || kind === 0x80) && this._control(port, 'n', ch, d[1], kind === 0x90 ? d[2] : 0)) return;
+        if (kind === 0x90 && d[2] > 0) for (const track of this._playedBy(port, ch)) this._press(port, k + track.id, d[1], d[2] / 127, t, track);
+        else if (kind === 0x80 || kind === 0x90) { for (const [q, v] of [...this.held]) if (q.startsWith(k) && !v.latched) { if (this.set.latch && (v.voice || v.out)) v.latched = true; else if (this.pedal.has(src)) v.up = src; else this._release(q, t); } }
         else if (kind === 0xB0 && d[1] === 64) {
             if (d[2] >= 64) this.pedal.add(src);
             else { this.pedal.delete(src); for (const [q, v] of [...this.held]) if (v.up === src) this._release(q, t); }
@@ -226,10 +346,13 @@ export class Midi {
     /** When a step is heard here, as local time. */
     _at(step) { const r = this.h.transport(); return r.anchor + (step - r.step) * 15000 / r.bpm - this.h.toHost(0); }
 
-    _press(port, k, note, vel, t) {
+    _press(port, k, note, vel, t, track) {
+        const again = this.held.get(k);
         this._release(k, t);
-        const track = this.h.selected();
-        if (!track) return;
+        if (again && again.latched) return;             // the same key once more: it stops
+        // A new chord takes the place of the one that rings on; keys added while others are down join it.
+        const mine = [...this.held].filter(([, v]) => v.id === track.id);
+        if (mine.every(([, v]) => v.latched)) for (const [q] of mine) this._release(q, t);
         const row = rowFor(track, note), v = { port, id: track.id, row, vel, voice: this.h.play(track, row, vel), step: null };
         const r = this.set.routes[track.id];
         if (r && r.port !== port) { v.out = this._target(track, row, r); this._send(r.port, [0x90 | v.out.ch, v.out.note, Math.max(1, Math.round(vel * 127))]); }
@@ -319,7 +442,7 @@ export class Midi {
     }
 
     /** The song jumped or stopped: what was playing on the devices ends. */
-    moved() { this._halt(); if (!this.h.transport().playing) this._write(true); }
+    moved() { this._halt(); if (!this.h.transport().playing) { this._unlatch(); this._write(true); } }
 
     _halt() {
         const now = performance.now();
@@ -334,6 +457,7 @@ export class Midi {
     tick() {
         if (!this.on) return;
         const now = performance.now(), until = now + AHEAD, r = this.h.transport();
+        if (this.moves.size && (this.even = !this.even)) this._moves();
         if (this.pending.length) this._write(false);
         this._sendClock(now, until, r);
         this._sendNotes(now, until, r);
@@ -443,7 +567,7 @@ export function bindPanel(midi, h) {
         const note = midi.say();
         if ($('midi-note').textContent !== note) $('midi-note').textContent = note;
         $('midi-set').hidden = !midi.on;
-        if (!midi.on) return;
+        if (!midi.on) { document.body.classList.remove('learning'); return; }
         fill($('midi-keys'), list('inputs', s.keys, [['*', 'All devices'], ['', 'Off']]), s.keys);
         fill($('midi-from'), list('inputs', s.from, [['', 'Off'], ['*', 'Any device']]), s.from);
         fill($('midi-to'), list('outputs', s.to, [['', 'Off'], ['*', 'All devices']]), s.to);
@@ -453,8 +577,36 @@ export function bindPanel(midi, h) {
             $('digi-we').setAttribute('aria-pressed', String(isDigitakt(s.to) && !isDigitakt(s.from)));
             $('digi-it').setAttribute('aria-pressed', String(isDigitakt(s.from)));
         }
-        $('midi-track').hidden = !tr;
+        $('midi-latch').checked = s.latch;
+        $('midi-strips').checked = s.strips;
+        $('midi-learn').textContent = midi.learn ? 'Done' : 'Learn a control';
+        $('midi-learn').setAttribute('aria-pressed', String(!!midi.learn));
+        const want = midi.learn && midi.learn.path && settingAt(h.project(), midi.learn.path);
+        const say = !midi.learn ? '' : want ? want.name + ': now move a knob or fader, or hit a pad.' : 'Touch a knob, slider, M or S here on the screen.';
+        if ($('midi-learn-say').textContent !== say) $('midi-learn-say').textContent = say;
+        document.body.classList.toggle('learning', !!midi.learn);
+        const maps = s.map.map((m, i) => ({ i, m, t: settingAt(h.project(), m.path) })), sig = JSON.stringify(maps.map(x => [x.m, x.t && x.t.name]));
+        if ($('midi-map').dataset.sig !== sig) {
+            $('midi-map').dataset.sig = sig;
+            $('midi-map').textContent = '';
+            for (const { i, m, t } of maps) {
+                const li = document.createElement('li'), b = document.createElement('button');
+                li.append((m.kind === 'c' ? 'CC ' : 'Note ') + m.d + ', ch ' + (m.ch + 1) + ' → ' + (t ? t.name : 'a track that is gone') + ' ');
+                li.title = m.port;
+                b.type = 'button'; b.className = 'small'; b.textContent = '✕';
+                b.setAttribute('aria-label', 'Forget ' + li.textContent);
+                b.addEventListener('click', () => midi.forget(i));
+                li.append(b);
+                $('midi-map').append(li);
+            }
+        }
+        $('midi-track').hidden = $('midi-own').hidden = !tr;
         if (tr) {
+            const own = s.ins[tr.id];
+            $('midi-own-name').textContent = tr.name + ' is played by';
+            fill($('midi-own-port'), list('inputs', own ? own.port : '', [['', s.strips ? 'Its own channel' : 'When selected'], ['*', 'Any device']]), own ? own.port : '');
+            $('midi-own-ch').hidden = !own;
+            if (own) fill($('midi-own-ch'), [['0', 'All ch'], ...Array.from({ length: 16 }, (_, i) => [String(i + 1), 'Ch ' + (i + 1)])], String(+own.ch || 0));
             $('midi-track-name').textContent = tr.name + ' also plays on';
             fill($('midi-port'), list('outputs', r ? r.port : '', [['', 'Nothing']]), r ? r.port : '');
             const chs = Array.from({ length: 16 }, (_, i) => [String(i + 1), 'Ch ' + (i + 1)]);
@@ -474,6 +626,20 @@ export function bindPanel(midi, h) {
     for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => midi.choose(key, e.target.value));
     $('digi-we').addEventListener('click', () => midi.digitakt(false));
     $('digi-it').addEventListener('click', () => midi.digitakt(true));
+    $('midi-latch').addEventListener('change', e => midi.latch(e.target.checked));
+    $('midi-strips').addEventListener('change', e => midi.strips(e.target.checked));
+    $('midi-learn').addEventListener('click', () => midi.learning(!midi.learn));
+    // While learning, a touch picks the knob instead of turning it.
+    for (const ev of ['pointerdown', 'click']) document.addEventListener(ev, e => {
+        const k = midi.learn && e.target.closest && e.target.closest('[data-path]');
+        if (!k) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (ev === 'pointerdown') midi.arm(k.dataset.path);
+    }, true);
+    const own = () => { const tr = h.selected(); if (tr) midi.playedFrom(tr.id, $('midi-own-port').value, +$('midi-own-ch').value || 0); };
+    $('midi-own-port').addEventListener('change', own);
+    $('midi-own-ch').addEventListener('change', own);
     const route = () => {
         const tr = h.selected(), port = $('midi-port').value, old = tr && midi.set.routes[tr.id];
         if (!tr) return;

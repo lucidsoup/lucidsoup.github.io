@@ -10,17 +10,17 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=5';
-import { Engine, renderWav } from './audio.js?v=8';
+import { Engine, renderWav, zip } from './audio.js?v=9';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=12';
 import { Listing, findRooms } from './rooms.js?v=3';
-import { UI } from './ui.js?v=16';
+import { UI } from './ui.js?v=17';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=10';
 import { Helper } from './helper.js?v=6';
-import { Plugins } from './plugins.js?v=9';
+import { Plugins } from './plugins.js?v=10';
 import { Stems } from './stems.js?v=3';
 import { Controller } from './apc.js?v=4';
-import { Midi, bindPanel } from './midi.js?v=2';
+import { Midi, bindPanel } from './midi.js?v=3';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -633,13 +633,14 @@ const midi = new Midi({
         if (Math.abs(off) * 15000 / bpm > 4 || Math.abs(bpm - transport.bpm) > 0.1) leadTransport(step, at, bpm);
     },
     tempo: bpm => app.op({ t: 'set', path: 'bpm', v: bpm }),
+    op: o => app.op(o),
     toast: s => ui.toast(s),
     changed: () => midiPanel(),
 });
 let midiPanel = () => {};
 
 function bindMidi() {
-    midiPanel = bindPanel(midi, { selected: () => project.tracks[ui.sel] || null });
+    midiPanel = bindPanel(midi, { project: () => project, selected: () => project.tracks[ui.sel] || null });
     // It was on last time and the browser still allows it: connect without asking.
     if (midi.set.auto && navigator.permissions) {
         navigator.permissions.query({ name: 'midi' }).then(s => { if (s.state === 'granted') midi.start(); }).catch(() => { /* unknown permission */ });
@@ -881,16 +882,67 @@ function bindInputPanel() {
 
 // ---- files --------------------------------------------------------------------------------
 
-async function exportWav() {
-    ui.toast('Rendering…');
+let exporting = null;           // { stop } while a file is being made
+
+/** The Export box: how long, and one file or one per track too. */
+function exportWav() {
+    if (!exporting) $('#ex-say').textContent = '';
+    exportUI();
+    $('#export-dlg').hidden = false;
+}
+const audible = p => { const solo = p.order.some(id => p.tracks[id].solo); return p.order.filter(id => !p.tracks[id].mute && (!solo || p.tracks[id].solo)); };
+const exportSecs = () => +$('#ex-loops').value * loopSteps(project) * 15 / project.bpm;
+
+function exportUI() {
+    const s = exportSecs(), long = s > 600 || ($('#ex-tracks').checked && s * audible(project).length > 1500);
+    $('#ex-time').textContent = Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+    $('#ex-go').disabled = !exporting && long;
+    $('#ex-go').textContent = exporting ? 'Cancel' : 'Export';
+    $('#ex-loops').disabled = $('#ex-tracks').disabled = !!exporting;
+    if (long && !exporting) $('#ex-say').textContent = 'That is too long for one export. Choose fewer loops.';
+    else if (/too long/.test($('#ex-say').textContent)) $('#ex-say').textContent = '';
+}
+
+async function runExport() {
+    if (exporting) { exporting.stop = true; return; }
+    const job = exporting = { stop: false }, say = t => { $('#ex-say').textContent = t; };
+    const p = structuredClone(project), loops = +$('#ex-loops').value, each = $('#ex-tracks').checked, on = audible(p);
+    const full = new Map(), notes = [], stopped = () => { if (job.stop) throw new Error('stop'); };
+    exportUI();
     try {
-        if (ctx) for (const sid of recs.keys()) ensureBuffer(sid);
-        const blob = await renderWav(project, buffers, 2);
-        download(blob, 'soupjam-' + new Date().toISOString().slice(0, 10) + '.wav');
-        ui.toast('WAV saved (2 loops)');
+        ensureAudio();
+        for (const sid of recs.keys()) ensureBuffer(sid);
+        const sounds = new Map(buffers);      // the room may move on meanwhile
+        for (const id of on) {
+            const t = p.tracks[id];
+            if (!t.pl && !t.fx.length) continue;
+            say('Playing ' + t.name + ' through its plug-ins…');
+            if (plugins && plugins.canRender(t)) {
+                try { const b = await plugins.whole(p, id, loops); if (b) full.set(id, b); stopped(); continue; } catch (e) { stopped(); notes.push(t.name + ': the plug-in failed (' + String(e.message || e).slice(0, 80) + ')'); }
+            }
+            // Somebody else's plug-in: this computer only has the loop they sent.
+            const l = t.loop, have = l && l.bpm === p.bpm && l.bars === p.bars && sounds.has(l.sid);
+            notes.push(t.name + (have ? ': used its loop from the jam, because its plug-ins are on another computer' : ': left out or without its plug-ins, because they are on another computer'));
+            stopped();
+        }
+        say('Mixing…');
+        const name = 'soupjam-' + new Date().toISOString().slice(0, 10), mix = await renderWav(p, sounds, loops, full);
+        stopped();
+        if (each) {
+            const files = [[name + '/mix.wav', mix]];
+            for (const [i, id] of on.entries()) {
+                say('Track ' + (i + 1) + ' of ' + on.length + '…');
+                files.push([name + '/' + String(i + 1).padStart(2, '0') + ' ' + (p.tracks[id].name.replace(/[<>:"/\\|?*]/g, '_') || 'Track') + '.wav', await renderWav(p, sounds, loops, full, id)]);
+                stopped();
+            }
+            download(await zip(files), name + '.zip');
+        } else download(mix, name + '.wav');
+        say('Saved to your downloads.' + (notes.length ? ' ' + notes.join('. ') + '.' : ''));
     } catch (e) {
-        ui.toast('Export failed');
+        say(job.stop ? 'Cancelled.' : 'Export failed: ' + String(e && e.message || e).slice(0, 120));
     }
+    exporting = null;
+    exportUI();
 }
 
 function b64(buf) {
@@ -943,7 +995,7 @@ function download(blob, name) {
     document.body.append(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 // ---- persistence (solo / host only: a guest's screen shows someone else's song) ------------
@@ -1293,6 +1345,10 @@ window.addEventListener('unhandledrejection', e => {
 bindLobby();
 bindInputPanel();
 $('#update-btn').addEventListener('click', () => window.open('/soupjam-app/update'));    // the app asks before it restarts
+$('#ex-go').addEventListener('click', runExport);
+$('#ex-loops').addEventListener('change', exportUI);
+$('#ex-tracks').addEventListener('change', exportUI);
+$('#ex-close').addEventListener('click', () => { $('#export-dlg').hidden = true; });
 bindController();
 bindMidi();
 window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc.on) apc.stop(); midi.quiet(); });

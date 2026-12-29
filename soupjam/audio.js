@@ -41,6 +41,7 @@ export class Engine {
     constructor(ctx, buffers, opts = {}) {
         this.ctx = ctx;
         this.buffers = buffers;
+        this.full = opts.full || new Map();   // export: trackId -> the whole song of a plug-in track, in one piece
         this.raw = opts.raw === true;   // a bounce: the track alone, with no master effects
         this.chans = new Map();
         this.loops = new Map();         // trackId -> { src, sid, end } for rendered plug-in loops
@@ -289,6 +290,15 @@ export class Engine {
                 this._endLoop(id, t);
                 continue;
             }
+            if (this.full.has(id)) {
+                if (step === 0) {
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = this.full.get(id);
+                    src.connect((this.chans.get(id) || this._channel(id)).pan);
+                    src.start(t);
+                }
+                continue;
+            }
             // Plug-ins play back as their rendered loop. Until it is here (or after the
             // tempo changed), a built-in track plays dry and a plug-in track is silent.
             const plugged = tr.pl || tr.fx.length;
@@ -320,12 +330,12 @@ export class Engine {
         else this._sample(tr, ch.input, row, t, dur, vel);
     }
 
-    /** A key held down: sounds until off(), or a minute. Drums and one-shots end by themselves. */
+    /** A key held down: sounds until off(), or ten minutes. Drums and one-shots end by themselves. */
     hold(tr, row, vel) {
         if (tr.type === 'plugin') return null;
         const ch = this.chans.get(tr.id) || this._channel(tr.id), t = this.ctx.currentTime + 0.002;
         if (tr.type === 'drum') { this._drum(tr, ch.rows[row] ? ch.rows[row].in : ch.input, row, t, vel); return null; }
-        return (tr.type === 'synth' ? this._synth(tr.p, ch.input, row, t, 60, vel) : this._sample(tr, ch.input, row, t, 60, vel)) || null;
+        return (tr.type === 'synth' ? this._synth(tr.p, ch.input, row, t, 600, vel) : this._sample(tr, ch.input, row, t, 600, vel)) || null;
     }
 
     // ---- instruments ------------------------------------------------------
@@ -559,34 +569,40 @@ export class Engine {
     }
 }
 
+export const EXPORT_RATE = 48000;
+export const TAIL = 4;              // seconds for echoes and reverbs to ring out
+
 /**
- * Renders `loops` passes of the song offline and returns a WAV Blob.
- * Uses a fresh Engine on an OfflineAudioContext with the same decoded samples.
+ * Renders `loops` passes of the song offline and returns a 24-bit WAV Blob that
+ * starts exactly on the first beat. `full` has the plug-in tracks played through
+ * (Plugins.whole). With `only`, that one track before the master: such files add
+ * up to the mix again.
  */
-export async function renderWav(p, buffers, loops) {
-    const sr = 44100, stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops;
-    const secs = steps * stepDur + 3;
-    const ctx = new OfflineAudioContext(2, Math.ceil(sr * secs), sr);
-    const eng = new Engine(ctx, buffers);
+export async function renderWav(p, buffers, loops, full, only) {
+    const sr = EXPORT_RATE, stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops, lead = 0.1;
+    const ctx = new OfflineAudioContext(2, Math.ceil(sr * (lead + steps * stepDur + TAIL)), sr);
+    const eng = new Engine(ctx, buffers, { full, raw: !!only });
+    if (only) p = { ...p, order: [only] };
     eng.sync(p);
     for (let s = 0; s < steps; s++) {
         const swing = s % 2 === 1 ? p.swing * stepDur : 0;
-        eng.playStep(p, s, 0.05 + s * stepDur + swing);
+        eng.playStep(p, s, lead + s * stepDur + swing);
     }
-    const out = await ctx.startRendering();
-    return encodeWav(out);
+    // The lead is for faders to get into place. The master's compressor looks 6 ms ahead,
+    // so its sound comes that much later; without this the mix and the tracks are apart.
+    return encodeWav(await ctx.startRendering(), 24, Math.round((lead + (only ? 0 : 0.006)) * sr));
 }
 
 /**
  * One track on its own, as it leaves its instrument (no mixer, no sends, no
  * master): the input to its VST3 effects. Renders `loops` loops at `rate`.
  */
-export async function renderTrack(p, trackId, buffers, rate, loops) {
+export async function renderTrack(p, trackId, buffers, rate, loops, tail = 0) {
     const src = p.tracks[trackId];
     if (!src) return null;
     const stepDur = 60 / p.bpm / 4, steps = loopSteps(p) * loops;
     // A whole number of frames per loop, the same count plugins.js cuts at.
-    const frames = Math.round(loopSteps(p) * stepDur * rate) * loops;
+    const frames = Math.round(loopSteps(p) * stepDur * rate) * loops + tail;
     const ctx = new OfflineAudioContext(2, frames, rate);
     const eng = new Engine(ctx, buffers, { raw: true });
     const tr = JSON.parse(JSON.stringify(src));
@@ -601,25 +617,76 @@ export async function renderTrack(p, trackId, buffers, rate, loops) {
     return ctx.startRendering();
 }
 
-export function encodeWav(buf) {
-    const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate;
-    const data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+export function encodeWav(buf, bits = 16, from = 0) {
+    const ch = buf.numberOfChannels, n = buf.length - from, sr = buf.sampleRate, by = bits / 8, top = 2 ** (bits - 1);
+    const out = new Uint8Array(44 + n * ch * by), data = new DataView(out.buffer);
     const w = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
-    w(0, 'RIFF'); data.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE');
+    w(0, 'RIFF'); data.setUint32(4, 36 + n * ch * by, true); w(8, 'WAVE');
     w(12, 'fmt '); data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true);
-    data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true);
-    w(36, 'data'); data.setUint32(40, n * ch * 2, true);
-    const chans = [];
-    for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
-    let o = 44;
-    for (let i = 0; i < n; i++) {
-        for (let c = 0; c < ch; c++) {
-            const v = clamp(chans[c][i], -1, 1);
-            data.setInt16(o, v < 0 ? v * 32768 : v * 32767, true);
-            o += 2;
+    data.setUint32(24, sr, true); data.setUint32(28, sr * ch * by, true); data.setUint16(32, ch * by, true); data.setUint16(34, bits, true);
+    w(36, 'data'); data.setUint32(40, n * ch * by, true);
+    for (let c = 0; c < ch; c++) {
+        const d = buf.getChannelData(c);
+        for (let i = 0, o = 44 + c * by; i < n; i++, o += ch * by) {
+            const v = Math.max(-top, Math.min(top - 1, Math.round(d[i + from] * top)));
+            for (let k = 0; k < by; k++) out[o + k] = v >> (8 * k);
         }
     }
-    return new Blob([data.buffer], { type: 'audio/wav' });
+    return new Blob([out], { type: 'audio/wav' });
+}
+
+/** Changes the sample rate with a windowed sinc; both rates share a large divisor (43200 and 48000). */
+export function resample(x, from, to) {
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a), g = gcd(from, to), L = to / g, M = from / g, half = 24;
+    const cut = Math.min(1, to / from) * 0.98, bank = [];
+    for (let k = 0; k < L; k++) {
+        const h = new Float32Array(half * 2);
+        let sum = 0;
+        for (let i = 0; i < half * 2; i++) {
+            const d = i - half + 1 - k / L, u = d / half, a = Math.PI * d * cut;
+            sum += h[i] = Math.abs(u) >= 1 ? 0 : (a ? Math.sin(a) / a : 1) * (0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u));
+        }
+        for (let i = 0; i < h.length; i++) h[i] /= sum;
+        bank.push(h);
+    }
+    const n = Math.floor(x.length * L / M), y = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const q = i * M, at = Math.floor(q / L), h = bank[q % L], first = at - half + 1;
+        let v = 0;
+        for (let j = Math.max(0, -first), end = Math.min(half * 2, x.length - first); j < end; j++) v += x[first + j] * h[j];
+        y[i] = v;
+    }
+    return y;
+}
+
+/** Several files as one .zip, stored as they are. files: [[name, Blob]] */
+export async function zip(files) {
+    const T = new Uint32Array(256).map((_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xEDB88320 ^ (i >>> 1) : i >>> 1; return i; });
+    const parts = [], dir = [];
+    let at = 0, dirLen = 0;
+    for (const [name, blob] of files) {
+        const d = new Uint8Array(await blob.arrayBuffer()), nm = new TextEncoder().encode(name);
+        let crc = ~0;
+        for (let i = 0; i < d.length; i++) crc = T[(crc ^ d[i]) & 255] ^ (crc >>> 8);
+        const head = (central) => {
+            const b = new DataView(new ArrayBuffer(central ? 46 : 30)), o = central ? 2 : 0;
+            b.setUint32(0, central ? 0x02014b50 : 0x04034b50, true);
+            if (central) b.setUint16(4, 20, true);
+            b.setUint16(4 + o, 20, true); b.setUint16(6 + o, 0x800, true);       // names are UTF-8
+            b.setUint16(12 + o, 0x5a21, true);                                   // a fixed date: 2025-01-01
+            b.setUint32(14 + o, ~crc >>> 0, true); b.setUint32(18 + o, d.length, true); b.setUint32(22 + o, d.length, true); b.setUint16(26 + o, nm.length, true);
+            if (central) b.setUint32(42, at, true);
+            return b.buffer;
+        };
+        parts.push(head(false), nm, blob);
+        dir.push(head(true), nm);
+        at += 30 + nm.length + d.length;
+        dirLen += 46 + nm.length;
+    }
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, dirLen, true); end.setUint32(16, at, true);
+    return new Blob([...parts, ...dir, end.buffer], { type: 'application/zip' });
 }
 
 export { STEPS_PER_BAR };
