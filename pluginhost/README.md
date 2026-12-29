@@ -643,3 +643,11 @@ tag in the `Makefile`:
 - **VST3 C API** — BSD 3-clause, Steinberg Media Technologies GmbH,
   [steinbergmedia/vst3_c_api](https://github.com/steinbergmedia/vst3_c_api).
   VST3 is a trademark of Steinberg Media Technologies GmbH.
+
+## Live pictures (SoupTV)
+
+`video.c` gives the page Spout pictures (Windows: a texture shared on the graphics card) and NDI
+pictures (all systems, when the free NDI runtime is installed; none of it is included here).
+`GET /api/video` lists them, `GET /api/video/stream?id=…&w=1280` sends one, picture after picture,
+until the page hangs up. Both need the token. Nothing looks for NDI before the page first asks.
+`test/video.mjs` checks both against real senders. NDI® is a registered trademark of Vizrt NDI AB.

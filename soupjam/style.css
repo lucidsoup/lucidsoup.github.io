@@ -378,13 +378,13 @@ body.learning [data-path] { outline: 1px dashed #F2C230; outline-offset: 2px; bo
 .dev-row select { max-width: 230px; }
 
 /* ---- buttons: a small screen filming itself. A clean frame, its echoes further out, scan lines. ---- */
-button:not(.jack, .cell, .dc-name, .tname) { position: relative; }
-button:not(.jack, .cell, .dc-name, .tname)::before { content: ""; position: absolute; inset: -3px; pointer-events: none; border-radius: 12px;
+button:not(.jack, .cell, .dc-name, .tname, .link) { position: relative; }
+button:not(.jack, .cell, .dc-name, .tname, .link)::before { content: ""; position: absolute; inset: -3px; pointer-events: none; border-radius: 12px;
   border: 1px solid rgba(138, 92, 246, 0.6); outline: 1px solid rgba(232, 67, 147, 0.32); outline-offset: 1px;
   background: repeating-linear-gradient(rgba(126, 232, 221, 0.05) 0 1px, transparent 1px 4px); transition: inset 0.18s, border-color 0.18s, outline-offset 0.18s, outline-color 0.18s; }
-button:not(.jack, .cell, .dc-name, .tname):is(:hover, :focus-visible)::before { inset: -4px; outline-offset: 2px; border-color: var(--mint); outline-color: var(--pink); }
-button:not(.jack, .cell, .dc-name, .tname):active::before { inset: -1px; outline-offset: 0; }
-button:not(.jack, .cell, .dc-name, .tname):disabled::before { opacity: 0.4; }
+button:not(.jack, .cell, .dc-name, .tname, .link):is(:hover, :focus-visible)::before { inset: -4px; outline-offset: 2px; border-color: var(--mint); outline-color: var(--pink); }
+button:not(.jack, .cell, .dc-name, .tname, .link):active::before { inset: -1px; outline-offset: 0; }
+button:not(.jack, .cell, .dc-name, .tname, .link):disabled::before { opacity: 0.4; }
 .tog::before { inset: -2px !important; border-radius: 9px !important; outline: 0 !important; }
 
 /* ---- SoupTV: an eye that opens ---- */

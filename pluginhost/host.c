@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "control.h"
+#include "video.h"
 #include "host.h"
 
 #define MAX_BODY (384u * 1024u * 1024u)
@@ -1665,6 +1666,83 @@ static void route_control(Reply *r, Conn *c, const char *method, const char *pat
    reply_json(r, &b);
 }
 
+// ---------------------------------------------------------------- live pictures
+
+#define MAX_STREAMS 4
+#define FRAME_MS 33
+
+static Mutex workers_mu;
+static int   streams = 0;   // under workers_mu
+
+// Picture after picture until the page hangs up: "SVF1", width, height and a
+// time in ms (four little-endian 32-bit numbers), then width * height RGBA
+// pixels. 0 x 0 only says that this is still alive.
+static void stream_video(Reply *r, Conn *c, const char *id, uint32_t max_w) {
+   mutex_lock(&workers_mu);
+   bool room = streams < MAX_STREAMS;
+   if (room) streams++;
+   mutex_unlock(&workers_mu);
+   if (!room) {
+      reply_error(r, 503, "Service Unavailable", "Too many pictures at once.");
+      return;
+   }
+   char   why[160];
+   Video *v = video_open(id, why, sizeof why);
+   if (!v) {
+      reply_error(r, 404, "Not Found", why);
+   } else {
+      char h[1024];
+      int  hn = snprintf(h, sizeof h,
+                         "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\n"
+                         "cache-control: no-store\r\nconnection: close\r\n"
+                         "x-content-type-options: nosniff\r\n"
+                         "cross-origin-resource-policy: same-origin\r\n%s\r\n", r->extra);
+      Picture  p = {0};
+      uint64_t start = now_ms(), last = 0;
+      bool     up = hn > 0 && hn < (int)sizeof h && send_all(c->fd, h, (size_t)hn);
+      while (up) {
+         uint64_t t = now_ms();
+         int      got = video_next(v, &p, max_w);
+         if (got < 0) break;
+         if (got || t - last > 1000) {
+            uint32_t n[4] = {0x31465653u, got ? p.w : 0, got ? p.h : 0, (uint32_t)(t - start)};
+            up = send_all(c->fd, n, sizeof n) &&
+                 (!got || send_all(c->fd, p.px, (size_t)p.w * p.h * 4));
+            last = t;
+         }
+         uint64_t took = now_ms() - t;
+         if (took < FRAME_MS) sleep_ms((unsigned)(FRAME_MS - took));
+      }
+      free(p.px);
+      video_close(v);
+   }
+   mutex_lock(&workers_mu);
+   streams--;
+   mutex_unlock(&workers_mu);
+}
+
+static void route_video(Reply *r, Conn *c, const char *method, const char *path, const char *query) {
+   if (strcmp(method, "GET")) {
+      reply_error(r, 405, "Method Not Allowed", "Use GET here.");
+      return;
+   }
+   if (!strcmp(path, "/api/video")) {
+      Buf b = {0};
+      video_list_json(&b);
+      reply_json(r, &b);
+      return;
+   }
+   char id[1024] = {0}, w[16] = "1280";
+   query_get(query, "id", id, sizeof id);
+   query_get(query, "w", w, sizeof w);
+   int max_w = atoi(w);
+   if (!id[0] || max_w < 64 || max_w > 1920) {
+      reply_error(r, 400, "Bad Request", "Which picture, and how wide (64 to 1920)?");
+      return;
+   }
+   stream_video(r, c, id, (uint32_t)max_w);
+}
+
 static void route(Reply *r, Conn *c) {
    char *split = NULL;
    uint64_t until = now_ms() + HEAD_DEADLINE_MS;
@@ -1812,6 +1890,10 @@ static void route(Reply *r, Conn *c) {
       route_control(r, c, method, path, query);
       return;
    }
+   if (!strcmp(path, "/api/video") || !strcmp(path, "/api/video/stream")) {
+      route_video(r, c, method, path, query);
+      return;
+   }
    if (!strcmp(path, "/api/params")) {
       char id[1024] = {0}, rv[32] = {0}, fv[8] = {0};
       int  rate = 48000;
@@ -1867,8 +1949,7 @@ static void route(Reply *r, Conn *c) {
 
 #define MAX_WORKERS 32
 
-static Mutex workers_mu;
-static int   workers = 0;
+static int workers = 0;
 
 static void worker(void *arg) {
    Conn *c = arg;
@@ -2179,6 +2260,7 @@ int main(int argc, char **argv) {
    cond_init(&jobs_ready);
    cond_init(&jobs_done);
    mutex_init(&workers_mu);
+   video_start();
    site_setup();
    control_setup(allow_control);
 

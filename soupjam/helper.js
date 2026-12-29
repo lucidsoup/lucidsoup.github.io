@@ -202,6 +202,21 @@ export class Helper {
 
     // ---- plug-ins -------------------------------------------------------------------
 
+    /** Spout and NDI pictures there are now: { sources: [{ id, name, kind }], ndi, spout }, or null with a helper from before SoupTV. */
+    async pictures() {
+        try {
+            const j = await this._fetch('/api/video');
+            return { ndi: j.ndi === true, spout: j.spout === true, sources: (Array.isArray(j.sources) ? j.sources : []).filter(s => s && typeof s.id === 'string' && typeof s.name === 'string') };
+        } catch (e) { if (e.status === 404) return null; throw e; }
+    }
+
+    /** One of them, as a response whose body goes on and on (see feed.js). */
+    async picture(id, width, signal) {
+        const r = await fetch(this.base + '/api/video/stream?w=' + (width | 0) + '&id=' + encodeURIComponent(id), { headers: { 'x-pluginhost-token': this.token }, cache: 'no-store', credentials: 'omit', signal });
+        if (!r.ok) { let why = ''; try { why = (await r.json()).error; } catch (e) { /* no words */ } throw new Error(why || 'This picture could not be opened.'); }
+        return r.body;
+    }
+
     /** What the last look found besides plug-ins: { failed: [{ path, why }], folders, vst2 } */
     report = { failed: [], folders: [], vst2: 0 };
 

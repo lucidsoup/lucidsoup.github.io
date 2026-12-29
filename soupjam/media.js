@@ -132,20 +132,21 @@ export class Media {
 
     // ---- sharing my screen -----------------------------------------------------
 
-    async startScreen() {
+    /** Shares a picked screen or window; or this picture, when one is given (SoupTV's Spout and NDI). */
+    async startScreen(given) {
         if (this.mine) return;
-        if (!this.canShare) { this.app.toast('This browser cannot share a screen. Try Chrome, Edge or Firefox on a computer.'); return; }
+        if (!given && !this.canShare) { this.app.toast('This browser cannot share a screen. Try Chrome, Edge or Firefox on a computer.'); return; }
         if (!this.app.online()) { this.app.toast('Start or join a jam first'); return; }
         let stream;
         try {
-            stream = await navigator.mediaDevices.getDisplayMedia(PICK());
+            stream = given || await navigator.mediaDevices.getDisplayMedia(PICK());
         } catch (e) {
             if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') this.app.toast('Could not share the screen: ' + cleanText(e.message || e.name, 80));
             return;
         }
         const v = stream.getVideoTracks()[0];
         if (v) {
-            try { v.contentHint = 'detail'; } catch (e) { /* older browsers */ }
+            try { v.contentHint = given ? 'motion' : 'detail'; } catch (e) { /* older browsers */ }
             v.addEventListener('ended', () => this.stopScreen());
         }
         const ctx = this.app.audioCtx();
@@ -156,7 +157,7 @@ export class Media {
         for (const t of mix.stream.getAudioTracks()) { try { t.contentHint = 'music'; } catch (e) { /* */ } }
         this.mine = {
             stream: new MediaStream([...stream.getVideoTracks(), ...mix.stream.getAudioTracks()]),
-            calls: new Map(), retry: new Map(), surface: surfaceOf(stream),
+            calls: new Map(), retry: new Map(), surface: given ? 'feed' : surfaceOf(stream), given: given || null,
             ctx, gain, meter, src: null, track: null, soundOn: false, own: false,
         };
         this._takeSound(stream, this.mine.surface);

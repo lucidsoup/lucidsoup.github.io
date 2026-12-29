@@ -15,8 +15,8 @@ import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample,
 import { Listing, findRooms } from './rooms.js?v=5';
 import { UI } from './ui.js?v=18';
 import { AudioIn } from './input.js?v=3';
-import { Media, peak } from './media.js?v=11';
-import { Helper } from './helper.js?v=6';
+import { Media, peak } from './media.js?v=12';
+import { Helper } from './helper.js?v=7';
 import { Plugins } from './plugins.js?v=11';
 import { Stems } from './stems.js?v=4';
 import { Controller } from './apc.js?v=5';
@@ -654,7 +654,9 @@ let tv = { refresh() {} };
 function midiRoom() { return app.inRoom() ? { me: net.myId, host: users[0] && users[0].id, users, send: (to, data) => net.sendMidi(to, data) } : null; }
 
 function bindMidi() {
-    tv = bindTv({ toast: t => ui.toast(t), shares: () => [...media.tiles].map(([id, t]) => ({ id, name: t.name, stream: t.stream })) });
+    tv = bindTv({ toast: t => ui.toast(t), shares: () => [...media.tiles].filter(([id]) => id !== 'me' || !media.mine || !media.mine.given).map(([id, t]) => ({ id, name: t.name, stream: t.stream })),
+        helper, inRoom: () => app.inRoom(), onAir: () => !!(media.mine && media.mine.given),
+        air: stream => { if (media.mine && media.mine.given) media.stopScreen(); if (stream) { if (media.mine) ui.toast('Stop sharing your screen first.'); else media.startScreen(new MediaStream(stream.getVideoTracks().map(t => t.clone()))); } } });
     midiPanel = bindPanel(midi, { room: midiRoom, project: () => project, selected: () => project.tracks[ui.sel] || null });
     // It was on last time and the browser still allows it: connect without asking.
     if (midi.set.auto && navigator.permissions) {

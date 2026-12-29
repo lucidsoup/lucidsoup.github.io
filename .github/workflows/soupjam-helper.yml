@@ -46,7 +46,7 @@ jobs:
         if: matrix.os == 'windows'
         run: |
           MAKE=$(command -v make || command -v mingw32-make)
-          cd pluginhost && "$MAKE" win wintest/gainplug.clap wintest/gainvst.vst3 WINCC=gcc
+          cd pluginhost && "$MAKE" win wintest/gainplug.clap wintest/gainvst.vst3 wintest/videosend.exe WINCC=gcc
           echo "PLUGINHOST_CMD=$(cygpath -m "$PWD")/pluginhost.exe --only-scan" >> "$GITHUB_ENV"
           echo "PLUGINHOST_SCAN=$(cygpath -m "$PWD")/wintest" >> "$GITHUB_ENV"
           echo "BIN=pluginhost/pluginhost.exe" >> "$GITHUB_ENV"
@@ -69,6 +69,9 @@ jobs:
         run: node pluginhost/test/suite.mjs
       - name: A plug-in that crashes, and one that hangs, are left out
         run: node pluginhost/test/badplug.mjs
+      - name: Live pictures for SoupTV (Spout; NDI where its runtime is)
+        if: matrix.os == 'windows'
+        run: node pluginhost/test/video.mjs
       - name: The website connects only after a yes
         run: node pluginhost/test/connect.mjs
       - name: Screen control asks the person at the computer first

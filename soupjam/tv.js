@@ -1,9 +1,11 @@
 /* SoupTV: a little television that is an eye. The button slides it in, the lids open, and the
-   pupil widens until only the stream is left. It shows a screen that somebody shares in the room,
-   or a link: YouTube, Twitch, a live stream (HLS) or a video file. "Pop out" moves the picture to
+   pupil widens until only the stream is left. It shows a Spout or NDI picture (TouchDesigner,
+   Resolume, OBS; through the helper on this computer), a screen that somebody shares in the room, or a link: YouTube, Twitch, a live stream (HLS) or a video file. "Pop out" moves the picture to
    a normal window; closing that window brings it back.
 
    A shared screen's sound already comes through the jam's mix, so it is mute here. */
+
+import { openFeed } from './feed.js?v=1';
 
 const KEY = 'soupjam.tv.v1';
 /** What SoupTV shows when nobody picked anything: a link, or '' for none. */
@@ -35,10 +37,20 @@ export function lids(open) {
     return 'polygon(' + pts.map(([x, y]) => (50 + x * 50).toFixed(2) + '% ' + (50 + y * 50).toFixed(2) + '%').join(', ') + ')';
 }
 
-/** h: { shares() -> [{ id, name, stream }], toast(text) } */
+/** Which channel is on when nobody chose: SoupTV by name, else a friend's screen, the link, the only picture there is, my own screen. */
+export function choose(want, shares, feeds, link) {
+    const all = [...feeds.map(f => 'feed:' + f.id), ...shares.map(s => 'share:' + s.id), ...(link ? ['link'] : [])];
+    if (all.includes(want)) return want;
+    const tv = feeds.find(f => /soup[ _-]?tv/i.test(f.name)), friend = shares.find(s => s.id !== 'me');
+    const real = feeds.filter(f => !/\(Remote Connection \d+\)$/.test(f.name));       // NDI's own tools announce these, empty
+    return tv ? 'feed:' + tv.id : friend ? 'share:' + friend.id : link ? 'link' : real.length === 1 ? 'feed:' + real[0].id : shares.length ? 'share:' + shares[0].id : '';
+}
+
+/** h: { helper, inRoom(), onAir(), air(stream | null), shares() -> [{ id, name, stream }], toast(text) } */
 export function bindTv(h) {
     const $ = id => document.getElementById(id), tv = $('tv'), eye = $('tv-eye'), screen = $('tv-screen'), pick = $('tv-pick');
-    let set = {}, open = false, now = '', pop = null, media = null, timer = 0, sig = '';
+    let set = {}, open = false, now = '', pop = null, media = null, timer = 0, sig = '', feeds = [], can = null, asked = -1e9, feed = null;
+    const dead = new Map();                              // pictures that ended or never came -> when to try them again
     try { set = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* nothing saved */ }
     set = { link: typeof set.link === 'string' ? set.link : CHANNEL, vol: set.vol >= 0 && set.vol <= 1 ? set.vol : 0.8, want: '' };
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ link: set.link, vol: set.vol })); } catch (e) { /* full */ } };
@@ -46,26 +58,74 @@ export function bindTv(h) {
     eye.style.setProperty('--open', lids(1));
     const say = t => { $('tv-say').textContent = t; };
 
-    /** What to show: what was picked, else a shared screen, else the link. */
     const source = () => {
-        const all = h.shares(), got = all.find(s => 'share:' + s.id === set.want) || (set.want === 'link' ? null : all.find(s => s.id !== 'me') || (set.link ? null : all[0]));
-        if (got) return { key: 'share:' + got.id, name: got.name, stream: got.stream };
-        const t = set.link && tune(set.link, location.hostname);
-        return t ? { key: 'link', ...t } : { key: '', name: '' };
+        const t = performance.now(), shares = h.shares(), key = choose(set.want, shares, feeds.filter(f => !(dead.get(f.id) > t)), set.link);
+        if (key.startsWith('feed:')) {
+            const id = key.slice(5), name = (feeds.find(f => f.id === id) || {}).name || '';
+            if (!feed || feed.id !== id) tuneIn(id);
+            return { key, name, feed: true, stream: feed.stream, wait: !feed.stream };
+        }
+        dropFeed();
+        const got = shares.find(s => 'share:' + s.id === key);
+        if (got) return { key, name: got.name, stream: got.stream };
+        const link = key && tune(set.link, location.hostname);
+        return link ? { key: 'link', ...link } : { key: '', name: '' };
     };
+
+    // ---- Spout and NDI, through the helper ----
+    function tuneIn(id) {
+        dropFeed();
+        const mine = feed = { id, stream: null, stop() {} };
+        openFeed(h.helper, id, 1280).then(f => {
+            if (feed !== mine) return f.stop();
+            Object.assign(mine, { stream: f.stream, stop: f.stop });
+            f.done.then(why => { if (feed === mine) lose(id, why || 'SoupTV: that picture ended.'); });
+            refresh();
+        }, e => { if (feed === mine) lose(id, set.want === 'feed:' + id ? 'SoupTV: ' + e.message : ''); });
+    }
+    /** Something else comes on. NDI lists a program that crashed for a while longer, so this one rests a bit. */
+    function lose(id, why) {
+        dropFeed();
+        dead.set(id, performance.now() + 15000);
+        if (why) h.toast(why);
+        refresh();
+    }
+    function dropFeed() {
+        if (!feed) return;
+        const f = feed;
+        feed = null;
+        if (h.onAir()) h.air(null);
+        f.stop();
+    }
+    async function look() {
+        if (performance.now() - asked < 3000 || !h.helper.present) return;
+        asked = performance.now();
+        try {
+            const p = await h.helper.pictures();
+            can = p;
+            const next = p ? p.sources : [];
+            // NDI may miss a source for a moment: the one that plays stays in the list.
+            if (feed && feed.stream && !next.some(f => f.id === feed.id)) next.push(...feeds.filter(f => f.id === feed.id));
+            feeds = next;
+        } catch (e) { /* the helper is away: the next look tells */ }
+        asked = performance.now();
+        refresh();
+    }
+    const where = () => (can ? 'Start a Spout Out or NDI Out in TouchDesigner and it shows up here. Or paste a link.' : h.helper.present ? 'Paste a link, or share a screen in the room. Spout and NDI need the newest helper.' : 'Paste a link, or share a screen in the room. Spout and NDI work in the SoupJam app.');
 
     /** Puts the picture in the eye, or in the window that was popped out. */
     function show(src) {
         const doc = pop ? pop.document : document, to = pop ? doc.getElementById('tv-pop') : screen;
         clear();
+        if (src.wait) src = { ...src, key: '' };
         screen.classList.toggle('empty', !src.key || !!pop);
-        screen.dataset.say = pop ? 'Popped out' : src.key ? '' : 'Nothing on yet';
+        screen.dataset.say = pop ? 'Popped out' : src.key ? '' : src.wait ? 'Tuning in…' : 'Nothing on yet';
         if (pop) doc.title = src.key ? 'SoupTV · ' + src.name : 'SoupTV';
         if (pop) to.textContent = src.key ? '' : 'Nothing on yet';
         $('tv-vol').hidden = !src.key || !!src.stream || src.kind === 'frame';
         $('tv-pop-btn').textContent = pop ? 'Back into the eye' : 'Pop out';
-        if (!src.key) { say(set.link ? 'That link is not something SoupTV can play.' : 'Paste a link, or share a screen in the room.'); return; }
-        say(src.stream ? 'Its sound is in the jam’s mix.' : '');
+        if (!src.key) { say(src.wait ? '' : where()); return; }
+        say(src.feed ? 'Picture only: Spout and NDI bring no sound here.' : src.stream ? 'Its sound is in the jam’s mix.' : '');
         if (src.kind === 'frame') {
             media = doc.createElement('iframe');
             media.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
@@ -100,8 +160,9 @@ export function bindTv(h) {
 
     function refresh() {
         if (pop && pop.closed) { pop = null; now = '?'; if (!open) toggle(true); }
-        if (!open && !pop) return;
-        const all = h.shares(), src = source(), list = [...all.map(s => ['share:' + s.id, s.name]), ...(set.link ? [['link', 'My link']] : [])], next = JSON.stringify(list);
+        if (!open && !pop) { if (feed && !h.onAir()) dropFeed(); return; }
+        look();
+        const all = h.shares(), src = source(), list = [...feeds.map(f => ['feed:' + f.id, (f.id.startsWith('ndi:') ? 'NDI · ' : 'Spout · ') + f.name]), ...all.map(s => ['share:' + s.id, s.name]), ...(set.link ? [['link', 'My link']] : [])], next = JSON.stringify(list);
         if (next !== sig) {
             sig = next;
             pick.textContent = '';
@@ -109,7 +170,11 @@ export function bindTv(h) {
             pick.hidden = list.length < 2;
         }
         if (document.activeElement !== pick) pick.value = src.key;
-        const key = src.key + (src.url || '') + (src.stream ? src.stream.id : '');
+        const air = $('tv-air'), on = h.onAir();
+        air.hidden = !src.feed || !src.stream || !h.inRoom();
+        air.setAttribute('aria-pressed', String(on));
+        air.textContent = on ? 'Stop showing' : 'Show the room';
+        const key = src.key + can?.ndi + (src.url || '') + (src.stream ? src.stream.id : '');
         if (key === now) return;
         // Another channel: the eye blinks.
         const first = now === '';
@@ -158,8 +223,9 @@ export function bindTv(h) {
     $('tv-close').addEventListener('click', () => { toggle(false); $('tv-btn').focus(); });
     $('tv-big').addEventListener('click', () => { const b = tv.classList.toggle('big'); $('tv-big').textContent = b ? 'Smaller' : 'Bigger'; tv.style.left = tv.style.top = ''; });
     $('tv-pop-btn').addEventListener('click', popOut);
+    $('tv-air').addEventListener('click', () => { h.air(h.onAir() ? null : feed && feed.stream); refresh(); });
     eye.addEventListener('click', () => { if (media && media.tagName === 'VIDEO' && media.paused) media.play().then(() => say(''), () => {}); });
-    pick.addEventListener('change', () => { set.want = pick.value; pick.blur(); refresh(); });
+    pick.addEventListener('change', () => { set.want = pick.value; dead.delete(pick.value.slice(5)); pick.blur(); refresh(); });
     $('tv-vol').addEventListener('input', e => { set.vol = +e.target.value; if (media && media.tagName === 'VIDEO') media.volume = set.vol; save(); });
     $('tv-vol').value = set.vol;
     $('tv-link').value = set.link;
@@ -186,6 +252,6 @@ export function bindTv(h) {
         tv.style.top = Math.max(0, Math.min(innerHeight - 60, e.clientY - grab.y)) + 'px';
     });
     for (const ev of ['pointerup', 'pointercancel']) $('tv-top').addEventListener(ev, () => { grab = null; tv.classList.remove('moved'); });
-    addEventListener('pagehide', () => { if (pop) pop.close(); });
+    addEventListener('pagehide', () => { if (pop) pop.close(); if (feed) feed.stop(); });
     return { refresh };
 }
