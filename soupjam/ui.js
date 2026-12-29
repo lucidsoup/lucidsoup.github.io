@@ -535,18 +535,35 @@ export class UI {
         const draw = () => {
             const q = find.value.trim().toLowerCase();
             list.textContent = '';
-            const shown = all.filter(x => !q || (x.name + ' ' + x.vendor).toLowerCase().includes(q)).slice(0, 200);
-            if (!shown.length) list.append(el('p', { class: 'hint', text: all.length ? 'Nothing matches.' : 'The helper found no ' + (slot === 'inst' ? 'instruments' : 'effects') + '. If they are in a folder of their own, drag it onto Start SoupJam (Windows) or see START-HERE.txt.' }));
+            const shown = all.filter(x => !q || (x.name + ' ' + x.vendor).toLowerCase().includes(q));
+            if (!shown.length) list.append(el('p', { class: 'hint', text: all.length ? 'Nothing matches.' : 'No ' + (slot === 'inst' ? 'instruments' : 'effects') + ' found on this computer.' }));
             for (const x of shown) {
                 list.append(el('button', { class: 'plug-choice', type: 'button', onclick: () => { dlg.hidden = true; P.choose(trackId, slot, x); } }, [
                     el('b', { text: x.name }), el('span', { class: 'hint', text: [x.vendor, x.format.toUpperCase()].filter(Boolean).join(' · ') }),
                 ]));
             }
         };
+        this._plugReport(P);
         find.value = '';
         find.oninput = draw;
         draw();
         find.focus();
+    }
+
+    /** Under the list: what was not found, why, and what to do about it. */
+    _plugReport(P) {
+        const box = $('#plug-report'), r = P.helper.report, app = /SoupJamApp/.test(navigator.userAgent) && P.helper.own;
+        box.textContent = '';
+        const add = (title, ...kids) => box.append(el('details', { class: 'howto' }, [el('summary', { text: title }), ...kids]));
+        const base = p => String(p).split(/[\\/]/).pop();
+        if (r.failed.length) add(r.failed.length + (r.failed.length === 1 ? ' plug-in' : ' plug-ins') + ' could not be opened',
+            el('ul', {}, r.failed.slice(0, 100).map(f => el('li', { title: f.path }, [el('b', { text: base(f.path) }), document.createTextNode(': ' + f.why)]))));
+        add('A plug-in is missing?', el('ul', {}, [
+            el('li', { text: 'SoupJam plays VST3 and CLAP plug-ins, 64-bit. ' + (r.vst2 ? 'There are also older .dll files here (VST2), which it cannot open. Install the VST3 version of those.' : 'Older VST2 plug-ins do not work. Install the VST3 version.') }),
+            ...(r.folders.length ? [el('li', { text: 'It looked in: ' + r.folders.join(', ') })] : []),
+            el('li', { text: app ? 'In another folder: push Add a folder. Just installed: push Look again.' : 'In another folder: drag that folder onto Start SoupJam one time (Windows), or see START-HERE.txt. Just installed: start the helper again.' }),
+        ]));
+        if (app) for (const [text, what] of [['Look again', 'rescan'], ['Add a folder…', 'add-folder']]) box.append(el('button', { class: 'small', type: 'button', text, onclick: () => { $('#plug-picker').hidden = true; window.open('/soupjam-app/' + what); } }));
     }
 
     renderUsers(users) {

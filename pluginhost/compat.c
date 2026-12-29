@@ -327,6 +327,10 @@ void *lib_open(const char *path) {
       if (k < 0) k = 0;
       FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, e, 0,
                      lib_err + k, (DWORD)(sizeof lib_err - (size_t)k), NULL);
+      if (e == ERROR_BAD_EXE_FORMAT)
+         snprintf(lib_err, sizeof lib_err, "it is a 32-bit plug-in; install its 64-bit version (error 193)");
+      if (e == ERROR_MOD_NOT_FOUND)
+         snprintf(lib_err, sizeof lib_err, "a file it needs is missing, often the Microsoft Visual C++ runtime (error 126)");
       for (char *p = lib_err; *p; p++)
          if (*p == '\r' || *p == '\n') *p = ' ';
    }

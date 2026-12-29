@@ -202,7 +202,14 @@ export class Helper {
 
     // ---- plug-ins -------------------------------------------------------------------
 
-    async plugins() { const j = await this._fetch('/api/plugins'); return Array.isArray(j.plugins) ? j.plugins : []; }
+    /** What the last look found besides plug-ins: { failed: [{ path, why }], folders, vst2 } */
+    report = { failed: [], folders: [], vst2: 0 };
+
+    async plugins() {
+        const j = await this._fetch('/api/plugins'), list = v => (Array.isArray(v) ? v : []);
+        this.report = { failed: list(j.failed), folders: list(j.folders), vst2: +j.vst2 || 0 };
+        return list(j.plugins);
+    }
 
     params(id, rate) { return this._fetch('/api/params?id=' + encodeURIComponent(id) + '&rate=' + (rate | 0) + '&fresh=1'); }
 

@@ -37,6 +37,7 @@ extern int64_t song_pos;
 // ---------------------------------------------------------------- small stuff
 
 void  say(const char *fmt, ...);
+void  skipped(const char *path, const char *why);  // a plugin file that gave nothing, and why
 void *xmalloc(size_t n);
 char *xstrdup(const char *s);
 bool  is_dir(const char *p);

@@ -117,7 +117,9 @@ export class Plugins {
     /** Instruments or effects this computer has, for the picker. */
     async choices(kind) {
         const list = this.list || await this.scan();
-        return list.filter(p => (kind === 'inst' ? isInstrument(p) : !isInstrument(p)));
+        // One that does not say what it is could be either.
+        const unsure = p => !p.features || p.features === 'audio-effect';
+        return list.filter(p => (kind === 'inst' ? isInstrument(p) || unsure(p) : !isInstrument(p)));
     }
 
     /** Puts a plug-in in a slot ('inst', or an effect index) and renders here from now on. */

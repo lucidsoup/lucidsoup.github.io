@@ -119,19 +119,19 @@ static void scan(const char *bundle, const Backend *self) {
 
    void *lib = lib_open(dso);
    if (!lib) {
-      say("  skipped %s: %s", bundle, lib_error());
+      skipped(bundle, lib_error());
       free(dso);
       return;
    }
    const clap_plugin_entry_t *entry = lib_sym(lib, "clap_entry");
    if (!entry || !entry->init || !entry->get_factory) {
-      say("  skipped %s: no clap_entry", bundle);
+      skipped(bundle, "no clap_entry");
       lib_close(lib);
       free(dso);
       return;
    }
    if (!entry->init(bundle)) {
-      say("  skipped %s: entry init() refused", bundle);
+      skipped(bundle, "entry init() refused");
       lib_close(lib);
       free(dso);
       return;

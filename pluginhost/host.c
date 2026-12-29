@@ -72,7 +72,11 @@ char *xstrdup(const char *s) {
 }
 bool ends_with(const char *s, const char *suf) {
    size_t a = strlen(s), b = strlen(suf);
+#if defined(_WIN32)
+   return a >= b && !_stricmp(s + a - b, suf);  // Thing.VST3 is one too
+#else
    return a >= b && !strcmp(s + a - b, suf);
+#endif
 }
 
 char *path_join(const char *dir, const char *name) {
@@ -217,6 +221,7 @@ typedef struct {
    uint64_t       stamp;
    char          *text;  // what the probe wrote: one line per plugin
    bool           known; // text came from the notes of an earlier start
+   bool           slow;  // nothing came out in time: worth a second, longer look
 } Bundle;
 
 static Bundle *bundles = NULL;
@@ -225,6 +230,21 @@ static char   *self_path = NULL;
 static FILE   *probe_out = NULL;
 
 static bool probing(void) { return probe_out != NULL; }
+
+// Why a file gave no plugin. In a probe it goes into the notes as a "!" line, so
+// the page can say it; a line without tabs is no plugin to read_found.
+void skipped(const char *path, const char *why) {
+   say("  skipped %s: %s", path, why);
+   if (!probe_out) return;
+   fputc('!', probe_out);
+   for (const char *s = why; *s; s++) fputc((unsigned char)*s < 0x20 ? ' ' : *s, probe_out);
+   fputc('\n', probe_out);
+   fflush(probe_out);
+}
+
+// The folders that were looked in, and how many older VST2 files (.dll) lie there.
+static char *looked[256];
+static int   nlooked = 0, vst2_n = 0;
 
 static void bundle_add(const char *path, const Backend *be) {
    for (int i = 0; i < nbundles; i++)
@@ -264,6 +284,10 @@ static void scan_dir(const char *dir, int depth) {
          bundle_add(p, owner);
       else if (is_dir(p))
          scan_dir(p, depth + 1);
+#if defined(_WIN32)
+      else if (ends_with(name, ".dll"))
+         vst2_n++;
+#endif
       free(p);
    }
    dir_close(d);
@@ -275,9 +299,10 @@ static void scan_one(const char *path) {
          bundle_add(path, backends[i]);
          return;
       }
-   if (is_dir(path))
+   if (is_dir(path)) {
+      if (nlooked < 256) looked[nlooked++] = xstrdup(path);
       scan_dir(path, 0);
-   else
+   } else
       say("  not a directory, a .clap or a .vst3: %s", path);
 }
 
@@ -324,6 +349,14 @@ static void read_found(const Bundle *b) {
    free(copy);
 }
 
+static bool path_same(const char *a, const char *b) {
+#if defined(_WIN32)
+   return !_stricmp(a, b);
+#else
+   return !strcmp(a, b);
+#endif
+}
+
 static char *slurp(const char *path) {
    FILE *f = file_open(path, "rb");
    if (!f) return NULL;
@@ -336,18 +369,23 @@ static char *slurp(const char *path) {
 }
 
 #define PROBE_MS 25000
+#define PROBE_AGAIN_MS 60000
+#define AGAIN_FOR_MS 120000
 #define PROBERS 6
 #define NOTES_HEAD "soupjam-plugins 1\n"
 
 static Mutex probe_mu;
 static int   probe_next = 0, probe_left = 0;
+static bool  probe_again = false;    // the second, slower look at what gave nothing
+static uint64_t probe_until = 0;
 static char *probe_dir = NULL;
 
 static void prober(void *arg) {
    (void)arg;
    for (;;) {
       mutex_lock(&probe_mu);
-      while (probe_next < nbundles && bundles[probe_next].text) probe_next++;
+      while (probe_next < nbundles && !(probe_again ? bundles[probe_next].slow : !bundles[probe_next].text)) probe_next++;
+      if (probe_again && now_ms() > probe_until) probe_next = nbundles;
       int i = probe_next < nbundles ? probe_next++ : -1;
       if (i < 0) probe_left--;
       mutex_unlock(&probe_mu);
@@ -355,12 +393,18 @@ static void prober(void *arg) {
       char name[64];
       snprintf(name, sizeof name, "probe-%d-%d.txt", port, i);
       char *out = path_join(probe_dir, name);
-      run_probe(self_path, bundles[i].path, out, PROBE_MS);
+      run_probe(self_path, bundles[i].path, out, probe_again ? PROBE_AGAIN_MS : PROBE_MS);
       char *t = slurp(out);
       file_remove(out);
       free(out);
-      if (!t || !t[0]) say("  no usable plugin in %s", bundles[i].path);
-      bundles[i].text = t ? t : xstrdup("");
+      bundles[i].slow = !t || !t[0];
+      if (bundles[i].slow) {
+         free(t);
+         t = xstrdup("!it crashed or did not answer while it opened\n");
+      }
+      if (!strchr(t, '\t')) say("  no usable plugin in %s", bundles[i].path);
+      free(bundles[i].text);
+      bundles[i].text = t;
    }
 }
 
@@ -383,7 +427,8 @@ static void notes_read(const char *file) {
       }
       uint64_t stamp = strtoull(p + 1, NULL, 16);
       for (int i = 0; i < nbundles; i++)
-         if (!bundles[i].text && bundles[i].stamp == stamp && !strcmp(bundles[i].path, tab + 1)) {
+         // Nothing at all noted: an older helper gave up on it without a reason. Look again.
+         if (next > body && !bundles[i].text && bundles[i].stamp == stamp && !strcmp(bundles[i].path, tab + 1)) {
             char *t = xmalloc((size_t)(next - body) + 1);
             memcpy(t, body, (size_t)(next - body));
             t[next - body] = 0;
@@ -405,12 +450,34 @@ static void notes_write(const char *file) {
    fclose(f);
 }
 
+static void probe_all(int probers) {
+   probe_next = 0;
+   probe_left = probers;
+   for (int i = 0; i < probers; i++)
+      if (!thread_start(prober, NULL)) {
+         mutex_lock(&probe_mu);
+         probe_left--;
+         mutex_unlock(&probe_mu);
+      }
+   for (bool busy = true; busy;) {
+      sleep_ms(50);
+      mutex_lock(&probe_mu);
+      busy = probe_left > 0;
+      mutex_unlock(&probe_mu);
+   }
+}
+
 static void scan_all(char **extra, int nextra, bool usual, bool rescan) {
    for (int i = 0; usual && i < NBACKENDS; i++) {
       char *dirs[256];
       int   n = backends[i]->dirs(dirs, 256);
       for (int k = 0; k < n; k++) {
-         if (is_dir(dirs[k])) scan_dir(dirs[k], 0);
+         bool again = !is_dir(dirs[k]);
+         for (int j = 0; j < nlooked && !again; j++) again = path_same(looked[j], dirs[k]);
+         if (!again && nlooked < 256) {
+            looked[nlooked++] = xstrdup(dirs[k]);
+            scan_dir(dirs[k], 0);
+         }
          free(dirs[k]);
       }
    }
@@ -430,18 +497,16 @@ static void scan_all(char **extra, int nextra, bool usual, bool rescan) {
       say("pluginhost: looking at %d new or changed plugin file%s. The first time takes a while.",
           fresh, fresh == 1 ? "" : "s");
       mutex_init(&probe_mu);
-      probe_left = PROBERS;
-      for (int i = 0; i < PROBERS; i++)
-         if (!thread_start(prober, NULL)) {
-            mutex_lock(&probe_mu);
-            probe_left--;
-            mutex_unlock(&probe_mu);
-         }
-      for (bool busy = true; busy;) {
-         sleep_ms(50);
-         mutex_lock(&probe_mu);
-         busy = probe_left > 0;
-         mutex_unlock(&probe_mu);
+      probe_all(PROBERS);
+      // On a cold start six at a time, with a virus scanner reading along, a big
+      // plugin can miss its time. Two at a time and longer, it usually makes it.
+      bool slow = false;
+      for (int i = 0; i < nbundles; i++) slow = slow || bundles[i].slow;
+      if (slow) {
+         say("pluginhost: looking once more at the ones that did not answer…");
+         probe_again = true;
+         probe_until = now_ms() + AGAIN_FOR_MS;
+         probe_all(2);
       }
       if (usual) notes_write(notes);
    }
@@ -457,6 +522,7 @@ static int probe_main(const char *path, const char *out) {
    plugin_thread_init();
    for (int i = 0; i < NBACKENDS; i++)
       if (backends[i]->claims(path)) backends[i]->scan(path, backends[i]);
+   if (!ftell(probe_out)) skipped(path, "there is no plug-in in it");   // came back, so not a crash
    fclose(probe_out);
    quit_now(0);
    return 0;
@@ -1143,7 +1209,27 @@ static void route_plugins(Reply *r) {
       buf_json(&b, found[i].bundle);
       buf_str(&b, "}");
    }
-   buf_str(&b, "]}");
+   buf_str(&b, "],\"failed\":[");
+   for (int i = 0, n = 0; i < nbundles; i++) {
+      const char *t = bundles[i].text;
+      if (!t || strchr(t, '\t')) continue;
+      char why[300];
+      size_t len = t[0] == '!' ? strcspn(t + 1, "\n") : 0;
+      if (len >= sizeof why) len = sizeof why - 1;
+      if (len) memcpy(why, t + 1, len);
+      why[len] = 0;
+      buf_str(&b, n++ ? ",{\"path\":" : "{\"path\":");
+      buf_json(&b, bundles[i].path);
+      buf_str(&b, ",\"why\":");
+      buf_json(&b, len ? why : "there is no plug-in in it");
+      buf_str(&b, "}");
+   }
+   buf_str(&b, "],\"folders\":[");
+   for (int i = 0; i < nlooked; i++) {
+      if (i) buf_str(&b, ",");
+      buf_json(&b, looked[i]);
+   }
+   buf_fmt(&b, "],\"vst2\":%d}", vst2_n);
    reply_json(r, &b);
 }
 

@@ -259,13 +259,18 @@ async function open() {
 
     win = new BrowserWindow({
         width: 1400, height: 900, minWidth: 380, minHeight: 500, title: 'SoupJam', backgroundColor: '#15101d',
-        icon: MAC ? undefined : path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
+        icon: MAC ? undefined : path.join(__dirname, 'icon.png'),
         // The song keeps its time when the window is behind a DAW.
         webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
     });
     const wc = win.webContents;
     wc.setUserAgent(wc.getUserAgent() + ' SoupJamApp/' + app.getVersion());
-    wc.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
+    wc.setWindowOpenHandler(({ url }) => {
+        // Two buttons in the page's plug-in list stand for two items of the menu.
+        const own = mine(url) && /^\/soupjam-app\/([a-z-]+)$/.exec(new URL(url).pathname);
+        if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
+        return { action: 'deny' };
+    });
     wc.on('will-navigate', e => { if (!mine(e.url)) { e.preventDefault(); outside(e.url); } });
     wc.on('will-redirect', e => { if (!mine(e.url)) e.preventDefault(); });
     win.on('closed', () => { win = null; });

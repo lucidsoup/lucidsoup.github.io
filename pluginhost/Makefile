@@ -85,8 +85,11 @@ test: pluginhost test/gainplug.clap test/gainvst.vst3 test/toneplug.clap
 
 win: pluginhost.exe
 
-pluginhost.exe: $(SRC) $(HDRS)
-	$(WINCC) $(WIN_CFLAGS) $(CPPFLAGS) -o $@ $(SRC) $(WIN_LIBS)
+# windows.manifest: without it plugins that use modern Windows controls do not load.
+WINRES     ?= $(if $(findstring mingw32-gcc,$(WINCC)),x86_64-w64-mingw32-windres,windres)
+pluginhost.exe: $(SRC) $(HDRS) windows.rc windows.manifest
+	$(WINRES) -O coff windows.rc windows.res.o
+	$(WINCC) $(WIN_CFLAGS) $(CPPFLAGS) -o $@ $(SRC) windows.res.o $(WIN_LIBS)
 
 # The same two fixtures as Windows DLLs. They live in wintest/, outside the
 # folder the Linux suite scans, so they never overwrite or confuse the Linux

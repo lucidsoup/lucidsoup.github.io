@@ -13,11 +13,11 @@ import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cle
 import { Engine, renderWav } from './audio.js?v=7';
 import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=11';
 import { Listing, findRooms } from './rooms.js?v=2';
-import { UI } from './ui.js?v=14';
+import { UI } from './ui.js?v=15';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=10';
-import { Helper } from './helper.js?v=5';
-import { Plugins } from './plugins.js?v=7';
+import { Helper } from './helper.js?v=6';
+import { Plugins } from './plugins.js?v=8';
 import { Stems } from './stems.js?v=2';
 import { Controller } from './apc.js?v=3';
 import { Midi, bindPanel } from './midi.js?v=1';

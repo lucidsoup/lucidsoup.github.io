@@ -637,24 +637,27 @@ static bool hex_cid(const char *hex, Steinberg_TUID out) {
 
 static void scan(const char *bundle, const Backend *self) {
    char *dso = resolve_dso(bundle);
-   if (!dso) return;
+   if (!dso) {
+      skipped(bundle, "it has no version for this kind of computer");
+      return;
+   }
    if (verbose) say("  opening %s", dso);
 
    void *lib = lib_open(dso);
    if (!lib) {
-      say("  skipped %s: %s", bundle, lib_error());
+      skipped(bundle, lib_error());
       free(dso);
       return;
    }
    GetFactoryFn getfac = (GetFactoryFn)lib_sym(lib, "GetPluginFactory");
    if (!getfac) {
-      say("  skipped %s: no GetPluginFactory", bundle);
+      skipped(bundle, "no GetPluginFactory");
       lib_close(lib);
       free(dso);
       return;
    }
    if (!module_enter(lib, dso)) {
-      say("  skipped %s: module entry refused", bundle);
+      skipped(bundle, "module entry refused");
       lib_close(lib);
       free(dso);
       return;
