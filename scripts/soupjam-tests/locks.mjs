@@ -1,6 +1,6 @@
 // Locked tracks: which changes are refused, and from whom. node locks.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
-const { applyOp, lockedFor, newProject, sanitizeProject, makeTrack } = await import(process.argv[2] + '/state.js?v=4');
+const { applyOp, lockedFor, newProject, sanitizeProject, makeTrack } = await import(process.argv[2] + '/state.js?v=5');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 const p = newProject(), id = 'tbass';
 applyOp(p, { t: 'lock', id, lock: { id: 'mia', name: 'Mia', evil: 1 } });

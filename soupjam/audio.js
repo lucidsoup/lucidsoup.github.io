@@ -5,7 +5,7 @@
    host's clock (see net.js) into AudioContext time, so everyone hears step N at
    the same wall-clock moment, give or take the clock-sync error (a few ms). */
 
-import { STEPS_PER_BAR, loopSteps } from './state.js?v=4';
+import { STEPS_PER_BAR, loopSteps } from './state.js?v=5';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Concert pitch here is A4 = 432 Hz, for every instrument SoupJam plays. VST3
@@ -98,6 +98,7 @@ export class Engine {
         for (const id of p.order) {
             const t = p.tracks[id];
             let ch = this.chans.get(id);
+            const fresh = !ch;
             if (!ch) ch = this._channel(id);
             if (ch.type !== t.type) ch.type = t.type;
             const audible = !t.mute && (!anySolo || t.solo);
@@ -106,7 +107,12 @@ export class Engine {
             ch.pan.pan.setTargetAtTime(t.mix.pan, now, 0.015);
             ch.dly.gain.setTargetAtTime(t.mix.delay * 0.8, now, 0.02);
             ch.rev.gain.setTargetAtTime(t.mix.verb * 0.9, now, 0.02);
+            // Drums come in as two channels, so a drum can sit left or right. This keeps the
+            // level and the track's own Pan exactly as they are for one channel.
+            const trim = t.type === 'drum' ? 1 / (2 * Math.cos((1 - Math.abs(t.mix.pan)) * Math.PI / 4)) : 1;
+            if (fresh) ch.trim.gain.value = trim; else ch.trim.gain.setTargetAtTime(trim, now, 0.015);
             if (t.type === 'drum') {
+                if (t.rows) t.rows.forEach((r, i) => this._rowSet(ch, i, r, now));
                 ch.tone.frequency.setTargetAtTime(900 * Math.pow(2, t.p.tone * 4.5), now, 0.02);
                 if (ch.drive !== t.p.drive) {
                     ch.drive = t.p.drive;
@@ -181,19 +187,36 @@ export class Engine {
         const ch = {
             input: ctx.createGain(), shaper: ctx.createWaveShaper(), tone: ctx.createBiquadFilter(),
             pan: ctx.createStereoPanner(), vol: ctx.createGain(), dly: ctx.createGain(), rev: ctx.createGain(),
-            drive: 0, type: '', meter: ctx.createAnalyser(),
+            drive: 0, type: '', meter: ctx.createAnalyser(), trim: ctx.createGain(), rows: [],
         };
         ch.tone.type = 'lowpass';
         ch.tone.frequency.value = 20000;
         ch.vol.gain.value = 0;
         ch.meter.fftSize = 256;
-        ch.input.connect(ch.shaper).connect(ch.tone).connect(ch.pan).connect(ch.vol);
+        ch.input.connect(ch.shaper).connect(ch.tone).connect(ch.trim).connect(ch.pan).connect(ch.vol);
         ch.vol.connect(this.bus);
         ch.vol.connect(ch.dly).connect(this.delayIn);
         ch.vol.connect(ch.rev).connect(this.verbIn);
         ch.vol.connect(ch.meter);
         this.chans.set(id, ch);
         return ch;
+    }
+
+    /** The channel of one drum: low, mid, high, volume, pan. */
+    _rowSet(ch, i, r, now) {
+        const ctx = this.ctx;
+        let c = ch.rows[i];
+        const first = !c;
+        if (first) {
+            const eq = (type, f) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; return b; };
+            c = ch.rows[i] = { in: ctx.createGain(), lo: eq('lowshelf', 200), mid: eq('peaking', 1000), hi: eq('highshelf', 5000), vol: ctx.createGain(), pan: ctx.createStereoPanner() };
+            c.mid.Q.value = 0.7;
+            c.in.connect(c.lo).connect(c.mid).connect(c.hi).connect(c.vol).connect(c.pan).connect(ch.input);
+        }
+        const put = (p, v) => { if (first) p.value = v; else p.setTargetAtTime(v, now, 0.015); };
+        for (const k of ['lo', 'mid', 'hi']) put(c[k].gain, r[k]);
+        put(c.vol.gain, r.mute ? 0 : (r.vol / 0.8) ** 2 * Math.SQRT2);     // the panner takes 3 dB in the middle
+        put(c.pan.pan, r.pan);
     }
 
     /** Peak level of a track's channel, 0..1, for the UI meters. */
@@ -292,7 +315,7 @@ export class Engine {
     trigger(tr, row, t, dur, vel) {
         const ch = this.chans.get(tr.id) || this._channel(tr.id);
         if (tr.type === 'plugin') return;   // heard through its rendered loop only
-        if (tr.type === 'drum') this._drum(tr, ch.input, row, t, vel);
+        if (tr.type === 'drum') this._drum(tr, ch.rows[row] ? ch.rows[row].in : ch.input, row, t, vel);
         else if (tr.type === 'synth') this._synth(tr.p, ch.input, row, t, dur, vel);
         else this._sample(tr, ch.input, row, t, dur, vel);
     }
@@ -301,7 +324,7 @@ export class Engine {
     hold(tr, row, vel) {
         if (tr.type === 'plugin') return null;
         const ch = this.chans.get(tr.id) || this._channel(tr.id), t = this.ctx.currentTime + 0.002;
-        if (tr.type === 'drum') { this._drum(tr, ch.input, row, t, vel); return null; }
+        if (tr.type === 'drum') { this._drum(tr, ch.rows[row] ? ch.rows[row].in : ch.input, row, t, vel); return null; }
         return (tr.type === 'synth' ? this._synth(tr.p, ch.input, row, t, 60, vel) : this._sample(tr, ch.input, row, t, 60, vel)) || null;
     }
 

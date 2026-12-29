@@ -8,7 +8,7 @@
    Times are performance.now() milliseconds, which is also what Web MIDI uses. The
    APC40 is not ours: apc.js has it. Nothing here touches the page except bindPanel(). */
 
-import { ROWS, loopSteps } from './state.js?v=4';
+import { ROWS, loopSteps } from './state.js?v=5';
 
 const KEY = 'soupjam.midi.v1';
 const TICKS = 6;                    // clock ticks in one step (24 a beat, 4 steps a beat)
@@ -384,7 +384,7 @@ export class Midi {
                     if (tr.mute || (solo && !tr.solo)) continue;
                     for (const k in tr.notes) {
                         const [row, step] = k.split(':').map(Number);
-                        if (step !== s) continue;
+                        if (step !== s || (tr.rows && tr.rows[row].mute)) continue;
                         const o = this._target(tr, row, this.set.routes[id]), on = Math.max(now, t);
                         // The same note is still down: it ends just before it starts again.
                         this.offs = this.offs.filter(q => { if (q.port !== o.port || q.ch !== o.ch || q.note !== o.note) return true; this._send(q.port, [0x80 | q.ch, q.note, 0], Math.max(q.on + 1, Math.min(q.at, on - 1))); return false; });

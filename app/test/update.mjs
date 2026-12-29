@@ -84,6 +84,7 @@ try {
    offer = makeUpdate(bundle, N + 4);
    const told = await page("const t = Date.now(); while (Date.now() - t < 7000) { if (/new version is ready/.test(document.querySelector('#toast').textContent)) return true; await new Promise(r => setTimeout(r, 100)); } return null", 30000);
    ok("a new version during a jam is announced, not forced", told && await build() === N && state().build === N + 4, JSON.stringify(state()));
+   ok("and the page shows an Update button", await page("return document.querySelector('#update-btn').hidden === false", 5000));
    await stop();
    start(); b = await build();
    ok("and starts the next time", b === N + 4, String(b));

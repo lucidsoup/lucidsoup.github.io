@@ -1,7 +1,7 @@
 // MIDI devices and clock, with stand-in ports and a clock the test moves. node midi.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
 const root = process.argv[2];
-const S = await import(root + '/state.js?v=4');
+const S = await import(root + '/state.js?v=5');
 const { Midi, ClockIn, rowFor, noteFor } = await import(root + '/midi.js');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 let now = 1000; performance.now = () => now;

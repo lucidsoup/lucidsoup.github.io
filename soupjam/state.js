@@ -33,6 +33,11 @@ export const SPECS = {
         ['tune', 'Tune', -12, 12, 0, 1], ['decay', 'Decay', 0.2, 2, 1],
         ['tone', 'Tone', 0, 1, 0.85], ['drive', 'Drive', 0, 1, 0],
     ],
+    // Every drum has a small channel of its own: tr.<id>.row.<0..7>.<key>. 80 is as loud as it comes.
+    row: [
+        ['vol', 'Vol', 0, 1, 0.8], ['pan', 'Pan', -1, 1, 0],
+        ['hi', 'High', -12, 12, 0, 1], ['mid', 'Mid', -12, 12, 0, 1], ['lo', 'Low', -12, 12, 0, 1],
+    ],
     synth: [
         ['wave', 'Wave', ['saw', 'square', 'triangle', 'sine'], 'saw'],
         ['octave', 'Octave', 1, 6, 2, 1], ['detune', 'Detune', 0, 50, 8, 1],
@@ -91,8 +96,11 @@ export function newId() {
     return 't' + a[0].toString(36) + a[1].toString(36).slice(0, 3);
 }
 
+const newRows = () => Array.from({ length: ROWS.drum }, () => ({ ...defaults('row'), mute: false }));
+
 export function makeTrack(type, name, id, colorIndex) {
     return {
+        ...(type === 'drum' ? { rows: newRows() } : {}),
         id: id || newId(),
         type,
         name: name || type.toUpperCase(),
@@ -246,6 +254,12 @@ function sanitizeTrack(t) {
     if (t.type === 'sampler' && t.sample && typeof t.sample.sid === 'string' && /^s[a-z0-9]{1,20}$/.test(t.sample.sid)) {
         out.sample = { sid: t.sample.sid, name: cleanText(t.sample.name, 24) || 'SAMPLE' };
     }
+    if (out.rows) out.rows.forEach((r, i) => {
+        const src = Array.isArray(t.rows) && t.rows[i];
+        if (!src || typeof src !== 'object') return;        // a song from before drums had channels
+        for (const s of SPECS.row) { const v = sanitizeValue(s, src[s[0]]); if (v !== undefined) r[s[0]] = v; }
+        r.mute = src.mute === true;
+    });
     if (t.type === 'plugin') out.pl = cleanPlug(t.pl);
     out.fx = (Array.isArray(t.fx) ? t.fx : []).slice(0, MAX_FX).map(cleanPlug).filter(Boolean);
     out.by = cleanBy(t.by);
@@ -320,6 +334,12 @@ export function applyOp(p, op) {
                         return { t: 'set', path: op.path, v: op.v };
                     }
                     return null;
+                }
+                if (parts.length === 5 && parts[2] === 'row' && t.rows && /^[0-7]$/.test(parts[3])) {
+                    const s = specFor('row', parts[4]), v = parts[4] === 'mute' ? op.v === true : s && sanitizeValue(s, op.v);
+                    if (v === undefined) return null;
+                    t.rows[parts[3]][parts[4]] = v;
+                    return { t: 'set', path: op.path, v };
                 }
                 if (parts.length === 4 && (parts[2] === 'mix' || parts[2] === 'p')) {
                     const s = specFor(parts[2] === 'mix' ? 'mix' : t.type, parts[3]);

@@ -352,3 +352,13 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .midi-row #midi-ch { flex: 0 1 auto; }
 .midi-digi button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
 .midi-digi > span { flex-basis: 100%; }
+
+/* one small mixer per drum */
+.drum-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; margin-top: 8px; }
+.drum-chip { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 3px; min-width: 0; }
+.drum-chip.on { border-color: var(--teal); }
+.drum-chip.muted .dc-name { opacity: 0.45; }
+.drum-chip .dc-name { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font-size: 12px; font-weight: 700; text-align: left; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drum-knobs { max-width: 460px; }
+button.update-btn { border-color: var(--teal); color: var(--teal); }
+button.update-btn[hidden] { display: none; }

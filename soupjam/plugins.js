@@ -19,8 +19,8 @@
      sends), sent through the effects, and the processed loop takes the dry
      track's place. Until the first render arrives you hear it dry. */
 
-import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js?v=4';
-import { renderTrack } from './audio.js?v=7';
+import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js?v=5';
+import { renderTrack } from './audio.js?v=8';
 
 const PLAY_RATE = 43200;            // a multiple of 54, so 432/440 of the plug-in rate is a whole number
 const PLAY_RATE_LONG = 32400;       // for long loops, to stay under the room's size limit
@@ -152,7 +152,7 @@ export class Plugins {
         const id = op.id || (op.t === 'set' && op.path.startsWith('tr.') ? op.path.split('.')[1] : null);
         if (!id || !mine(id)) return;
         // Mixer moves change nothing in the render: the loop plays through the mixer.
-        if (op.t === 'set' && /\.(mix\.|mute$|solo$|name$|color$)/.test(op.path)) return;
+        if (op.t === 'set' && /^tr\.[^.]+\.(mix\.|mute$|solo$|name$|color$)/.test(op.path)) return;
         this.schedule(id);
     }
 
@@ -205,7 +205,7 @@ export class Plugins {
         if (!tr || !(tr.pl || tr.fx.length)) return;
         if (!this.list) await this.scan();
         if (!this.canRender(tr)) throw new Error('this computer does not have every plug-in on the track');
-        const snapshot = JSON.stringify([p.bpm, p.bars, p.swing, tr.notes, tr.p, tr.pl, tr.fx, tr.sample]);
+        const snapshot = JSON.stringify([p.bpm, p.bars, p.swing, tr.notes, tr.p, tr.pl, tr.fx, tr.sample, tr.rows]);
         const loopSec = loopSteps(p) * 60 / p.bpm / 4;
         let play = PLAY_RATE;
         if (loopSec * play * 4 > MAX_LOOP_BYTES) play = PLAY_RATE_LONG;
@@ -236,7 +236,7 @@ export class Plugins {
         }
         // Somebody changed the track while it rendered: this one is already old.
         const now = this.app.project.tracks[trackId];
-        if (!now || JSON.stringify([p.bpm, p.bars, p.swing, now.notes, now.p, now.pl, now.fx, now.sample]) !== snapshot) {
+        if (!now || JSON.stringify([p.bpm, p.bars, p.swing, now.notes, now.p, now.pl, now.fx, now.sample, now.rows]) !== snapshot) {
             const b = this.busy.get(trackId);
             if (b) b.again = true;
             return;

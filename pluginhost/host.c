@@ -369,7 +369,7 @@ static char *slurp(const char *path) {
 }
 
 #define PROBE_MS 25000
-#define PROBE_AGAIN_MS 60000
+#define PROBE_AGAIN_MS 45000
 #define AGAIN_FOR_MS 120000
 #define PROBERS 6
 #define NOTES_HEAD "soupjam-plugins 1\n"
@@ -446,7 +446,8 @@ static void notes_write(const char *file) {
    fputs(NOTES_HEAD, f);
    for (int i = 0; i < nbundles; i++)
       if (bundles[i].text)
-         fprintf(f, "=%llx\t%s\n%s", (unsigned long long)bundles[i].stamp, bundles[i].path, bundles[i].text);
+         fprintf(f, "=%llx\t%s\n%s", (unsigned long long)bundles[i].stamp, bundles[i].path,
+                 bundles[i].slow && !probe_again ? "" : bundles[i].text);  // still to be looked at again
    fclose(f);
 }
 
@@ -504,6 +505,7 @@ static void scan_all(char **extra, int nextra, bool usual, bool rescan) {
       for (int i = 0; i < nbundles; i++) slow = slow || bundles[i].slow;
       if (slow) {
          say("pluginhost: looking once more at the ones that did not answer…");
+         if (usual) notes_write(notes);   // closing the window now loses nothing
          probe_again = true;
          probe_until = now_ms() + AGAIN_FOR_MS;
          probe_all(2);

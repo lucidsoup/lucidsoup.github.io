@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=4';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=5';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -262,6 +262,19 @@ export class UI {
                 if (parts[2] === 'mix' && parts[3] === 'vol') this.renderTracks();
                 return;
             }
+            if (parts[2] === 'row') {
+                if (parts[1] !== this.sel) return;
+                const r = this.inspectorRows[parts.slice(2).join('.')], chip = document.querySelectorAll('#inspector .drum-chip')[parts[3]];
+                if (r) r._set(op.v);
+                if (parts[4] === 'mute' && chip) {
+                    chip.classList.toggle('muted', op.v);
+                    const b = chip.querySelector('.tog');
+                    b.classList.toggle('on', op.v);
+                    b.setAttribute('aria-pressed', String(op.v));
+                    this.draw();
+                }
+                return;
+            }
             this.renderTracks();
             if (parts[1] === this.sel) this.renderInspector();
             return;
@@ -433,12 +446,37 @@ export class UI {
         if (!this.mobile.matches) fold.open = true;
         fold.append(el('summary', { text: 'Sound & mix' }), grid);
         box.append(fold);
+        if (t.rows) box.append(this._drumMix(t));
         box.append(this._fxBox(t));
         if (l && !l.mine) for (const x of box.children) x.inert = true;
         if (l) box.prepend(el('div', { class: 'lock-note' }, [
             el('span', { text: '🔒 ' + (l.mine ? 'Only you can change this track.' : 'Locked by ' + l.name + (l.here ? '.' : ', who left.') + (l.canUnlock ? '' : l.here ? ' Ask them to unlock it.' : ' The host can unlock it.')) }),
             ...(l.canUnlock ? [el('button', { class: 'small', type: 'button', text: 'Unlock', onclick: () => this.app.lock(t.id, false) })] : []),
         ]));
+    }
+
+    /** One small mixer per drum: a mute for each, and the knobs of the one that is picked. */
+    _drumMix(t) {
+        const at = this.drumRow = this.drumRow || 0, rowPath = (i, k) => 'tr.' + t.id + '.row.' + i + '.' + k;
+        const chips = el('div', { class: 'drum-chips', role: 'group', 'aria-label': 'Drums' }, DRUM_NAMES.map((name, i) => {
+            const r = t.rows[i], own = SPECS.row.some(s => r[s[0]] !== s[4]);
+            return el('div', { class: 'drum-chip' + (i === at ? ' on' : '') + (r.mute ? ' muted' : '') }, [
+                el('button', { type: 'button', class: 'dc-name', text: name + (own ? ' •' : ''), title: own ? 'Its knobs were turned' : 'Show its knobs', 'aria-pressed': String(i === at), onclick: () => { this.drumRow = i; this.renderInspector(); this.app.audio(); this.app.audition(t, i, 1); } }),
+                el('button', { type: 'button', class: 'tog' + (r.mute ? ' on' : ''), text: 'M', 'aria-label': 'Mute ' + name, 'aria-pressed': String(r.mute), onclick: () => this.app.op({ t: 'set', path: rowPath(i, 'mute'), v: !t.rows[i].mute }) }),
+            ]);
+        }));
+        const knobs = el('div', { class: 'knobs drum-knobs', style: '--kc:' + t.color });
+        for (const s of SPECS.row) {
+            const r = this._knob(s, t.rows[at][s[0]], v => this.app.op({ t: 'set', path: rowPath(at, s[0]), v }));
+            r.querySelector('input').setAttribute('aria-label', DRUM_NAMES[at] + ' ' + s[1]);
+            this.inspectorRows['row.' + at + '.' + s[0]] = r;
+            knobs.append(r);
+        }
+        const fold = el('details', { class: 'knob-box' });
+        fold.open = this.drumMixOpen ?? !this.mobile.matches;
+        fold.addEventListener('toggle', () => { this.drumMixOpen = fold.open; });
+        fold.append(el('summary', { text: 'Drum mixer' }), chips, knobs);
+        return fold;
     }
 
     // ---- VST3 plug-ins -------------------------------------------------------------
@@ -885,7 +923,9 @@ export class UI {
             g.fillStyle = dark ? '#9C8FAA' : '#E9DFF2';
             const cuts = t.type === 'sampler' ? +t.p.chop || 0 : 0;
             const label = cuts ? (r < cuts ? 'Slice ' + (r + 1) : '') : t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
+            if (t.rows && t.rows[r].mute) g.globalAlpha = 0.35;
             g.fillText(label, 6, y + H / 2);
+            g.globalAlpha = 1;
         }
         // Beat and bar lines.
         for (let s = 0; s <= steps; s++) {

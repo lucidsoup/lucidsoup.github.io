@@ -137,6 +137,12 @@ function relaunch() {
     app.quit();
 }
 
+/** Says it once, and leaves an Update button in the page's top bar. */
+function newReady() {
+    toast('A new version is ready. It starts the next time you open SoupJam.');
+    if (win && port) win.webContents.executeJavaScript('window.soupjam && window.soupjam.updateReady && window.soupjam.updateReady()').catch(() => { /* not loaded yet */ });
+}
+
 async function restartNew() {
     const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Restart', 'Not now'], defaultId: 1, cancelId: 1, message: 'Restart SoupJam now?', detail: 'You leave the jam you are in. Without a restart, the new version starts the next time you open SoupJam.' });
     if (r.response === 0) { wanted = null; relaunch(); }
@@ -147,7 +153,7 @@ async function lookForUpdate(asked) {
     const before = updates.ready, needed = updates.needsInstaller;
     if (asked) toast('Looking for a new version…');
     try { await updates.check(); } catch (e) { console.error('SoupJam: no update: ' + (e && e.message || e)); if (asked) toast('Could not look for updates. Check your connection.'); return; }
-    if (updates.ready !== before) toast('A new version is ready. It starts the next time you open SoupJam.');
+    if (updates.ready !== before) newReady();
     else if (updates.needsInstaller && (asked || !needed)) toast('There is a new SoupJam that needs a fresh download. See the Help menu.');
     else if (asked) toast(updates.ready ? 'The new version starts the next time you open SoupJam.' : 'You have the newest version.');
     Menu.setApplicationMenu(menu());
@@ -164,7 +170,7 @@ async function updateFirst(say) {
     const got = await Promise.race([job, late]);
     clearInterval(tell);
     if (got > 0) { relaunch(); return true; }
-    if (got < 0) job.then(b => { if (b) { toast('A new version is ready. It starts the next time you open SoupJam.'); Menu.setApplicationMenu(menu()); } });
+    if (got < 0) job.then(b => { if (b) { newReady(); Menu.setApplicationMenu(menu()); } });
     say('Starting…');
     return false;
 }
@@ -266,9 +272,9 @@ async function open() {
     const wc = win.webContents;
     wc.setUserAgent(wc.getUserAgent() + ' SoupJamApp/' + app.getVersion());
     wc.setWindowOpenHandler(({ url }) => {
-        // Two buttons in the page's plug-in list stand for two items of the menu.
+        // A few buttons in the page stand for items of the menu.
         const own = mine(url) && /^\/soupjam-app\/([a-z-]+)$/.exec(new URL(url).pathname);
-        if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
+        if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'update') { if (updates.ready) restartNew(); } else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
         return { action: 'deny' };
     });
     wc.on('will-navigate', e => { if (!mine(e.url)) { e.preventDefault(); outside(e.url); } });
@@ -294,6 +300,7 @@ async function open() {
         return;
     }
     if (!win) return;
+    wc.on('did-finish-load', () => { if (updates.ready) newReady(); });      // it came before the page did
     wc.once('did-finish-load', () => { ctx.healthy(); if (!updates.busy) updates.tidy(); });
     win.loadURL(pageUrl(wanted || ''));
     wanted = null;

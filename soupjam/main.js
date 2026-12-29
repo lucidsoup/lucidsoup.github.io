@@ -9,18 +9,18 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=4';
-import { Engine, renderWav } from './audio.js?v=7';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=11';
-import { Listing, findRooms } from './rooms.js?v=2';
-import { UI } from './ui.js?v=15';
+import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=5';
+import { Engine, renderWav } from './audio.js?v=8';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=12';
+import { Listing, findRooms } from './rooms.js?v=3';
+import { UI } from './ui.js?v=16';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=10';
 import { Helper } from './helper.js?v=6';
-import { Plugins } from './plugins.js?v=8';
-import { Stems } from './stems.js?v=2';
-import { Controller } from './apc.js?v=3';
-import { Midi, bindPanel } from './midi.js?v=1';
+import { Plugins } from './plugins.js?v=9';
+import { Stems } from './stems.js?v=3';
+import { Controller } from './apc.js?v=4';
+import { Midi, bindPanel } from './midi.js?v=2';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -430,7 +430,7 @@ const stems = new Stems({
     select: id => ui.select(id),
 });
 
-window.soupjam = { app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+window.soupjam = { updateReady() { $('#update-btn').hidden = false; }, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -1292,6 +1292,7 @@ window.addEventListener('unhandledrejection', e => {
 
 bindLobby();
 bindInputPanel();
+$('#update-btn').addEventListener('click', () => window.open('/soupjam-app/update'));    // the app asks before it restarts
 bindController();
 bindMidi();
 window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc.on) apc.stop(); midi.quiet(); });

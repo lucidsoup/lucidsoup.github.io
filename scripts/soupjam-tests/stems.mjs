@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const root = process.argv[2];
 globalThis.document = { querySelector: () => null };
 const { findTempo, stretch, loudness, loopNotes } = await import(root + '/stems.js');
-const { applyOp, newProject, makeTrack } = await import(root + '/state.js?v=4');
+const { applyOp, newProject, makeTrack } = await import(root + '/state.js?v=5');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 const sr = 44100;
 

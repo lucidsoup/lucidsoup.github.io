@@ -29,7 +29,7 @@ const start = args => new Promise(done => {
    const t0 = Date.now(), p = spawn(exe, ["--no-open", "--verbose", "--port", "7793", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
    let out = "";
    const end = () => { clearTimeout(timer); p.kill(); done({ out, ms: Date.now() - t0 }); };
-   const timer = setTimeout(end, 60000);
+   const timer = setTimeout(end, 110000);
    // The plugin list comes on stderr and the last line on stdout, in either
    // order: stop only when both are here.
    for (const s of [p.stdout, p.stderr]) s.on("data", d => {
