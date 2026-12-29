@@ -1557,7 +1557,10 @@ function bindUpdate() {
     updateSay('');
     if (inApp) {
         btn.hidden = false;
-        btn.addEventListener('click', () => window.open('/soupjam-app/update'));
+        // The very first apps know nothing of this button. A script brings those up to date.
+        let old = false;
+        fetch('/version.json').then(r => r.json()).then(v => { old = v.script === true; }).catch(() => { /* a newer app */ });
+        btn.addEventListener('click', () => { if (old) ui.toast('Close SoupJam and run “Update SoupJam” again.'); else window.open('/soupjam-app/update'); });
         return;
     }
     if (helper.own) return;
