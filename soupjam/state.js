@@ -105,6 +105,7 @@ export function makeTrack(type, name, id, colorIndex) {
         sample: null,       // { sid, name } for sampler tracks
         pl: null,           // plugin tracks: the VST3 instrument (see cleanPlug)
         fx: [],             // any track: up to MAX_FX VST3 effects, in order
+        lock: null,         // { id, name } of the one room member who may change this track
         by: '',             // who renders this track's plug-ins (a room member's id)
         loop: null,         // { sid, bpm, bars, swing } — the rendered audio, when plug-ins are on
     };
@@ -202,6 +203,23 @@ function cleanLoop(raw) {
 
 const cleanBy = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '');
 
+function cleanLock(raw) {
+    const id = raw && typeof raw === 'object' ? cleanBy(raw.id) : '';
+    return id ? { id, name: cleanText(raw.name, 20) || 'Guest' } : null;
+}
+
+const TRACK_OPS = ['note', 'clear', 'del', 'plug', 'pv', 'sample', 'loop', 'by'];
+
+/** The track that this op would change although somebody else locked it, or null. */
+export function lockedFor(p, op, who) {
+    if (!op || typeof op !== 'object') return null;
+    const id = op.t === 'set' ? (typeof op.path === 'string' && op.path.startsWith('tr.') ? op.path.split('.')[1] : null) : TRACK_OPS.includes(op.t) ? op.id : null;
+    const t = typeof id === 'string' ? p.tracks[id] : null;
+    if (!t || !t.lock || t.lock.id === who) return null;
+    if (op.t === 'loop' && t.by === who) return null;     // the owner's change, rendered on this computer
+    return t;
+}
+
 function sanitizeTrack(t) {
     if (!t || typeof t !== 'object' || !TRACK_TYPES.includes(t.type)) return null;
     if (typeof t.id !== 'string' || !/^t[a-z0-9]{1,16}$/.test(t.id)) return null;
@@ -231,6 +249,7 @@ function sanitizeTrack(t) {
     if (t.type === 'plugin') out.pl = cleanPlug(t.pl);
     out.fx = (Array.isArray(t.fx) ? t.fx : []).slice(0, MAX_FX).map(cleanPlug).filter(Boolean);
     out.by = cleanBy(t.by);
+    out.lock = cleanLock(t.lock);
     out.loop = cleanLoop(t.loop);
     return out;
 }
@@ -340,6 +359,20 @@ export function applyOp(p, op) {
             p.tracks[t.id] = t;
             p.order.push(t.id);
             return { t: 'add', track: t };
+        }
+        case 'track': {
+            // From the host only: this is how the track really is.
+            const t = sanitizeTrack(op.track);
+            if (!t) return null;
+            if (!p.tracks[t.id]) p.order.splice(Number.isInteger(op.at) ? clamp(op.at, 0, p.order.length) : p.order.length, 0, t.id);
+            p.tracks[t.id] = t;
+            return { t: 'track', track: t };
+        }
+        case 'lock': {
+            const t = p.tracks[op.id];
+            if (!t) return null;
+            t.lock = cleanLock(op.lock);
+            return { t: 'lock', id: op.id, lock: t.lock };
         }
         case 'del': {
             if (!p.tracks[op.id]) return { t: 'del', id: String(op.id).slice(0, 20) };

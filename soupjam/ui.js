@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=3';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=4';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -266,6 +266,8 @@ export class UI {
             if (parts[1] === this.sel) this.renderInspector();
             return;
         }
+        if (op.t === 'track') { this.full(); return; }
+        if (op.t === 'lock') { this.renderTracks(); if (op.id === this.sel) this.renderInspector(); return; }
         if (op.t === 'note' || op.t === 'clear') { if (op.id === this.sel) this.draw(); return; }
         if (op.t === 'add' || op.t === 'del' || op.t === 'move') {
             if (!this.p.tracks[this.sel]) this.sel = this.p.order[0] || null;
@@ -316,6 +318,9 @@ export class UI {
             vol.addEventListener('input', this._throttle(() => this.app.op({ t: 'set', path: 'tr.' + id + '.mix.vol', v: +vol.value })));
             const meter = el('span', { class: 'meter' }, [el('i')]);
             meter.dataset.track = id;
+            const l = this.app.lockOf(t);
+            if (l && !l.mine) m.disabled = s.disabled = vol.disabled = true;
+            if (this.app.inRoom()) dots.append(this._lockButton(t, l));
             li.append(pick, dots, m, s, vol, meter);
             list.append(li);
         }
@@ -325,11 +330,17 @@ export class UI {
         if (addPlug) addPlug.hidden = false;
     }
 
+    /** Open lock: anyone may change the track. Closed: only the one who locked it. */
+    _lockButton(t, l) {
+        const say = !l ? 'Lock ' + t.name + ' so only you can change it' : l.mine ? 'Unlock ' + t.name : t.name + ' is locked by ' + l.name;
+        return el('button', { class: 'lock' + (l ? ' on' : '') + (l && l.mine ? ' mine' : ''), type: 'button', text: l ? '🔒' : '🔓', title: say, 'aria-label': say, onclick: () => { if (!l || l.canUnlock) this.app.lock(t.id, !l); else this.app.canEdit(t.id); } });
+    }
+
     /** Swaps the track's name in the list for a text box. Enter keeps it, Esc puts it back. */
     renameInline(li, id) {
         const t = this.p.tracks[id];
         const tn = li.querySelector('.tn');
-        if (!t || !tn) return;
+        if (!t || !tn || !this.app.canEdit(id)) return;
         const box = el('input', { class: 'tn-edit', value: t.name, maxlength: 20, 'aria-label': 'New name for ' + t.name });
         let done = false;
         this.renaming = id;
@@ -372,7 +383,9 @@ export class UI {
         const name = el('input', { class: 'insp-name', value: t.name, maxlength: 20, 'aria-label': 'Track name', title: 'Type to rename this track for everyone' });
         name.addEventListener('change', () => this.app.op({ t: 'set', path: 'tr.' + t.id + '.name', v: name.value }));
         name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+        const l = this.app.lockOf(t);
         head.append(name,
+            this.app.inRoom() && !l ? el('button', { class: 'small', type: 'button', text: 'Lock', title: 'Only you can change this track until you unlock it', onclick: () => this.app.lock(t.id, true) }) : '',
             el('button', { class: 'small', text: 'Clear', onclick: () => { if (confirm('Clear every note on ' + t.name + ' for everyone?')) this.app.op({ t: 'clear', id: t.id }); } }),
             el('button', { class: 'small danger', text: 'Delete', onclick: () => { if (confirm('Delete ' + t.name + ' for everyone?')) this.app.op({ t: 'del', id: t.id }); } }));
         box.append(head);
@@ -421,6 +434,11 @@ export class UI {
         fold.append(el('summary', { text: 'Sound & mix' }), grid);
         box.append(fold);
         box.append(this._fxBox(t));
+        if (l && !l.mine) for (const x of box.children) x.inert = true;
+        if (l) box.prepend(el('div', { class: 'lock-note' }, [
+            el('span', { text: '🔒 ' + (l.mine ? 'Only you can change this track.' : 'Locked by ' + l.name + (l.here ? '.' : ', who left.') + (l.canUnlock ? '' : l.here ? ' Ask them to unlock it.' : ' The host can unlock it.')) }),
+            ...(l.canUnlock ? [el('button', { class: 'small', type: 'button', text: 'Unlock', onclick: () => this.app.lock(t.id, false) })] : []),
+        ]));
     }
 
     // ---- VST3 plug-ins -------------------------------------------------------------

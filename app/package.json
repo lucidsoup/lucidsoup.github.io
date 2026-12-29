@@ -9,7 +9,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "pack": "electron-builder --publish never"
+    "pack": "node pack.mjs && electron-builder --publish never && node pack.mjs update"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -20,13 +20,7 @@
     "productName": "SoupJam",
     "copyright": "LucidSoup",
     "files": [
-      "main.js",
-      "picker.html",
-      "picker.js",
-      "picker-preload.js",
-      "starting.html",
-      "app.css",
-      "icon.png"
+      "main.js"
     ],
     "extraResources": [
       {

@@ -89,6 +89,7 @@ jobs:
       - name: The app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          SOUPJAM_BUILD: ${{ github.run_number }}   # an app takes any update with a higher number
         run: |
           sh scripts/pack-soupjam-helper.sh ${{ matrix.os }} "$BIN" app/bundle
           cd app && npm ci --no-fund && npm run pack
@@ -101,6 +102,11 @@ jobs:
             RUN='xvfb-run -a -s "-screen 0 1280x800x24 +extension RANDR +extension Composite" dbus-run-session -- sh app/test/desktop.sh'
           fi
           eval "$RUN node --experimental-websocket app/test/app.mjs"
+      - name: The app updates itself, and goes back from an update that does not work
+        run: |
+          RUN=""
+          if [ "${{ matrix.os }}" = linux ]; then RUN='xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- sh app/test/desktop.sh'; fi
+          eval "$RUN node --experimental-websocket app/test/update.mjs"
       - name: The installer installs that app (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
@@ -130,6 +136,8 @@ jobs:
             app/dist/*.exe
             app/dist/*.dmg
             app/dist/*.AppImage
+            app/dist/SoupJam-update-*.gz
+            app/dist/update-*.json
 
   release:
     needs: build
@@ -156,9 +164,18 @@ jobs:
           gh release view soupjam-helper >/dev/null 2>&1 || gh release create soupjam-helper --target "$GITHUB_SHA" --latest=false \
             --title "SoupJam helper" --notes "Play your own VST3 plug-ins in SoupJam (https://www.lucidsoup.com/soupjam/). Download the zip for your computer, unzip it, and read START-HERE.txt. These files are replaced after each change to SoupJam."
           gh release upload soupjam-helper *.zip --clobber
-          mkdir app && find in/app-* -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec mv {} app/ \;
+          mkdir app update && find in/app-* -type f -name 'SoupJam-update-*.gz' -exec mv {} update/ \;
+          for os in windows mac linux; do [ -f update/SoupJam-update-$os-${{ github.run_number }}.gz ]; mv $(find in/app-$os -name "update-$os.json") .; done
+          find in/app-* -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -exec mv {} app/ \;
           ls -l app
           [ "$(ls app | wc -l)" = 4 ]
           gh release view soupjam-app >/dev/null 2>&1 || gh release create soupjam-app --target "$GITHUB_SHA" --latest=false \
             --title "SoupJam app" --notes "SoupJam as a program of its own, with your VST3 plug-ins (https://www.lucidsoup.com/soupjam/). It is not signed. Windows: More info, then Run anyway. Mac: System Settings, Privacy & Security, Open Anyway. Linux: make the file executable, then open it. These files are replaced after each change to SoupJam."
-          gh release upload soupjam-app app/* --clobber
+          gh release upload soupjam-app app/* update/* --clobber
+          # Installed apps look at these to see what is new, so they come after the files they name.
+          gh release upload soupjam-app update-windows.json update-mac.json update-linux.json --clobber
+          # The one before stays for an app that is getting it right now; older ones go.
+          gh release view soupjam-app --json assets --jq '.assets[].name' | grep -E '^SoupJam-update-(windows|mac|linux)-[0-9]+\.gz$' > old.txt
+          for os in windows mac linux; do
+            grep -- "-$os-" old.txt | sort -t- -k4 -n -r | tail -n +3 | while read -r f; do gh release delete-asset soupjam-app "$f" --yes; done
+          done

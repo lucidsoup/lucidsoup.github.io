@@ -5,7 +5,7 @@
    host's clock (see net.js) into AudioContext time, so everyone hears step N at
    the same wall-clock moment, give or take the clock-sync error (a few ms). */
 
-import { STEPS_PER_BAR, loopSteps } from './state.js?v=3';
+import { STEPS_PER_BAR, loopSteps } from './state.js?v=4';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Concert pitch here is A4 = 432 Hz, for every instrument SoupJam plays. VST3

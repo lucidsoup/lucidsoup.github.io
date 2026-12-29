@@ -26,4 +26,13 @@ A push to `main` makes them for all systems and puts them in the release
   settings for each address, so the port must not change.
 - `soupjam://join?room=CODE#k=KEY` opens an invite.
 - The app is not signed.
+- The app updates itself. `main.js` is the installed part and only picks which copy
+  of the rest to start: the page, the helper and `shell.js`. `update.js` looks for a
+  newer copy in the release `soupjam-app` when the app starts and once an hour,
+  checks its SHA-256 and keeps it in the user's data folder. A copy that does not
+  start is marked bad and the installed one runs again.
+- A change to `main.js` or a new Electron needs a new installer. When an update
+  cannot run on the old installed part, raise `LOADER` in `main.js`; the app then
+  asks for a fresh download.
+- `node app/test/update.mjs` tests this. `SOUPJAM_UPDATE_URL=off` turns updates off.
 - Sending the sound of the computer with a shared screen works on Windows only.

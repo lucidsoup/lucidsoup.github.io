@@ -9,17 +9,17 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, loopSteps, COLORS, cleanText } from './state.js?v=3';
-import { Engine, renderWav } from './audio.js?v=5';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=10';
-import { Listing, findRooms } from './rooms.js?v=1';
-import { UI } from './ui.js?v=13';
+import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=4';
+import { Engine, renderWav } from './audio.js?v=6';
+import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=11';
+import { Listing, findRooms } from './rooms.js?v=2';
+import { UI } from './ui.js?v=14';
 import { AudioIn } from './input.js?v=3';
-import { Media, peak } from './media.js?v=9';
+import { Media, peak } from './media.js?v=10';
 import { Helper } from './helper.js?v=5';
-import { Plugins } from './plugins.js?v=5';
-import { Stems } from './stems.js?v=1';
-import { Controller } from './apc.js?v=2';
+import { Plugins } from './plugins.js?v=6';
+import { Stems } from './stems.js?v=2';
+import { Controller } from './apc.js?v=3';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -60,8 +60,37 @@ const app = {
         return { name: myName(), color: u ? u.color : COLORS[0] };
     },
 
+    inRoom: () => net.role === 'host' || net.role === 'guest',
+    /** null when free; else { name, mine, here, canUnlock }. Locks only count in a room. */
+    lockOf(t) {
+        if (!t || !t.lock || net.role === 'offline') return null;
+        const mine = t.lock.id === net.myId, u = users.find(x => x.id === t.lock.id);
+        return { name: u ? u.name : t.lock.name, mine, here: !!u, canUnlock: mine || net.role === 'host' };
+    },
+    /** Says so when somebody else locked the track. */
+    canEdit(id) {
+        const t = project.tracks[id], l = app.lockOf(t);
+        if (!l || l.mine) return true;
+        ui.toast(t.name + ' is locked by ' + l.name);
+        return false;
+    },
+    lock(id, on) {
+        const t = project.tracks[id];
+        if (!t || !app.inRoom()) return;
+        // Who has it is the host's to say, so a guest asks and hears the answer like everyone.
+        if (net.role === 'guest') { net.sendOp({ t: 'lock', id, on }); return; }
+        if (on && t.lock) return;
+        const l = app.lockOf(t);
+        if (!on && l && !l.mine && !confirm(l.name + ' locked ' + t.name + '. Unlock it for everyone?')) return;
+        const clean = applyOp(project, { t: 'lock', id, lock: on ? { id: net.myId, name: myName() } : null });
+        afterChange(clean);
+        net.sendOp(clean);
+    },
+
     /** Local edit: apply now, then send toward the host. */
-    op(o) {
+    op(o, force) {
+        if (net.role !== 'offline' && !force) { const t = lockedFor(project, o, net.myId); if (t) { app.canEdit(t.id); return; } }
+        if (o && o.t === 'add' && o.track) o = { ...o, track: { ...o.track, lock: null } };
         if (o && (o.t === 'by' || (o.t === 'plug' && o.by !== undefined)) && o.by !== (net.role === 'host' || net.role === 'guest' ? net.myId : 'solo')) return;
         const clean = applyOp(project, o);
         if (!clean) return;
@@ -75,6 +104,15 @@ const app = {
 
     // Network callbacks.
     hostApply(o, from) {
+        if (!o || typeof o !== 'object' || o.t === 'track') return null;
+        if (o.t === 'lock') {
+            const t = project.tracks[o.id], u = users.find(x => x.id === from);
+            if (!t || !u || (o.on === true ? t.lock : !t.lock || t.lock.id !== from)) return null;
+            o = { t: 'lock', id: o.id, lock: o.on === true ? { id: from, name: u.name } : null };
+        }
+        const no = lockedFor(project, o, from);
+        if (no) { net.correct(from, { t: 'track', track: no, at: project.order.indexOf(no.id) }); return null; }
+        if (o.t === 'add' && o.track) o = { ...o, track: { ...o.track, lock: null } };
         // Only you can make your own computer render a track: a 'by' must name its sender.
         if (o && (o.t === 'by' || (o.t === 'plug' && o.by !== undefined)) && o.by !== from) return null;
         const clean = applyOp(project, o);
@@ -399,7 +437,9 @@ function afterChange(op) {
     ui.changed(op);
     if (op.t === 'sample') ensureBuffer(op.sid);
     if (op.t === 'loop') { if (op.loop) ensureBuffer(op.loop.sid); dropStaleLoops(); }
-    if (plugins) plugins.changed(op);
+    if (op.t === 'track') { if (op.track.sample) ensureBuffer(op.track.sample.sid); if (op.track.loop) ensureBuffer(op.track.loop.sid); }
+    if (op.t === 'lock') { const t = project.tracks[op.id]; ui.chatLine(null, op.lock ? op.lock.name + ' locked ' + t.name : t.name + ' is unlocked', true); }
+    else if (plugins) plugins.changed(op.t === 'track' ? { t: 'add', track: op.track } : op);
     if (op.t === 'set' && op.path === 'bpm' && !transport.playing) transport = { ...transport, bpm: project.bpm };
     saveSoon();
 }
@@ -646,13 +686,14 @@ async function useAudio(trackId, arrayBuffer, name) {
 /** A chopped sample as it was: every slice on its own row, one after the other. */
 function layOutSlices(id) {
     const t = project.tracks[id], rec = t && t.sample && recs.get(t.sample.sid), cuts = t ? +t.p.chop || 0 : 0;
-    if (!rec || !cuts) return;
+    if (!rec || !cuts || !app.canEdit(id)) return;
     const steps = rec.pcm.byteLength / 2 / rec.sr / (15 / project.bpm), each = Math.max(1, Math.round(steps / cuts)), loop = loopSteps(project);
     app.op({ t: 'clear', id });
     for (let s = 0, i = 0; s < loop; s += each, i++) app.op({ t: 'note', id, k: (i % cuts) + ':' + s, v: { l: Math.min(64, each), v: 1 } });
 }
 
 async function loadSample(trackId, file) {
+    if (!app.canEdit(trackId)) return;
     if (file.size > 40 * 1024 * 1024) return ui.toast('That file is too big');
     useAudio(trackId, await file.arrayBuffer(), file.name.replace(/\.[^.]+$/, ''));
 }
@@ -689,7 +730,7 @@ function setRecState(s) {
 async function toggleRecord(trackId) {
     if (app.recState === 'armed') { audioIn.cancel(); return; }
     if (app.recState === 'rec') { audioIn.stop(); return; }
-    if (recOpening) return;
+    if (recOpening || !app.canEdit(trackId)) return;
     recOpening = true;
     try {
         const openedHere = !audioIn.live;
@@ -823,6 +864,7 @@ function saveFile() {
 
 async function loadFile(file) {
     if (net.role === 'guest') return ui.toast('Only the host can load a song');
+    if (!project.order.every(id => app.canEdit(id))) return;      // it would replace a locked track
     try {
         const data = JSON.parse(await file.text());
         const p = sanitizeProject(data && data.project);
@@ -1081,12 +1123,22 @@ function status(state, detail) {
         $('#lobby').hidden = true;
         // Plug-in tracks this browser rendered on its own are still its own in the room.
         if (state === 'host' && net.myId) {
+            // A new jam starts unlocked. When the host left, the room id is now ours: the
+            // locks we had come with us, and the old host's stay the old host's.
             for (const id of project.order) {
                 const t = project.tracks[id];
-                if (t.by && (t.by === 'solo' || (net.prevId && t.by === net.prevId))) app.op({ t: 'by', id, by: net.myId });
+                if (!t.lock) continue;
+                if (!net.prevId) t.lock = null;
+                else if (t.lock.id === net.prevId) t.lock.id = net.myId;
+                else if (t.lock.id === net.myId) t.lock.id = 'gone';
+            }
+            for (const id of project.order) {
+                const t = project.tracks[id];
+                if (t.by && (t.by === 'solo' || (net.prevId && t.by === net.prevId))) app.op({ t: 'by', id, by: net.myId }, true);
             }
         }
     }
+    if (state === 'host' || state === 'guest' || state === 'offline') { ui.renderTracks(); ui.renderInspector(); }
     if (state === 'error' || state === 'taken' || state === 'waiting' || state === 'denied') {
         const m = $('#lobby-msg');
         if (m && !$('#lobby').hidden) m.textContent = labels[state];

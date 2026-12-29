@@ -19,8 +19,8 @@
      sends), sent through the effects, and the processed loop takes the dry
      track's place. Until the first render arrives you hear it dry. */
 
-import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js?v=3';
-import { renderTrack } from './audio.js?v=5';
+import { loopSteps, STEPS_PER_BAR, MAX_PARAMS, MAX_FX, cleanText } from './state.js?v=4';
+import { renderTrack } from './audio.js?v=6';
 
 const PLAY_RATE = 43200;            // a multiple of 54, so 432/440 of the plug-in rate is a whole number
 const PLAY_RATE_LONG = 32400;       // for long loops, to stay under the room's size limit

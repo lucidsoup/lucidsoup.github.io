@@ -24,7 +24,7 @@
    the whole window, go full screen, change its volume, or be hidden on this
    device only. */
 
-import { cleanText } from './state.js?v=3';
+import { cleanText } from './state.js?v=4';
 import { Control } from './control.js?v=6';
 
 const $ = sel => document.querySelector(sel);

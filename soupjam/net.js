@@ -27,7 +27,7 @@
    the visitor answers with an HMAC of it, and that only works for this room and
    this visitor's connection. */
 
-import { COLORS, cleanText } from './state.js?v=3';
+import { COLORS, cleanText } from './state.js?v=4';
 
 const PREFIX = 'soupjam-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -665,6 +665,12 @@ export class Net {
     sendOp(op) {
         if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'op', op });
         else if (this.role === 'host') this._broadcast({ type: 'op', op, from: this.myId });
+    }
+
+    /** Host: one op for one guest, to put right what they changed but may not. */
+    correct(id, op) {
+        const e = this.conns.get(id);
+        if (this.role === 'host' && e && e.user && e.conn.open) e.conn.send({ type: 'op', op, from: this.myId });
     }
 
     sendTransport(t) { if (this.role === 'host') this._broadcast({ type: 'transport', t }); }

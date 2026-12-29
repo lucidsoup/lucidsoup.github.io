@@ -53,7 +53,7 @@ if (OS === "darwin") {
 const before = helpers();
 const INVITE = "soupjam://join?room=ABCDEF#k=" + "0123456789abcdef".repeat(2);
 const app = spawn(exe, ["--remote-debugging-port=" + PORT, ...(OS === "linux" ? ["--no-sandbox"] : []), INVITE], {
-   env: { ...process.env, SOUPJAM_DATA: box, SOUPJAM_HOST_ARGS: JSON.stringify(["--only-scan", "--scan", scan]) }, stdio: ["ignore", "pipe", "pipe"] });
+   env: { ...process.env, SOUPJAM_DATA: box, SOUPJAM_UPDATE_URL: "off", SOUPJAM_HOST_ARGS: JSON.stringify(["--only-scan", "--scan", scan]) }, stdio: ["ignore", "pipe", "pipe"] });
 let said = ""; for (const s of [app.stdout, app.stderr]) s.on("data", d => { said += d; });
 try {
    const main = await page("/soupjam/");

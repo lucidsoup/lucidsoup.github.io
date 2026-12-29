@@ -172,6 +172,13 @@ button.link { background: none; border: none; color: var(--mint); text-decoratio
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---- locked tracks ---- */
+.lock { border: none; background: none; padding: 4px; min-width: 28px; min-height: 28px; font-size: 14px; line-height: 1; opacity: 0.45; filter: grayscale(1); }
+.lock:hover, .lock:focus-visible { opacity: 1; }
+.lock.on { opacity: 1; filter: none; }
+.lock-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; margin-bottom: 8px; font-size: 13px; }
+#inspector > [inert], .track :disabled { opacity: 0.45; }
+
 /* ---- active rooms and passwords ---- */
 .lobby { overflow: hidden auto; }
 .lobby, .lobby-card { grid-template-columns: minmax(0, 1fr); }
