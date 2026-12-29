@@ -79,7 +79,8 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -yq xvfb xdotool x11-utils libxtst6 libxinerama1 >/dev/null
           xvfb-run -a -s "-screen 0 1280x800x24" node pluginhost/test/allow.mjs
-          node pluginhost/test/control.mjs || { echo "::error::control.mjs failed"; exit 1; }
+          node pluginhost/test/control.mjs > control.txt 2>&1 || { cat control.txt; echo "::error::control.mjs: $(grep -A3 FAIL control.txt | head -c 2500 | tr '\n' '~')"; exit 1; }
+          cat control.txt
       - name: Pack
         run: sh scripts/pack-soupjam-helper.sh ${{ matrix.os }} "$BIN" out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
