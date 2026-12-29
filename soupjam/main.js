@@ -10,17 +10,18 @@
    the clock offset net.js measures, then schedules steps a little ahead. */
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=6';
-import { Engine, renderWav, zip } from './audio.js?v=10';
+import { Engine, renderWav, zip } from './audio.js?v=11';
 import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=14';
 import { Listing, findRooms } from './rooms.js?v=5';
 import { UI } from './ui.js?v=18';
-import { AudioIn } from './input.js?v=3';
-import { Media, peak } from './media.js?v=12';
+import { AudioIn } from './input.js?v=4';
+import { Media, mutedNote } from './media.js?v=13';
 import { Helper } from './helper.js?v=7';
 import { Plugins } from './plugins.js?v=11';
 import { Stems } from './stems.js?v=4';
 import { Controller } from './apc.js?v=5';
 import { bindTv } from './tv.js?v=1';
+import { Desk, bindDesk, isCable, dbToSlider, sliderToDb } from './desk.js?v=1';
 import { Midi, bindPanel, isDigitakt } from './midi.js?v=8';
 
 const $ = sel => document.querySelector(sel);
@@ -38,7 +39,10 @@ let ctx = null, engine = null;
 const recs = new Map();        // sid -> { sid, name, sr, pcm }
 const buffers = new Map();     // sid -> AudioBuffer
 let users = [];
-const audioIn = new AudioIn();
+const audioIn = new AudioIn(), audioIn2 = new AudioIn('soupjam.input2.v1');
+const inputs = [{ key: 'in1', name: 'Audio in 1', inp: audioIn }, { key: 'in2', name: 'Audio in 2', inp: audioIn2 }];
+const desk = new Desk({ toast: t => ui.toast(t), changed: (key, k) => deskChanged(key, k) });
+let deskPanel = null;
 let recTimer = null;
 // A bar-synced take remembers the tempo it was cut for, so a change can cancel it.
 let recSync = null;            // { bpm } while a synced take is armed or recording
@@ -311,8 +315,10 @@ const media = new Media({
     toast: msg => ui.toast(msg),
     sendMedia: d => net.sendMedia(d),
     audioCtx: () => { ensureAudio(); return ctx; },
+    strip: (key, name, to) => desk.strip(key, { name, kind: key, to }),
+    unstrip: key => desk.drop(key),
     onLiveIn: (id, stream, name, on) => liveIn(id, stream, name, on),
-    onLiveOn: (id, on) => { const f = feeds.get(id); if (f) { f.on = on; renderLive(); } },
+    onLiveOn: (id, on) => { const f = feeds.get(id); if (f) { f.on = f.strip.live = on; renderLive(); } },
     setFeedVol: (id, v) => setFeedVol(id, v),
     onLiveGone: id => liveGone(id),
     onLiveCount: () => renderLive(),
@@ -320,63 +326,84 @@ const media = new Media({
 
 // ---- live sound from other people (a friend's Reason, a guitar) ------------------------
 
-const feeds = new Map();   // peerId -> { name, src, gain, meter, el, vol, mute }
+const feeds = new Map();   // peerId -> { name, strip, src, el, on }
 
 /** Ids: a person's id for their live input, 'screen:' + id for the sound of
- *  their screen, 'voice:' + id for their microphone. */
+ *  their screen, 'voice:' + id for their microphone. Each has a strip in the mixer. */
 function liveIn(id, stream, name, on = true) {
     ensureAudio();
     liveGone(id, true);
     // Chrome only lets a WebRTC stream into Web Audio while a media element holds it,
-    // so a silent <audio> keeps it flowing. What you hear goes through the mix below.
+    // so a silent <audio> keeps it flowing. What you hear goes through the mixer.
     const el = new Audio();
     el.muted = true;
     el.srcObject = stream;
     el.play().catch(() => { /* muted autoplay is allowed; if not, Web Audio still gets it in Firefox */ });
-    const src = ctx.createMediaStreamSource(stream), gain = ctx.createGain(), meter = ctx.createAnalyser();
-    meter.fftSize = 512;
-    const f = { name, src, gain, meter, el, vol: 0.9, mute: false, on };
-    gain.gain.value = f.vol * f.vol;
-    // A shared screen has its own finished mix: it follows the master volume, but
-    // not the DJ filter and the glue that belong to the jam.
-    // A voice is not music at all: the room's master volume must not silence it.
-    const voice = id.startsWith('voice:');
-    src.connect(gain).connect(voice ? ctx.destination : id.startsWith('screen:') ? engine.out : engine.bus);
-    gain.connect(meter);
-    feeds.set(id, f);
+    const src = ctx.createMediaStreamSource(stream), kind = /^(voice|screen):/.exec(id)?.[1] || 'live';
+    // Remembered by name: a friend has another id every time.
+    const strip = desk.strip(id, { name, kind: 'friend', save: kind + ':' + name });
+    strip.sub = { voice: '🎤 voice', screen: 'their computer', live: 'live input' }[kind];
+    strip.live = on;
+    src.connect(strip.in);
+    feeds.set(id, { name, strip, src, el, on });
+    showFeedVol(id);
     renderLive();
-    if (on && !voice) ui.toast('Live sound from ' + name);
+    if (on && kind !== 'voice') ui.toast('Live sound from ' + name);
 }
 
-/** One volume, shown on the strip and on the screen's tile. */
-function setFeedVol(id, v) {
+/** One volume, shown on the strip, in the Mix pane and on the screen's tile. */
+function setFeedVol(id, v) { desk.set(id, 'vol', sliderToDb(v)); }
+
+function showFeedVol(id) {
     const f = feeds.get(id);
     if (!f) return;
-    f.vol = v;
-    f.gain.gain.setTargetAtTime(f.mute ? 0 : v * v, ctx.currentTime, 0.02);
-    for (const s of document.querySelectorAll('input[data-feed]')) if (s.dataset.feed === id && +s.value !== v) s.value = v;
+    const v = dbToSlider(f.strip.set.vol);
+    for (const s of document.querySelectorAll('input[data-feed]')) if (s.dataset.feed === id && Math.abs(s.value - v) > 0.006) s.value = v;
 }
 
 function liveGone(id, quiet) {
     const f = feeds.get(id);
     if (!f) return;
     feeds.delete(id);
-    try { f.src.disconnect(); f.gain.disconnect(); } catch (e) { /* gone */ }
+    try { f.src.disconnect(); } catch (e) { /* gone */ }
+    desk.drop(id);
     f.el.srcObject = null;
     if (!quiet) renderLive();
 }
 
-function feedLevel(id) {
-    const f = feeds.get(id);
-    if (!f) return 0;
-    return peak(f);
+function feedLevel(id) { return feeds.has(id) ? desk.level(id) : 0; }
+
+/** Something moved in the mixer: the rest of the page follows. */
+function deskChanged(key, k) {
+    if (feeds.has(key)) { if (k === 'vol') showFeedVol(key); if (k === 'mute') renderLive(); }
+    if (key === 'in1') renderLive();
+}
+
+/** B on an input: the room hears it live. One stream carries both inputs. */
+async function sendInput(i, on) {
+    ensureAudio();
+    if (on && !i.inp.live && !(await openInput(undefined, i))) return;
+    if (on && !media.sendingLive && !media.startLive(desk.stream, i.inp.label)) return;
+    desk.set(i.key, 'b', on);
+    if (on) ui.toast(isCable(i.inp.label) && media.sharing && media.mine.soundOn ? 'Your shared screen carries your computer\'s sound already, so friends may hear this twice.' : 'Everyone in the room now hears this input live');
+    else if (media.sendingLive && !inputs.some(x => desk.strips.get(x.key).set.b)) media.stopLive();
+    renderLive();
 }
 
 /** The send button under Audio in, and one strip per incoming live feed. */
 function renderLive() {
-    const btn = $('#in-send');
+    // Left the room, or the last input went off: the B buttons say so.
+    if (!media.sendingLive) for (const i of inputs) if (desk.strips.get(i.key)?.set.b) desk.set(i.key, 'b', false);
+    const btn = $('#in-send'), hear = $('#in-hear'), in1 = desk.strips.get('in1');
+    if (hear) {
+        const on = !!in1 && in1.set.a1;
+        hear.textContent = on ? 'I hear it: on' : 'I hear it: off';
+        hear.setAttribute('aria-pressed', String(on));
+        hear.classList.toggle('go', on);
+        hear.disabled = !audioIn.live;
+    }
     if (btn) {
-        const on = media.sendingLive, n = media.liveCount();
+        const on = media.sendingLive && !!in1 && in1.set.b, n = media.liveCount();
         btn.textContent = on ? '■ Stop live sound' + (n ? ' (' + n + ' hearing)' : '') : 'Send live to the room';
         btn.classList.toggle('live', on);
         btn.setAttribute('aria-pressed', String(on));
@@ -387,7 +414,7 @@ function renderLive() {
     if (!box) return;
     // Rows are rebuilt only when the set of feeds changes, so a slider being dragged stays.
     const shown = [...feeds.entries()].filter(([, f]) => f.on);   // a silent screen has no strip
-    const sig = shown.map(([id, f]) => id + ':' + f.mute).join('|');
+    const sig = shown.map(([id, f]) => id + ':' + f.strip.set.mute).join('|');
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.textContent = '';
@@ -397,16 +424,16 @@ function renderLive() {
     box.append(h);
     for (const [id, f] of shown) {
         const vol = document.createElement('input');
-        Object.assign(vol, { type: 'range', min: 0, max: 1, step: 0.01, value: f.vol });
+        Object.assign(vol, { type: 'range', min: 0, max: 1, step: 0.01, value: dbToSlider(f.strip.set.vol) });
         vol.setAttribute('aria-label', 'Volume of ' + f.name + "'s live sound");
         vol.dataset.feed = id;
         vol.addEventListener('input', () => setFeedVol(id, +vol.value));
         const mute = document.createElement('button');
         mute.type = 'button';
-        mute.className = 'tog' + (f.mute ? ' on' : '');
+        mute.className = 'tog' + (f.strip.set.mute ? ' on' : '');
         mute.textContent = 'M';
         mute.setAttribute('aria-label', 'Mute ' + f.name);
-        mute.addEventListener('click', () => { f.mute = !f.mute; f.gain.gain.setTargetAtTime(f.mute ? 0 : f.vol * f.vol, ctx.currentTime, 0.02); renderLive(); });
+        mute.addEventListener('click', () => desk.set(id, 'mute', !f.strip.set.mute));
         const meter = document.createElement('span');
         meter.className = 'meter';
         meter.dataset.track = 'feed:' + id;
@@ -421,12 +448,6 @@ function renderLive() {
     }
 }
 
-async function toggleLive() {
-    if (media.sendingLive) { media.stopLive(); return; }
-    if (!audioIn.live && !(await openInput())) return;
-    if (media.startLive(audioIn.sendStream, audioIn.label)) ui.toast('Everyone in the room now hears this input live');
-    renderLive();
-}
 const stems = new Stems({
     audio: () => { ensureAudio(); return { ctx, out: engine.out }; },
     get project() { return project; },
@@ -437,7 +458,21 @@ const stems = new Stems({
     select: id => ui.select(id),
 });
 
-window.soupjam = { updateReady, updateSay, leaveForUpdate, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+window.soupjam = { desk, updateReady, updateSay, leaveForUpdate, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+
+deskPanel = bindDesk({
+    desk, ui, wake: ensureAudio,
+    project: () => project,
+    lockOf: t => app.lockOf(t),
+    op: o => app.op(o),
+    level: id => (engine ? engine.level(id) : 0),
+    inputs: inputs.map(i => ({ key: i.key, inp: i.inp, pick: v => pickInput(i, v) })),
+    // The mic and the shared computer sound have a switch already: B is that same switch.
+    route: s => (s.kind === 'mic' ? !!media.voiceOut && media.voiceOut.on : s.kind === 'share' ? !!media.mine && media.mine.soundOn : s.set.b),
+    toggleB: s => { if (s.kind === 'mic') media.toggleVoice(); else if (s.kind === 'share') media.toggleSound(); else sendInput(inputs.find(i => i.key === s.key), !s.set.b); },
+    // A browser names the outputs only to someone who allowed the microphone once.
+    askNames: async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (e) { ui.toast('Without that permission the browser does not say which outputs you have'); } },
+});
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -548,13 +583,16 @@ function frame() {
     const step = stepNow();
     ui.talking(id => (id === net.myId ? media.voiceLevel() : feedLevel('voice:' + id)));
     ui.frame(step, id => (id === 'input' ? audioIn.level() : id === 'my-sound' ? media.soundLevel() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
+    if (deskPanel) deskPanel.frame();
     requestAnimationFrame(frame);
 }
 
 function ensureAudio() {
     if (!ctx) {
         ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-        engine = new Engine(ctx, buffers);
+        desk.start(ctx);
+        for (const i of inputs) desk.strip(i.key, { name: i.name, kind: 'in' });
+        engine = new Engine(ctx, buffers, { to: desk.strip('jam', { name: 'The jam', kind: 'jam' }).in });
         engine.sync(project);
         for (const sid of recs.keys()) ensureBuffer(sid);
     }
@@ -901,17 +939,18 @@ async function loadSample(trackId, file) {
 // ---- external audio input -------------------------------------------------------------
 
 /** Opens the saved input if it is not open yet. Returns false (and says why) if it can't. */
-async function openInput(device) {
+async function openInput(device, i = inputs[0]) {
     ensureAudio();
     try {
-        await audioIn.open(ctx, engine.bus, device);
+        await i.inp.open(ctx, desk.strips.get(i.key).in, device);
+        await desk.opened(i.key, i.inp.label, i.inp.wasHeard);
         return true;
     } catch (e) {
         const why = e && e.name === 'NotAllowedError' ? 'Audio input was blocked — allow the microphone for this site'
             : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'That input is not connected'
             : 'Audio input not available' + (e && e.message ? ': ' + e.message : '');
         ui.toast(why);
-        audioIn.onChange();
+        i.inp.onChange();
         return false;
     }
 }
@@ -987,18 +1026,25 @@ async function toggleRecord(trackId) {
     }
 }
 
-/** The "Audio in" box in the Mix pane: device, gain, live monitoring, latency trim. */
+/** An input chosen in the Mix pane or on its strip: '' is off, '*' the computer's own choice. */
+async function pickInput(i, value) {
+    ensureAudio();
+    // A choice made here is the person's own: Rec must not close it afterwards.
+    if (i.inp === audioIn) recOpenedInput = false;
+    if (!value) { i.inp.close(); i.inp.onChange(); return; }
+    if (await openInput(value === '*' ? '' : value, i)) ui.toast(mutedNote(i.inp.stream && i.inp.stream.getAudioTracks()[0]) || 'Input on' + (i.inp.label ? ': ' + i.inp.label : ''));
+}
+
+/** The "Audio in" box in the Mix pane: device, gain, hearing it, latency trim. */
 function bindInputPanel() {
     const sel = $('#in-dev'), knobs = $('#in-knobs');
     const specs = [
         ['gain', 'Gain', 0, 2, 1],
-        ['monitor', 'Monitor', ['off', 'on'], 'off'],
         ['offset', 'Rec trim', -100, 250, 0, 1],
     ];
     for (const s of specs) {
         const r = ui._knob(s, audioIn.settings[s[0]], v => audioIn.set(s[0], v));
         if (s[0] === 'offset') r.title = 'Milliseconds to shift bar-synced takes later (+) or earlier (−) if they land off the beat';
-        if (s[0] === 'monitor') r.title = 'Hear the input live through the master. Use headphones, or leave off if your interface monitors directly';
         knobs.append(r);
     }
     const fill = async () => {
@@ -1014,17 +1060,14 @@ function bindInputPanel() {
         $('#audio-in').classList.toggle('live', audioIn.live);
     };
     audioIn.onChange = () => {
-        // With the input off there is nothing to send.
-        if (!audioIn.live && media.sendingLive) media.stopLive();
+        if (!audioIn.live) desk.set('in1', 'b', false);      // with the input off there is nothing to send
         fill(); ui.renderInspector(); renderLive();
+        if (deskPanel) deskPanel.refill();
     };
-    $('#in-send').addEventListener('click', toggleLive);
-    sel.addEventListener('change', async () => {
-        // A choice made here is the person's own: Rec must not close it afterwards.
-        recOpenedInput = false;
-        if (!sel.value) { audioIn.close(); fill(); ui.renderInspector(); return; }
-        if (await openInput(sel.value === '*' ? '' : sel.value)) ui.toast('Input on' + (audioIn.label ? ': ' + audioIn.label : ''));
-    });
+    audioIn2.onChange = () => { if (!audioIn2.live) desk.set('in2', 'b', false); if (deskPanel) deskPanel.refill(); };
+    $('#in-send').addEventListener('click', () => sendInput(inputs[0], !desk.strips.get('in1')?.set.b));
+    $('#in-hear').addEventListener('click', () => { ensureAudio(); desk.set('in1', 'a1', !desk.strips.get('in1').set.a1); });
+    sel.addEventListener('change', () => pickInput(inputs[0], sel.value));
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', fill);
     fill();
 }

@@ -4,45 +4,38 @@
    mic) comes in through getUserMedia with every voice-call "enhancement" switched off,
    so instruments arrive clean. From there it can be
 
-     monitored   played live through the master bus (DJ filter, glue comp, volume),
-                 on this device only, and
+     mixed       on a strip of its own in the mixer (desk.js), which plays it here
+                 (A1, A2), sends it to the room live (B), or both, and
      captured    recorded sample-accurately against the AudioContext clock, which is
                  what lets a recording start exactly on a bar line of the shared loop.
-
-   and, when the person turns it on,
-     sent live    to everyone in the room as a WebRTC audio track (media.js), for a
-                  friend playing along from another DAW such as Reason.
 
    A recording is still the tight way to add a part: it lands on the bar line and
    becomes an ordinary shared sample. Live sound arrives a moment late (the
    network), which is fine to jam along to but not to loop. */
 
-const SETTINGS_KEY = 'soupjam.input.v1';
 const MAX_SECONDS = 20;
 
 export class AudioIn {
-    constructor() {
+    constructor(key = 'soupjam.input.v1') {
+        this.key = key;
         this.ctx = null;
         this.stream = null;
         this.src = null;
         this.inLatency = 0;
         this.job = null;            // the capture in progress, if any
         this.onChange = () => {};
-        const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { return null; } })() || {};
+        const saved = (() => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } })() || {};
         this.settings = {
             device: typeof saved.device === 'string' ? saved.device : '',
             gain: Number.isFinite(saved.gain) ? Math.min(2, Math.max(0, saved.gain)) : 1,
-            monitor: saved.monitor === 'on' ? 'on' : 'off',
             offset: Number.isFinite(saved.offset) ? Math.min(250, Math.max(-100, Math.round(saved.offset))) : 0,
         };
+        this.wasHeard = saved.monitor === 'on';     // from before the mixer had A1
     }
 
     get live() { return !!this.stream; }
 
-    /** The input as a stereo stream for the room, or null while the input is off. */
-    get sendStream() { return this.stream && this.send ? this.send.stream : null; }
-
-    save() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* storage full */ } }
+    save() { try { localStorage.setItem(this.key, JSON.stringify(this.settings)); } catch (e) { /* storage full */ } }
 
     /** Input devices. Labels only appear once the person has allowed audio input. */
     async devices() {
@@ -51,33 +44,28 @@ export class AudioIn {
         return all.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
     }
 
-    /** Builds the input graph once: gain → meter, gain → monitor → bus, gain → capture tap. */
-    async _graph(ctx, bus) {
+    /** Builds the input graph once: gain → meter, gain → its strip, gain → capture tap. */
+    async _graph(ctx, strip) {
         if (this.ctx === ctx) return;
         if (!ctx.audioWorklet) throw new Error('This browser cannot record audio input');
         await ctx.audioWorklet.addModule('./capture-worklet.js?v=1');
         this.ctx = ctx;
         this.gain = ctx.createGain();
-        this.mon = ctx.createGain();
         this.meter = ctx.createAnalyser();
         this.meter.fftSize = 512;
         this.cap = new AudioWorkletNode(ctx, 'soupjam-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-        // The live send: the input after Gain, in stereo, as a MediaStream for WebRTC.
-        this.send = ctx.createMediaStreamDestination();
-        this.send.channelCount = 2;
-        this.gain.connect(this.send);
         const sink = ctx.createGain();
         sink.gain.value = 0;                       // keeps the tap running without being heard
         this.gain.connect(this.meter);
-        this.gain.connect(this.mon).connect(bus);
+        this.gain.connect(strip);
         this.gain.connect(this.cap).connect(sink).connect(ctx.destination);
         this.cap.port.onmessage = e => this._block(e.data);
         this.apply();
     }
 
     /** Opens the chosen device ('' = system default). Throws if the browser refuses. */
-    async open(ctx, bus, device = this.settings.device) {
-        await this._graph(ctx, bus);
+    async open(ctx, strip, device = this.settings.device) {
+        await this._graph(ctx, strip);
         const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
         if (device) audio.deviceId = { exact: device };
         const stream = await navigator.mediaDevices.getUserMedia({ audio });
@@ -105,7 +93,6 @@ export class AudioIn {
         if (!this.ctx) return;
         const now = this.ctx.currentTime, s = this.settings;
         this.gain.gain.setTargetAtTime(s.gain * s.gain, now, 0.02);
-        this.mon.gain.setTargetAtTime(s.monitor === 'on' ? 1 : 0, now, 0.02);
     }
 
     set(key, v) {

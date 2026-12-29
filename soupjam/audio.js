@@ -70,7 +70,7 @@ export class Engine {
         this.analyser = ctx.createAnalyser();
         this.analyser.fftSize = 1024;
         if (this.raw) this.bus.connect(ctx.destination);
-        else this.bus.connect(this.djLow).connect(this.djHigh).connect(this.comp).connect(this.out).connect(this.analyser).connect(ctx.destination);
+        else this.bus.connect(this.djLow).connect(this.djHigh).connect(this.comp).connect(this.out).connect(this.analyser).connect(opts.to || ctx.destination);
 
         this.delayIn = ctx.createGain();
         this.delay = ctx.createDelay(4);

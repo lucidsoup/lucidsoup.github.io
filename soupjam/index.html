@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=31"></script>
+<script type="module" src="main.js?v=32"></script>
 </head>
 <body data-lucid-no-broth data-pane="edit">
 
@@ -33,6 +33,7 @@
     <button id="screen-btn" type="button" class="small screen-btn" title="Show your screen, a window or a tab to the room" aria-pressed="false" hidden>Share screen</button>
     <button id="voice-btn" type="button" class="small screen-btn" title="Voice chat: talk to everyone in the room" aria-pressed="false" hidden>Talk</button>
     <button id="stage-btn" type="button" class="small" title="Show the shared screens" hidden>Screens</button>
+    <button type="button" class="small desk-btn" data-desk title="Open the mixer" aria-pressed="false" aria-controls="desk">Mixer</button>
     <button id="tv-btn" type="button" class="small" title="Open SoupTV" aria-pressed="false" aria-controls="tv">SoupTV</button>
     <button id="update-btn" type="button" class="small update-btn" title="Get the newest version now. You come back to the same jam." hidden>Update</button>
     <span id="status" class="status"></span>
@@ -83,6 +84,7 @@
 
   <section id="side" class="pane" aria-label="Mix and chat">
     <div id="mix">
+      <button type="button" class="small desk-big" data-desk aria-pressed="false" aria-controls="desk">Open the mixer</button>
       <h2>Master</h2>
       <div id="master" class="knobs"></div>
       <div class="files">
@@ -98,13 +100,15 @@
         <span class="meter in-meter" data-track="input"><i></i></span>
       </div>
       <div id="in-knobs" class="knobs"></div>
+      <button id="in-hear" type="button" class="small" aria-pressed="false" disabled title="Play this input on your own speakers or headphones (A1 in the mixer)">I hear it: off</button>
       <button id="in-send" type="button" class="small send-btn" aria-pressed="false" disabled>Send live to the room</button>
-      <p class="hint">Plug in an instrument, interface or mic. Monitor plays it on this device only. <b>Send live</b> lets everyone hear it now; it arrives a moment late. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
+      <p class="hint">Plug in an instrument, interface or mic. <b>I hear it</b> plays it on this device only. <b>Send live</b> lets everyone hear it now; it arrives a moment late. On a Sampler track, <b>● Rec</b> captures it in time with the loop and shares the take with the room.</p>
       <details class="howto">
         <summary>Bring in Reason or another DAW</summary>
+        <p><b>Easiest, on Windows:</b> press <b>Share screen</b> and leave the sound switched on. The room hears what your computer plays, without the jam itself, and your own speakers stay as they are. In the SoupJam app that works for every output. A program that uses an ASIO driver cannot be heard this way: choose Windows audio (shared) in it, or use a cable:</p>
         <ol>
           <li>Send the DAW's output to an input that this browser can see. Use your audio interface's loopback input if it has one. Or use a virtual cable: VB-CABLE on Windows, BlackHole on a Mac. In Reason, open Preferences &gt; Audio and pick that device as the output.</li>
-          <li>Here, pick that input in the list above, for example <i>CABLE Output</i> or <i>BlackHole 2ch</i>.</li>
+          <li>Here, pick that input in the list above, for example <i>CABLE Output</i> or <i>BlackHole 2ch</i>. You keep hearing it: the mixer plays a cable on your speakers (<b>I hear it</b>, or <b>A1</b>).</li>
           <li>Press <b>Send live to the room</b> to jam. To add a part that loops in time, press <b>● Rec</b> on a Sampler track while the song plays.</li>
           <li>Set the DAW to the same tempo as this jam.</li>
         </ol>
@@ -190,6 +194,11 @@
     </div>
   </section>
 </main>
+
+<section id="desk" class="desk" aria-label="Mixer" hidden>
+  <div id="desk-top"><b>Mixer</b><span class="hint"><b>A1</b> what you hear · <b>A2</b> a second output · <b>B</b> what the room hears. Only you hear these settings; the tracks are shared.</span><button id="desk-close" type="button" class="small">Close</button></div>
+  <div id="desk-body"><div id="desk-strips"></div><div id="desk-outs"></div></div>
+</section>
 
 <div id="knocks" class="knocks" hidden aria-live="assertive"></div>
 <div id="ctl-asks" class="knocks ctl-asks" hidden aria-live="assertive"></div>

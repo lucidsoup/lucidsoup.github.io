@@ -85,10 +85,15 @@ const surfaceOf = stream => { const v = stream.getVideoTracks()[0]; return v && 
 
 export { contentRect } from './control.js?v=6';
 
+/** The computer can have an input muted; the browser then gives silence and says so. '' when all is well. */
+export function mutedNote(track) {
+    return track && track.muted ? (cleanText(track.label, 60) || 'That input') + ' is muted in the sound settings of this computer. Turn it on there, and it works here at once.' : '';
+}
+
 export class Media {
     /**
      * @param {object} app   me(), toast(msg), myId(), users(), sendMedia(state),
-     *   audioCtx(), onLiveIn(id, stream, name, on), onLiveOn(id, on), onLiveGone(id), setFeedVol(id, v)
+     *   audioCtx(), strip(key, name, to) -> { in } and unstrip(key) (mixer strips), onLiveIn(id, stream, name, on), onLiveOn(id, on), onLiveGone(id), setFeedVol(id, v)
      */
     constructor(app) {
         this.app = app;
@@ -175,7 +180,8 @@ export class Media {
         this._dropSound();
         m.track = track;
         m.src = m.ctx.createMediaStreamSource(new MediaStream([track]));
-        m.src.connect(m.gain);
+        const strip = this.app.strip && this.app.strip('share', 'My computer', m.gain);
+        m.src.connect(strip ? strip.in : m.gain);
         m.own = hearsItself(surface, track);
         track.addEventListener('ended', () => { if (this.mine === m && m.track === track) { this._dropSound(); this._tellSound(); } });
         this._soundOn(!m.own);
@@ -188,6 +194,7 @@ export class Media {
         try { m.src.disconnect(); } catch (e) { /* gone */ }
         m.track.stop();
         m.track = m.src = null;
+        if (this.app.unstrip) this.app.unstrip('share');
         m.soundOn = false;
     }
 
@@ -224,7 +231,10 @@ export class Media {
 
     /** How loud our shared sound is now, for the meter on our tile. */
     soundLevel() {
-        return this.mine && this.mine.soundOn ? peak(this.mine) : 0;
+        if (!this.mine || !this.mine.soundOn) return 0;
+        const v = peak(this.mine);
+        if (v > 0.001 && !this.mine.heard) { this.mine.heard = true; this.render(); }
+        return v;
     }
 
     stopScreen() {
@@ -325,7 +335,7 @@ export class Media {
         if (this.voiceOut) {
             const v = this.voiceOut;
             v.on = !v.on;
-            for (const t of v.stream.getAudioTracks()) t.enabled = v.on;
+            for (const t of v.mic.getAudioTracks()) t.enabled = v.on;
             this.render();
             return;
         }
@@ -349,8 +359,18 @@ export class Media {
         const ctx = this.app.audioCtx(), src = ctx.createMediaStreamSource(stream), meter = ctx.createAnalyser();
         meter.fftSize = 512;
         src.connect(meter);
-        this.voiceOut = { stream, src, meter, on: true, calls: new Map(), retry: new Map() };
+        // Through the mixer, for the fader, the gate and the comp; one plain channel comes out.
+        let sent = stream;
+        if (this.app.strip) {
+            const out = ctx.createMediaStreamDestination();
+            out.channelCount = 1;
+            src.connect(this.app.strip('mic', 'My mic', out).in);
+            sent = out.stream;
+            try { sent.getAudioTracks()[0].contentHint = 'speech'; } catch (e) { /* */ }
+        }
+        this.voiceOut = { stream: sent, mic: stream, src, meter, on: true, calls: new Map(), retry: new Map() };
         this.reconcile();
+        if (mutedNote(track)) this.app.toast(mutedNote(track));
         this.app.sendMedia({ voice: true });
         this.render();
     }
@@ -362,7 +382,8 @@ export class Media {
         this.voiceOut = null;
         this._endOut(v);
         v.src.disconnect();
-        v.stream.getTracks().forEach(t => t.stop());
+        v.mic.getTracks().forEach(t => t.stop());
+        if (this.app.unstrip) this.app.unstrip('mic');
         this.app.sendMedia({ voice: false });
         this.render();
     }
@@ -593,7 +614,9 @@ export class Media {
             mineTile.snd.classList.toggle('go', m.soundOn);
             mineTile.snd.title = m.track ? 'Your friends hear what your computer or the shared tab plays, without the jam itself' : 'This share has no sound. Choose where the sound comes from; the picture stays.';
             mineTile.lvl.hidden = !m.soundOn;
-            mineTile.note.textContent = n ? ' · ' + n + ' watching' : ' · nobody else in the room yet';
+            const quiet = m.soundOn && !m.heard;
+            mineTile.note.textContent = (n ? ' · ' + n + ' watching' : ' · nobody else in the room yet') + (quiet ? ' · no sound from this computer yet' : '');
+            mineTile.note.title = quiet ? 'Play something. Nothing from your music program? It uses ASIO, which no other program can hear: choose Windows audio (shared) in its audio settings. Your own speakers stay as they are.' : '';
         }
         if (stage) {
             stage.classList.toggle('big', this.big);
