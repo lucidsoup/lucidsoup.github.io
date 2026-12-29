@@ -185,7 +185,11 @@ digiIn.onmidimessage({ data: [0xFA], timeStamp: now }); beat(4); ok(tr.playing, 
 await m.follow(false); p.bpm = 120; beat(48); ok(m.set.from === '' && p.bpm === 120, 'pushed again: SoupJam has the tempo back');
 now += 5000; await m.follow(true); ok(m.set.from === '*', 'with no clock yet it waits for any device'); await m.follow(false);
 
-await m.choose('to', 'Synth'); synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
+await m.choose('to', 'Synth'); synth.taken = false;
+await m.disconnectAll(); await m.follow(true); await m.lead(); sent.length = 0; run(500);
+ok(m.set.from === '' && only(0xF8).some(x => x.name === 'Synth') && only(0xF8).some(x => x.name === 'Elektron Digitakt'), 'the clock comes from SoupJam: every device hears it');
+await m.choose('to', 'Synth'); await m.follow(true); await m.lead(); ok(m.set.to.join() === 'Synth', 'or only the ones that were picked');
+synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
 key([0x90, 60, 100]); offs = 0; access.inputs.delete(2); await m.scan(); ok(offs === 1, 'an unplugged keyboard leaves no note hanging');
 m.stop(); ok(!m.on && !JSON.parse(store.v).auto && !digiIn.onmidimessage, 'Disconnect lets go');
 console.log('\n' + pass + ' passed');

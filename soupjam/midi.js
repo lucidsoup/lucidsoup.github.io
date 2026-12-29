@@ -395,6 +395,9 @@ export class Midi {
     /** One press: the clock that comes in sets the tempo, Play and Stop. Again: ours does. */
     follow(on) { return this.choose('from', on ? this.clockFrom() || '*' : ''); }
 
+    /** SoupJam has the clock, and the devices hear it: all of them, unless some were picked. */
+    lead() { if (!this.set.to.length) this.set.to = ['*']; return this.choose('from', ''); }
+
     /** One press for a Digitakt: who gives the tempo and presses play. */
     digitakt(leads) {
         const port = this.names(leads ? 'inputs' : 'outputs').find(isDigitakt);
@@ -652,7 +655,7 @@ export class Midi {
         }
         if (this.clockFrom() && !this._clockTo().includes(this.heard.port)) return this.heard.port + ' is sending a clock. Push “MIDI in controls the clock” to follow it.';
         if (this.out && this.out.length) return this.begin ? 'The clock starts when the loop comes round.' : 'Sending the clock to ' + this.out.join(', ') + '.';
-        return 'Connected.';
+        return this.names('outputs').length ? 'SoupJam has the clock. Pick a device under Send clock to, and it follows.' : 'Connected.';
     }
 }
 
@@ -684,7 +687,7 @@ export function bindPanel(midi, h) {
         $('midi-set').hidden = !midi.on;
         if (!midi.on) { document.body.classList.remove('learning'); return; }
         fill($('midi-keys'), list('inputs', s.keys, [['*', 'All devices'], ['', 'Off']]), s.keys);
-        fill($('midi-from'), list('inputs', s.from, [['', 'Off'], ['*', 'Any device']]), s.from);
+        fill($('midi-from'), list('inputs', s.from, [['', 'SoupJam'], ['*', 'Any device']]), s.from);
         fill($('midi-to'), list('outputs', to === '+' ? '' : to, [['', 'Off'], ['*', 'All devices'], ...(to === '+' ? [['+', s.to.length + ' devices']] : [])]), to);
         const digi = [...midi.names('inputs'), ...midi.names('outputs')].find(isDigitakt);
         $('midi-digi').hidden = !digi;
@@ -739,7 +742,7 @@ export function bindPanel(midi, h) {
     const matrix = () => {
         if ($('matrix-dlg').hidden) return;
         const p = h.project(), ins = midi.names('inputs'), outs = midi.names('outputs'), trs = p.order.map(id => ['tr:' + id, p.tracks[id].name, p.tracks[id].color]);
-        const rows = [...ins.map(n => ['in:' + n, n]), ...trs, ['clock', 'Clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ['clock', 'Clock']];
+        const rows = [...ins.map(n => ['in:' + n, n]), ...trs, ['clock', 'SoupJam clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ['clock', 'SoupJam clock']];
         const cells = rows.map(r => cols.map(c => midi.link(r[0], c[0]))), sig = JSON.stringify([rows, cols, cells]);
         $('matrix-say').textContent = midi.on ? (ins.length + outs.length ? 'Push where a row and a column meet. A keyboard without a track of its own plays the selected track.' : midi.say()) : midi.say();
         const box = $('matrix');
@@ -802,7 +805,7 @@ export function bindPanel(midi, h) {
         await midi.start();
         $('midi-btn').disabled = false;
     });
-    for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => { if (e.target.value !== '+') midi.choose(key, e.target.value); });
+    for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => { if (key === 'from' && !e.target.value) midi.lead(); else if (e.target.value !== '+') midi.choose(key, e.target.value); });
     $('midi-follow').addEventListener('click', () => midi.follow(!midi.set.from));
     $('digi-we').addEventListener('click', () => midi.digitakt(false));
     $('digi-it').addEventListener('click', () => midi.digitakt(true));

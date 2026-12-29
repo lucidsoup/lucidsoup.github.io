@@ -20,7 +20,7 @@ import { Helper } from './helper.js?v=6';
 import { Plugins } from './plugins.js?v=11';
 import { Stems } from './stems.js?v=4';
 import { Controller } from './apc.js?v=5';
-import { Midi, bindPanel, isDigitakt } from './midi.js?v=5';
+import { Midi, bindPanel, isDigitakt } from './midi.js?v=6';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
