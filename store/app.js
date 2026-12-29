@@ -551,8 +551,25 @@ function stopSimulation() {
 /* The real device, framed. Mounted on a click like the simulations: it is a
    megabyte of WebAssembly and it makes noise, and neither should happen
    because somebody opened a jar sheet. */
+/* The JUCE plug-ins, each built from the source of its build for sale to WebAssembly
+   (try/plugin/, listed in try/plugin/plugins.js). One player page runs any of them. */
+const JUCE_WEB = window.JUCE_WEB_PLUGINS || {};
+const JUCE_WEB_LIMITS = window.JUCE_WEB_LIMITS || {};
+function liveOf(p) {
+  if (LIVE_DEVICE[p.title]) return LIVE_DEVICE[p.title];
+  if (!Object.prototype.hasOwnProperty.call(JUCE_WEB, p.slug)) return null;
+  return {
+    src: "try/plugin/?p=" + encodeURIComponent(p.slug),
+    fit: true,
+    label: `\u25b6 Play the real ${p.title} here`,
+    tag: "the real plug-in \u00b7 nothing is installed",
+    note: `This is not a simulation. It is ${p.title}'s own code and its own window, built from the source of the build for sale to WebAssembly, running in this page. It sends and keeps nothing.`
+      + (JUCE_WEB_LIMITS[p.slug] ? " " + JUCE_WEB_LIMITS[p.slug] : ""),
+  };
+}
+
 function liveDevice(p) {
-  const d = LIVE_DEVICE[p.title];
+  const d = liveOf(p);
   if (!d) return null;
   const slot = h("div", { class: "demo-host" });
   const panel = h("div", { class: "demo", hidden: true },
@@ -569,9 +586,18 @@ function liveDevice(p) {
       title: `${p.title}, running`,
       loading: "lazy",
       style: { width: "100%", height: (d.height || 600) + "px", border: "0", "border-radius": "6px" },
-      allow: "midi; autoplay",
+      allow: d.fit ? "midi; autoplay; microphone" : "midi; autoplay",
     });
     slot.replaceChildren(frame);
+    if (d.fit) {
+      // the player page says how tall it is
+      const fromPlayer = (e) => {
+        if (e.source !== frame.contentWindow || e.origin !== location.origin || !e.data) return;
+        const n = Number(e.data.tryHeight);
+        if (n > 100 && n < 4000) frame.style.height = Math.ceil(n) + "px";
+      };
+      window.addEventListener("message", fromPlayer);
+    }
     if (d.aspect) {
       const size = () => { frame.style.height = Math.round(Math.min(slot.clientWidth, 960) * d.aspect + d.extra) + "px"; };
       size();
