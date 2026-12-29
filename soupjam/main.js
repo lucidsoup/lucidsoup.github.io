@@ -11,7 +11,7 @@
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=5';
 import { Engine, renderWav, zip } from './audio.js?v=9';
-import { Net, newCode, validCode, validKey, checkSample, INVITE_TTLS } from './net.js?v=12';
+import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=12';
 import { Listing, findRooms } from './rooms.js?v=3';
 import { UI } from './ui.js?v=17';
 import { AudioIn } from './input.js?v=3';
@@ -20,7 +20,7 @@ import { Helper } from './helper.js?v=6';
 import { Plugins } from './plugins.js?v=10';
 import { Stems } from './stems.js?v=3';
 import { Controller } from './apc.js?v=4';
-import { Midi, bindPanel } from './midi.js?v=3';
+import { Midi, bindPanel } from './midi.js?v=4';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -430,7 +430,7 @@ const stems = new Stems({
     select: id => ui.select(id),
 });
 
-window.soupjam = { updateReady() { $('#update-btn').hidden = false; }, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+window.soupjam = { updateReady, updateSay, leaveForUpdate, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
 // ---- edits ------------------------------------------------------------------------------
 
@@ -1333,6 +1333,113 @@ function bindLobby() {
     $('#plug-close').addEventListener('click', () => { $('#plug-picker').hidden = true; });
 }
 
+// ---- updating: one push, and back into the same jam --------------------------------------------
+
+const BACK_KEY = 'soupjam.back', BACK_MS = 10 * 60e3;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/** What the button says while the app is busy (nothing: it can be pushed again). */
+function updateSay(text) {
+    const b = $('#update-btn');
+    b.textContent = text || 'Update';
+    b.disabled = !!text;
+}
+
+function updateReady() {
+    const b = $('#update-btn');
+    b.hidden = false;
+    b.classList.add('hot');
+    b.title = 'A new version of SoupJam is ready. You come back to the same jam.';
+}
+
+/** Keeps what it takes to come back, and leaves the room. → why not, or ''. */
+async function leaveForUpdate() {
+    if (app.recState !== 'idle') return 'Stop the recording first, then push Update.';
+    flushSave();
+    localStorage.setItem(NAME_KEY, myName());
+    const inRoom = app.inRoom(), mine = inRoom ? project.order.filter(id => project.tracks[id].lock && project.tracks[id].lock.id === net.myId) : [];
+    if (inRoom || $('#lobby').hidden) {
+        const back = { at: Date.now(), room: inRoom ? net.code : '', key: net.invite ? net.invite.key : net.joinKey, invite: net.invite, door: net.door,
+            id: net.myId, host: net.role === 'host', alone: users.length < 2, locks: mine, keep: keepOwnSong, project };
+        try { localStorage.setItem(BACK_KEY, JSON.stringify(back)); } catch (e) { return 'There is no room left to keep your song. Save it to a file first.'; }
+    }
+    if (inRoom) {
+        // Our room id changes, so our locks would shut us out too. They are set again later.
+        for (const id of mine) app.lock(id, false);
+        await wait(150);
+        net.leave();
+        await wait(150);
+    }
+    return '';
+}
+
+/** After an update: the same song and, if there was one, the same room. */
+async function comeBack() {
+    let b = null;
+    try { b = JSON.parse(localStorage.getItem(BACK_KEY) || 'null'); localStorage.removeItem(BACK_KEY); } catch (e) { return; }
+    if (!b || !(Date.now() - b.at < BACK_MS)) return;
+    app.adoptProject(b.project);
+    keepOwnSong = b.keep === true;
+    ensureAudio();
+    if (ctx.state !== 'running') document.addEventListener('pointerdown', ensureAudio, { once: true });
+    if (!validCode(b.room)) { enterSolo(); return; }
+
+    const say = t => { $('#lobby-msg').textContent = t; };
+    const door = cleanDoor(b.door), invite = cleanInvite(b.invite);
+    say('Coming back to room ' + b.room + '…');
+    let ok = false;
+    if (!b.alone) {
+        // Whoever is still there has the room now, or is just taking it over.
+        for (let i = 0; i < (b.host ? 5 : 10) && !ok; i++) {
+            if (i) { await wait(2000); if (net.role !== 'offline') return; }     // the person did something else meanwhile
+            net.code = b.room;
+            if (door) net.door = door;                              // the password, so nobody has to type it again
+            ok = await net.join(b.room, 0, b.key);
+            if (!ok && /^denied/.test(document.body.dataset.net || '')) return;     // the lobby says why
+        }
+    }
+    if (!ok && (b.alone || b.host)) {
+        for (let i = 0; i < 8 && !ok; i++) {
+            if (i) { await wait(2000); if (net.role !== 'offline' && net.role !== 'connecting') return; }
+            net.invite = invite;                                    // the link you gave out goes on working
+            if (door) net.door = door;
+            ok = await net.host(b.room, true);
+        }
+        if (ok && !net.inviteValid()) net.newInvite();
+    }
+    if (!ok) { enterSolo(); ui.toast('Room ' + b.room + ' did not answer. Your copy of the song is here.'); return; }
+    for (const id of project.order) if (b.id && project.tracks[id].by === b.id) app.op({ t: 'by', id, by: net.myId }, true);
+    for (const id of Array.isArray(b.locks) ? b.locks : []) app.lock(id, true);
+}
+
+/** The app has the button all the time. In a browser it comes when the site has a newer page. */
+function bindUpdate() {
+    const btn = $('#update-btn');
+    updateSay('');
+    if (inApp) {
+        btn.hidden = false;
+        btn.addEventListener('click', () => window.open('/soupjam-app/update'));
+        return;
+    }
+    if (helper.own) return;
+    btn.addEventListener('click', async () => {
+        updateSay('Updating…');
+        const no = await leaveForUpdate();
+        if (no) { ui.toast(no); updateSay(''); return; }
+        location.reload();
+    });
+    const own = Number(new URL(import.meta.url).searchParams.get('v'));
+    const look = async () => {
+        if (!btn.hidden) return;
+        try {
+            const page = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+            if (own && Number((/main\.js\?v=(\d+)/.exec(page) || [])[1]) > own) updateReady();
+        } catch (e) { /* no connection: the next look */ }
+    };
+    setInterval(look, 3 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+}
+
 // ---- start ----------------------------------------------------------------------------------
 
 // Surface unexpected failures on the page (and in the test dump) instead of failing silently.
@@ -1344,7 +1451,7 @@ window.addEventListener('unhandledrejection', e => {
 
 bindLobby();
 bindInputPanel();
-$('#update-btn').addEventListener('click', () => window.open('/soupjam-app/update'));    // the app asks before it restarts
+bindUpdate();
 $('#ex-go').addEventListener('click', runExport);
 $('#ex-loops').addEventListener('change', exportUI);
 $('#ex-tracks').addEventListener('change', exportUI);
@@ -1355,4 +1462,5 @@ window.addEventListener('pagehide', () => { net.leave(); listing.stop(); if (apc
 ui.full();
 ui.showPane('edit');
 idbLoadAll();
+comeBack();
 requestAnimationFrame(frame);

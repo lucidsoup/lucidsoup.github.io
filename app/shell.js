@@ -127,35 +127,65 @@ async function addFolder() {
 
 // ---- updates ----------------------------------------------------------------------------
 
-const RELAUNCHED = '--soupjam-updated';
+const RELAUNCHED = '--soupjam-updated', PORT_ARG = '--soupjam-port=';
 
 /** Ends this copy; main.js then starts the newest one, with the invite this one got. */
 function relaunch() {
-    const args = process.argv.slice(1).filter(a => a !== RELAUNCHED && !invite(a));
+    const args = process.argv.slice(1).filter(a => !a.startsWith(RELAUNCHED) && !a.startsWith(PORT_ARG) && !invite(a));
     if (wanted) args.push('soupjam://join' + wanted);
+    if (port) args.push(PORT_ARG + port);      // songs are kept per address: the next copy needs the same one
     app.relaunch({ args: [...args, RELAUNCHED], ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}) });
     app.quit();
 }
 
-/** Says it once, and leaves an Update button in the page's top bar. */
+/** Says it once, and lights the Update button in the page's top bar. */
 function newReady() {
-    toast('A new version is ready. It starts the next time you open SoupJam.');
+    toast('A new version is ready. Push Update to get it now.');
     if (win && port) win.webContents.executeJavaScript('window.soupjam && window.soupjam.updateReady && window.soupjam.updateReady()').catch(() => { /* not loaded yet */ });
 }
 
-async function restartNew() {
-    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Restart', 'Not now'], defaultId: 1, cancelId: 1, message: 'Restart SoupJam now?', detail: 'You leave the jam you are in. Without a restart, the new version starts the next time you open SoupJam.' });
-    if (r.response === 0) { wanted = null; relaunch(); }
+let updating = false;
+/** What the page knows: its button's text, or what leaveForUpdate answers. */
+const inPage = js => win && port ? win.webContents.executeJavaScript(js).catch(() => null) : Promise.resolve(null);
+
+/** The Update button: looks, gets it and starts it, all in one push. The page keeps
+ *  what it needs to come back to the same jam. */
+async function updateNow() {
+    if (updating) return;
+    updating = true;
+    const button = t => inPage(`window.soupjam.updateSay(${JSON.stringify(t)})`);
+    let going = false;
+    try {
+        button('Looking…');
+        let shown = -1;
+        updates.progress = x => { const p = Math.floor(x * 20) * 5; if (p !== shown) { shown = p; button('Getting it: ' + p + '%'); } };
+        let error = null;
+        await updates.check().catch(e => { error = e; console.error('SoupJam: no update: ' + (e && e.message || e)); });
+        if (updates.ready) {
+            button('Restarting…');
+            const no = await inPage('window.soupjam.leaveForUpdate()');
+            if (no) { toast(no); return; }
+            session.defaultSession.flushStorageData();
+            going = true;
+            wanted = null;
+            relaunch();
+        } else if (error) toast('Could not get the update. Check your connection.');
+        else if (updates.needsInstaller) { toast('This update needs a fresh download. The page for it opens now.'); shell.openExternal(HOME); }
+        else toast('You have the newest version.');
+    } finally {
+        updates.progress = null;
+        if (!going) { updating = false; button(''); Menu.setApplicationMenu(menu()); }
+    }
 }
 
 /** While the app runs: get a new version ready, and leave the jam alone. */
-async function lookForUpdate(asked) {
+async function lookForUpdate() {
+    if (updating) return;
     const before = updates.ready, needed = updates.needsInstaller;
-    if (asked) toast('Looking for a new version…');
-    try { await updates.check(); } catch (e) { console.error('SoupJam: no update: ' + (e && e.message || e)); if (asked) toast('Could not look for updates. Check your connection.'); return; }
+    try { await updates.check(); } catch (e) { console.error('SoupJam: no update: ' + (e && e.message || e)); return; }
+    if (updating) return;
     if (updates.ready !== before) newReady();
-    else if (updates.needsInstaller && (asked || !needed)) toast('There is a new SoupJam that needs a fresh download. See the Help menu.');
-    else if (asked) toast(updates.ready ? 'The new version starts the next time you open SoupJam.' : 'You have the newest version.');
+    else if (updates.needsInstaller && !needed) toast('There is a new SoupJam that needs a fresh download. See the Help menu.');
     Menu.setApplicationMenu(menu());
 }
 
@@ -248,9 +278,8 @@ function menu() {
         { label: 'Help', submenu: [
             { label: 'SoupJam website', click: () => shell.openExternal(HOME) },
             { type: 'separator' },
-            updates.ready ? { label: 'Restart with the new version', click: restartNew }
-                : updates.needsInstaller ? { label: 'Download the new SoupJam…', click: () => shell.openExternal(HOME) }
-                    : { label: 'Look for updates', click: () => lookForUpdate(true) },
+            updates.needsInstaller && !updates.ready ? { label: 'Download the new SoupJam…', click: () => shell.openExternal(HOME) }
+                : { label: 'Update now', click: updateNow },
             { label: 'Version ' + app.getVersion() + ', build ' + ctx.build, enabled: false },
         ] },
     ]);
@@ -274,7 +303,7 @@ async function open() {
     wc.setWindowOpenHandler(({ url }) => {
         // A few buttons in the page stand for items of the menu.
         const own = mine(url) && /^\/soupjam-app\/([a-z-]+)$/.exec(new URL(url).pathname);
-        if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'update') { if (updates.ready) restartNew(); } else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
+        if (own) { if (own[1] === 'add-folder') addFolder(); else if (own[1] === 'update') updateNow(); else if (own[1] === 'rescan') restartHost(['--rescan']); } else outside(url);
         return { action: 'deny' };
     });
     wc.on('will-navigate', e => { if (!mine(e.url)) { e.preventDefault(); outside(e.url); } });
@@ -286,8 +315,10 @@ async function open() {
     if (await updateFirst(say) || !win) return;
     let p = 0;
     // After a restart the helper of the copy before this one may need a moment to let go.
-    if (process.argv.includes(RELAUNCHED)) for (let i = 0; i < 40 && !(await free(PORTS[0])); i++) await new Promise(r => setTimeout(r, 200));
-    for (const x of PORTS) if (await free(x)) { p = x; break; }
+    const had = Number((process.argv.find(a => a.startsWith(PORT_ARG)) || '').slice(PORT_ARG.length));
+    const ports = PORTS.includes(had) ? [had, ...PORTS.filter(x => x !== had)] : PORTS;
+    if (process.argv.includes(RELAUNCHED)) for (let i = 0; i < 80 && !(await free(ports[0])); i++) await new Promise(r => setTimeout(r, 100));
+    for (const x of ports) if (await free(x)) { p = x; break; }
     try {
         if (!p) throw new Error('its ports are in use by another program');
         port = p;
@@ -304,8 +335,8 @@ async function open() {
     wc.once('did-finish-load', () => { ctx.healthy(); if (!updates.busy) updates.tidy(); });
     win.loadURL(pageUrl(wanted || ''));
     wanted = null;
-    const every = Number(process.env.SOUPJAM_UPDATE_MS) || 60 * 60e3;
-    setInterval(() => { if (win) lookForUpdate(false); }, every);
+    const every = Number(process.env.SOUPJAM_UPDATE_MS) || 10 * 60e3;
+    setInterval(() => { if (win) lookForUpdate(); }, every);
 }
 
 app.on('web-contents-created', (e, wc) => wc.on('will-attach-webview', x => x.preventDefault()));

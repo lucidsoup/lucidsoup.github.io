@@ -28,7 +28,8 @@ A push to `main` makes them for all systems and puts them in the release
 - The app is not signed.
 - The app updates itself. `main.js` is the installed part and only picks which copy
   of the rest to start: the page, the helper and `shell.js`. `update.js` looks for a
-  newer copy in the release `soupjam-app` when the app starts and once an hour,
+  newer copy in the release `soupjam-app` when the app starts, every ten
+  minutes and when someone pushes **Update** (which also restarts into the same jam),
   checks its SHA-256 and keeps it in the user's data folder. A copy that does not
   start is marked bad and the installed one runs again.
 - A change to `main.js` or a new Electron needs a new installer. When an update

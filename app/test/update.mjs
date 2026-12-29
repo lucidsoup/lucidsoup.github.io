@@ -84,15 +84,26 @@ try {
    offer = makeUpdate(bundle, N + 4);
    const told = await page("const t = Date.now(); while (Date.now() - t < 7000) { if (/new version is ready/.test(document.querySelector('#toast').textContent)) return true; await new Promise(r => setTimeout(r, 100)); } return null", 30000);
    ok("a new version during a jam is announced, not forced", told && await build() === N && state().build === N + 4, JSON.stringify(state()));
-   ok("and the page shows an Update button", await page("return document.querySelector('#update-btn').hidden === false", 5000));
+   ok("and the page lights the Update button", await page("return document.querySelector('#update-btn').classList.contains('hot')", 5000));
    await stop();
    start(); b = await build();
    ok("and starts the next time", b === N + 4, String(b));
+
+   // One push on Update, with a song open: looks, gets it, starts it, and the song is back.
+   offer = makeUpdate(bundle, N + 6);
+   await page("document.querySelector('#solo').click(); window.soupjam.app.op({ t: 'set', path: 'bpm', v: 137 }); document.querySelector('#update-btn').click(); return true");
+   const t = Date.now();
+   for (b = 0; b !== N + 6 && Date.now() - t < 60000; await sleep(300)) b = await build();
+   ok("one push on Update restarts with the new version", b === N + 6, b + " " + JSON.stringify(state()));
+   console.log("       in " + ((Date.now() - t) / 1000).toFixed(1) + " s");
+   ok("and the song is back", await page("await new Promise(r => setTimeout(r, 500)); return window.soupjam.project.bpm === 137 && document.querySelector('#lobby').hidden", 5000));
+   await page("document.querySelector('#update-btn').click(); return true");
+   ok("with nothing newer it says so", await page("const t = Date.now(); while (Date.now() - t < 7000) { if (/newest version/.test(document.querySelector('#toast').textContent)) return !document.querySelector('#update-btn').disabled || null; await new Promise(r => setTimeout(r, 100)); } return null", 20000));
    await stop();
 
-   offer = makeUpdate(bundle, N + 5, { ["pluginhost/pluginhost" + (OS === "win32" ? ".exe" : "")]: Buffer.from("not a program") });
+   offer = makeUpdate(bundle, N + 7, { ["pluginhost/pluginhost" + (OS === "win32" ? ".exe" : "")]: Buffer.from("not a program") });
    start(); b = await build();
-   ok("a version whose helper does not start is undone", b === N && state().bad.includes(N + 5), b + " " + JSON.stringify(state()));
+   ok("a version whose helper does not start is undone", b === N && state().bad.includes(N + 7), b + " " + JSON.stringify(state()));
 } catch (e) { ok("ran to the end", false, String(e.stack || e)); }
 await stop();
 srv.close();

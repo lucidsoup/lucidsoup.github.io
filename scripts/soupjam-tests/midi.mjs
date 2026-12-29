@@ -133,6 +133,15 @@ hit(55); ok(offs === 2 && m.held.size === 1, 'the next key takes its place'); hi
 hit(50); m.latch(false); ok(offs === 4 && !m.held.size, 'and so does turning Latch off');
 m.latch(true); hit(50); setT({ playing: true, anchor: now + 70180, step: 0, bpm: 120 }); ok(m.held.size === 1, 'Play leaves it ringing'); setT({ ...tr, playing: false }); ok(!m.held.size, 'Stop ends it'); m.latch(false);
 
+// One button: MIDI in controls the clock
+await m.choose('to', ''); await m.follow(false); p.bpm = 120;
+const beat = n => { for (let i = 0; i < n; i++) { now += 2500 / 140; digiIn.onmidimessage({ data: [0xF8], timeStamp: now }); } };
+beat(48); ok(p.bpm === 120 && /Elektron Digitakt is sending a clock/.test(m.say()), 'a clock nobody follows changes nothing, but it is mentioned');
+await m.follow(true); beat(48); ok(m.set.from === 'Elektron Digitakt' && p.bpm === 140, 'one push follows the device that sends it');
+digiIn.onmidimessage({ data: [0xFA], timeStamp: now }); beat(4); ok(tr.playing, 'its Start plays'); digiIn.onmidimessage({ data: [0xFC], timeStamp: now }); ok(!tr.playing, 'its Stop stops');
+await m.follow(false); p.bpm = 120; beat(48); ok(m.set.from === '' && p.bpm === 120, 'pushed again: SoupJam has the tempo back');
+now += 5000; await m.follow(true); ok(m.set.from === '*', 'with no clock yet it waits for any device'); await m.follow(false);
+
 synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
 key([0x90, 60, 100]); offs = 0; access.inputs.delete(2); await m.scan(); ok(offs === 1, 'an unplugged keyboard leaves no note hanging');
 m.stop(); ok(!m.on && !JSON.parse(store.v).auto && !digiIn.onmidimessage, 'Disconnect lets go');

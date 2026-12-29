@@ -130,6 +130,7 @@ export class Midi {
         this.held = new Map();          // keys that are down
         this.pending = [];              // recorded notes, waiting until their step has passed
         this.offs = [];                 // note-offs still to send
+        this.heard = { port: '', t: -1e9 };   // who sent a clock last, also when nobody follows it
         this.pedal = new Set();
         this.record = false;
         this.learn = null;              // while learning: { path } of the knob that waits for a control
@@ -312,6 +313,12 @@ export class Midi {
         return t ? [t] : [];
     }
 
+    /** The device whose clock comes in right now, or ''. */
+    clockFrom() { return performance.now() - this.heard.t < 1000 ? this.heard.port : ''; }
+
+    /** One press: the clock that comes in sets the tempo, Play and Stop. Again: ours does. */
+    follow(on) { return this.choose('from', on ? this.clockFrom() || '*' : ''); }
+
     /** One press for a Digitakt: who gives the tempo and presses play. */
     digitakt(leads) {
         const port = this.names(leads ? 'inputs' : 'outputs').find(isDigitakt);
@@ -328,6 +335,7 @@ export class Midi {
     recv(port, d, t) {
         const s = this.set;
         if (d[0] >= 0xF0) {
+            if (d[0] === 0xF8) this.heard = { port, t };
             if ((s.from === '*' || s.from === port) && [0xF2, 0xF8, 0xFA, 0xFB, 0xFC].includes(d[0])) this._clock(port, d, t);
             return;
         }
@@ -536,6 +544,7 @@ export class Midi {
             const f = this.clock.fit();
             return 'Following ' + this.leader + (f ? ': ' + f.bpm.toFixed(1) + ' BPM.' : '.');
         }
+        if (this.clockFrom() && !this._clockTo().includes(this.heard.port)) return this.heard.port + ' is sending a clock. Push “MIDI in controls the clock” to follow it.';
         if (this.out && this.out.length) return this.begin ? 'The clock starts when the loop comes round.' : 'Sending the clock to ' + this.out.join(', ') + '.';
         return 'Connected.';
     }
@@ -577,6 +586,7 @@ export function bindPanel(midi, h) {
             $('digi-we').setAttribute('aria-pressed', String(isDigitakt(s.to) && !isDigitakt(s.from)));
             $('digi-it').setAttribute('aria-pressed', String(isDigitakt(s.from)));
         }
+        $('midi-follow').setAttribute('aria-pressed', String(!!s.from));
         $('midi-latch').checked = s.latch;
         $('midi-strips').checked = s.strips;
         $('midi-learn').textContent = midi.learn ? 'Done' : 'Learn a control';
@@ -624,6 +634,7 @@ export function bindPanel(midi, h) {
         $('midi-btn').disabled = false;
     });
     for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => midi.choose(key, e.target.value));
+    $('midi-follow').addEventListener('click', () => midi.follow(!midi.set.from));
     $('digi-we').addEventListener('click', () => midi.digitakt(false));
     $('digi-it').addEventListener('click', () => midi.digitakt(true));
     $('midi-latch').addEventListener('change', e => midi.latch(e.target.checked));

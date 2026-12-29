@@ -48,7 +48,7 @@ async function unpack(buf, to) {
 
 class Updates {
     /** @param ctx what main.js gives */
-    constructor(ctx) { this.ctx = ctx; this.ready = 0; this.needsInstaller = false; this.busy = null; }
+    constructor(ctx) { this.ctx = ctx; this.ready = 0; this.needsInstaller = false; this.busy = null; this.progress = null; }
 
     /** Looks for a newer build and gets it. → its number when it is ready to start, else 0. */
     check(opts) { return this.busy ||= this._check(opts || {}).finally(() => { this.busy = null; }); }
@@ -67,7 +67,7 @@ class Updates {
         if (m.loader > this.ctx.loader) { this.needsInstaller = true; return 0; }
         onDownload(m);
         const parts = []; let got = 0;
-        for await (const p of (await get(m.file, 15 * 60e3)).body) { got += p.length; if (got > m.size) break; parts.push(p); }
+        for await (const p of (await get(m.file, 15 * 60e3)).body) { got += p.length; if (got > m.size) break; parts.push(p); if (this.progress) this.progress(got / m.size); }
         const buf = Buffer.concat(parts);
         if (got !== m.size || crypto.createHash('sha256').update(buf).digest('hex') !== m.sha256) throw new Error('the download is not what it should be');
         const dir = path.join(this.ctx.dir, String(m.build)), tmp = dir + '.part';

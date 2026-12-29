@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=26"></script>
+<script type="module" src="main.js?v=27"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -34,7 +34,7 @@
     <button id="screen-btn" type="button" class="small screen-btn" title="Show your screen, a window or a tab to the room" aria-pressed="false" hidden>Share screen</button>
     <button id="voice-btn" type="button" class="small screen-btn" title="Voice chat: talk to everyone in the room" aria-pressed="false" hidden>Talk</button>
     <button id="stage-btn" type="button" class="small" title="Show the shared screens" hidden>Screens</button>
-    <button id="update-btn" type="button" class="small update-btn" title="Restart SoupJam with the new version" hidden>Update now</button>
+    <button id="update-btn" type="button" class="small update-btn" title="Get the newest version now. You come back to the same jam." hidden>Update</button>
     <span id="status" class="status"></span>
   </div>
   <div id="users" class="users" aria-label="People in this jam"></div>
@@ -137,6 +137,7 @@
           <button id="digi-we" type="button" class="small" aria-pressed="false">SoupJam leads</button>
           <button id="digi-it" type="button" class="small" aria-pressed="false">Digitakt leads</button>
         </div>
+        <button id="midi-follow" type="button" class="small" aria-pressed="false" title="The tempo, Play and Stop come from the device that sends a MIDI clock">MIDI in controls the clock</button>
         <label class="midi-row"><span>Keys from</span><select id="midi-keys"></select></label>
         <label class="check"><input id="midi-rec" type="checkbox"> Record what I play</label>
         <label class="check"><input id="midi-latch" type="checkbox"> Latch: notes go on when I let go</label>
@@ -144,7 +145,7 @@
         <label class="check"><input id="midi-strips" type="checkbox"> Channel 1 controls track 1, channel 2 track 2…</label>
         <div class="midi-learn"><button id="midi-learn" type="button" class="small" aria-pressed="false">Learn a control</button> <span id="midi-learn-say" class="hint" role="status"></span></div>
         <ul id="midi-map" class="midi-map" aria-label="Learned controls"></ul>
-        <label class="midi-row"><span>Follow clock from</span><select id="midi-from"></select></label>
+        <label class="midi-row"><span>Clock comes from</span><select id="midi-from"></select></label>
         <label class="midi-row"><span>Send clock to</span><select id="midi-to"></select></label>
         <div id="midi-track" class="midi-row"><span id="midi-track-name"></span><select id="midi-port" aria-label="MIDI device this track also plays on"></select><select id="midi-ch" aria-label="MIDI channel"></select></div>
         <label class="midi-row"><span>Shift (ms)</span><input id="midi-shift" type="number" min="-60" max="100" step="1" title="If your device sounds late, use a minus number. If it sounds early, use a plus number."></label>
