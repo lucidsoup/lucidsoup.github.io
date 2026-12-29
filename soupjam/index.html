@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="soupjam.webmanifest">
 <link rel="stylesheet" href="/lucid.css?v=20261211a">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 <script src="/vendor/peerjs-1.5.4.min.js"></script>
-<script type="module" src="main.js?v=27"></script>
+<script type="module" src="main.js?v=28"></script>
 <link rel="stylesheet" href="/splat.css?v=20261211c">
 </head>
 <body data-lucid-no-broth data-pane="edit">
@@ -70,6 +70,7 @@
       <button id="add-sampler" type="button" class="small">+ Sampler</button>
       <button id="add-plugin" type="button" class="small" title="A track played by a VST3 instrument on your computer" hidden>+ Plug-in</button>
       <button id="add-stems" type="button" class="small" title="Split a song into drums, bass, vocals and the rest, each on its own track">+ Stems</button>
+      <button id="add-midi" type="button" class="small" title="A track for a synth, drum machine or keyboard that is connected to this computer">+ MIDI device</button>
     </div>
     <p class="hint">Everyone in the room edits the same song. A coloured dot shows who is on which track.</p>
   </section>
@@ -131,6 +132,7 @@
       <h2>MIDI</h2>
       <button id="midi-btn" type="button" class="small" aria-pressed="false">Connect MIDI</button>
       <p class="hint" id="midi-note" role="status"></p>
+      <button id="midi-matrix" type="button" class="small" title="Every device, track and clock in one table: who plays what">MIDI matrix</button>
       <div id="midi-set" hidden>
         <div id="midi-digi" class="midi-digi" hidden>
           <span>Digitakt sync</span>
@@ -156,6 +158,8 @@
           <li><b>Keys</b> play the selected track. The bottom of the grid is C3 (note 48). Drum pads follow General MIDI: 36 is the kick. You cannot hear keys on a plug-in track, but you can record them.</li>
           <li><b>Record what I play</b> puts your notes in the loop while the song plays, on the nearest step.</li>
           <li><b>Latch</b> holds what you played until you play something else, press the same key again, stop the song or turn Latch off. Drums and one-shot samples end by themselves.</li>
+          <li><b>+ MIDI device</b> (under Tracks) makes a track for a synth or drum machine: its notes go to the device. <b>Record it for everyone</b> takes one round of its sound from your audio input, so the others hear it in time.</li>
+          <li><b>MIDI matrix</b> shows every connection: devices to tracks, tracks to devices, one device straight to another, and the clock. One device can go to many places, and many to one.</li>
           <li><b>Learn a control</b>: press it, touch any knob, slider, M or S on the screen, then move a knob or hit a pad on your gear. Works for every track, each drum, plug-in knobs and the master.</li>
           <li><b>… is played by</b> gives the selected track a keyboard or a channel of its own, so several people or keyboards can play different tracks at once.</li>
           <li><b>Channel 1 controls track 1</b>: on each channel, notes play that track, CC 7 is volume, 10 pan, 91 verb, 93 delay, 94 mute, 74 cutoff or tone, 71 reso, 73 attack, 75 decay, 72 release.</li>
@@ -207,6 +211,24 @@
     <div id="plug-report" class="plug-report"></div>
     <button id="plug-close" type="button" class="small">Cancel</button>
     <button id="plug-helper" type="button" class="link" hidden>Helper…</button>
+  </div>
+</div>
+
+<div id="dev-picker" class="lobby" role="dialog" aria-modal="true" aria-labelledby="dev-title" hidden>
+  <div class="lobby-card plug-card">
+    <h1 id="dev-title">Add a MIDI device</h1>
+    <p id="dev-say" class="hint" role="status"></p>
+    <div id="dev-list" class="plug-list"></div>
+    <button id="dev-close" type="button" class="small">Cancel</button>
+  </div>
+</div>
+
+<div id="matrix-dlg" class="lobby" role="dialog" aria-modal="true" aria-labelledby="matrix-title" hidden>
+  <div class="lobby-card matrix-card">
+    <h1 id="matrix-title">MIDI matrix</h1>
+    <p id="matrix-say" class="hint" role="status"></p>
+    <div class="matrix-wrap"><table id="matrix"></table></div>
+    <div class="matrix-foot"><button id="matrix-clear" type="button" class="small">Disconnect all</button> <button id="matrix-close" type="button" class="small">Done</button></div>
   </div>
 </div>
 

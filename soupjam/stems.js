@@ -5,7 +5,7 @@
    Every stem is cut at the same place, brought to the jam's tempo together, and
    keeps its loudness next to the others, so all of them at once is the song. */
 
-import { makeTrack, cleanText, MAX_TRACKS, STEPS_PER_BAR, loopSteps } from './state.js?v=5';
+import { makeTrack, cleanText, MAX_TRACKS, STEPS_PER_BAR, loopSteps } from './state.js?v=6';
 
 const $ = s => document.querySelector(s);
 export const STEMS = [['Drums', 0], ['Bass', 1], ['Vocals', 3], ['Other', 2]];   // name, place in the model's answer

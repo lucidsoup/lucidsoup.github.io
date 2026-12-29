@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=5';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=6';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -105,6 +105,7 @@ export class UI {
             });
         }
         $('#add-stems').addEventListener('click', () => a.openStems());
+        $('#add-midi').addEventListener('click', () => a.pickDevice());
         for (const b of document.querySelectorAll('#tabs button')) {
             b.addEventListener('click', () => this.showPane(b.dataset.pane));
         }
@@ -260,6 +261,7 @@ export class UI {
             if (parts[0] !== 'tr') { this.renderTransport(); if (op.path === 'bars') this.layoutEditor(); return; }
             if (parts.length === 4) {
                 if (parts[1] === this.sel && this.inspectorRows) { const r = this.inspectorRows[parts[2] + '.' + parts[3]]; if (r) r._set(op.v); }
+                if (parts[3] === 'grid' && parts[1] === this.sel) { this.renderInspector(); this.draw(); }
                 if (parts[2] === 'mix' && parts[3] === 'vol') this.renderTracks();
                 return;
             }
@@ -293,7 +295,7 @@ export class UI {
         if (op.t === 'sample' && op.id === this.sel) this.renderInspector();
         if (op.t === 'pv' && op.id === this.sel && this.inspectorRows) { const r = this.inspectorRows['pv.' + op.slot + '.' + op.k]; if (r) r._set(op.v); return; }
         if (op.t === 'plug' && op.id === this.sel) this.renderInspector();
-        if ((op.t === 'loop' || op.t === 'by') && op.id === this.sel) this.refreshPlugNotes();
+        if ((op.t === 'loop' || op.t === 'by') && op.id === this.sel) { if (this.p.tracks[op.id] && this.p.tracks[op.id].type === 'midi') this.renderInspector(); else this.refreshPlugNotes(); }
     }
 
     renderTransport() {
@@ -339,7 +341,7 @@ export class UI {
             list.append(li);
         }
         const full = this.p.order.length >= MAX_TRACKS;
-        for (const type of ['drum', 'synth', 'sampler', 'plugin']) { const b = $('#add-' + type); if (b) b.disabled = full; }
+        for (const type of ['drum', 'synth', 'sampler', 'plugin', 'midi']) { const b = $('#add-' + type); if (b) b.disabled = full; }
         const addPlug = $('#add-plugin');
         if (addPlug) addPlug.hidden = false;
     }
@@ -431,6 +433,7 @@ export class UI {
             ]));
         }
         if (t.type === 'plugin') box.append(this._plugRow(t, 'inst', t.pl));
+        if (t.type === 'midi') box.append(this._device(t));
         const grid = el('div', { class: 'knobs', style: '--kc:' + t.color });
         for (const s of SPECS[t.type]) {
             const r = this._knob(s, t.p[s[0]], v => this.app.op({ t: 'set', path: 'tr.' + t.id + '.p.' + s[0], v }));
@@ -450,12 +453,44 @@ export class UI {
         fold.append(el('summary', { text: 'Sound & mix' }), grid);
         box.append(fold);
         if (t.rows) box.append(this._drumMix(t));
-        box.append(this._fxBox(t));
+        if (t.type !== 'midi') box.append(this._fxBox(t));
         if (l && !l.mine) for (const x of box.children) x.inert = true;
         if (l) box.prepend(el('div', { class: 'lock-note' }, [
             el('span', { text: '🔒 ' + (l.mine ? 'Only you can change this track.' : 'Locked by ' + l.name + (l.here ? '.' : ', who left.') + (l.canUnlock ? '' : l.here ? ' Ask them to unlock it.' : ' The host can unlock it.')) }),
             ...(l.canUnlock ? [el('button', { class: 'small', type: 'button', text: 'Unlock', onclick: () => this.app.lock(t.id, false) })] : []),
         ]));
+    }
+
+    /** A track played by gear on somebody's desk: which one here, and its sound for everyone. */
+    _device(t) {
+        const d = this.app.device(t), rs = this.app.recState, box = el('div', { class: 'device' });
+        const pick = (label, options, value, onchange) => {
+            const s = el('select', { 'aria-label': label });
+            for (const [v, text] of options) s.append(el('option', { value: v, text }));
+            s.value = value;
+            s.addEventListener('change', () => onchange(s.value));
+            return el('label', { class: 'dev-row' }, [el('span', { text: label }), s]);
+        };
+        if (!d.on) box.append(el('button', { class: 'small', type: 'button', text: 'Connect MIDI', onclick: () => this.app.connectMidi() }));
+        else {
+            box.append(pick('Plays on', [['', 'No device here'], ...d.ports.map(n => [n, n])], d.port, v => this.app.setDevice(t.id, v)));
+            if (d.port && t.p.grid !== 'tracks') box.append(pick('Channel', Array.from({ length: 16 }, (_, i) => [String(i + 1), String(i + 1)]), d.ch, v => this.app.setDevice(t.id, d.port, v)));
+        }
+        if (d.port) {
+            const ins = pick('Its sound comes in on', [['', 'Default input']], '', v => this.app.setInput(v));
+            const s = ins.querySelector('select');
+            this.app.inputs().then(list => { for (const [v, text] of list) s.append(el('option', { value: v, text })); s.value = d.input; if (s.selectedIndex < 0) s.value = ''; });
+            box.append(ins, el('div', { class: 'dev-row' }, [
+                el('button', { class: 'small rec' + (rs !== 'idle' ? ' ' + rs : ''), id: 'dev-rec', type: 'button',
+                    text: rs === 'armed' ? '◌ Waiting for the loop · cancel' : rs === 'rec' ? '● Recording the loop · cancel' : t.loop ? '● Record it again' : '● Record it for everyone',
+                    title: 'Records one round of the loop from the device', onclick: () => this.app.recordDevice(t.id) }),
+                (() => { const m = el('span', { class: 'meter in-meter' }, [el('i')]); m.dataset.track = 'input'; return m; })(),
+                t.loop && rs === 'idle' ? el('button', { class: 'small', type: 'button', text: 'Play the device again', title: 'Drops the recording: the notes go to the device again', onclick: () => this.app.op({ t: 'loop', id: t.id, loop: null }) }) : '',
+            ]));
+        }
+        box.append(el('p', { class: 'hint', text: t.loop ? 'Everyone hears the recorded sound, and the knobs below work on it.' + (d.port ? ' Change a note and the device plays again.' : '')
+            : d.port ? 'You hear the device itself. Record it once and the others hear it too, in time.' : 'This track plays on somebody\u2019s own device. You hear it when they record its sound.' }));
+        return box;
     }
 
     /** One small mixer per drum: a mute for each, and the knobs of the one that is picked. */
@@ -916,18 +951,19 @@ export class UI {
         // Row backgrounds and labels.
         g.font = (t.type === 'drum' ? '600 11px ' : '600 10px ') + 'var(--lucid-mono), ui-monospace, monospace';
         g.textBaseline = 'middle';
-        const base = t.type === 'synth' || t.type === 'plugin' ? 12 * (t.p.octave + 1) : 48;
+        const base = t.type === 'synth' || t.type === 'plugin' || t.type === 'midi' ? 12 * (t.p.octave + 1) : 48;
         for (let r = 0; r < rows; r++) {
             const y = (rows - 1 - r) * H;
             const semitone = r % 12;
-            const dark = t.type !== 'drum' && BLACK.has(semitone);
+            const dark = t.type !== 'drum' && !(t.type === 'midi' && t.p.grid === 'tracks') && BLACK.has(semitone);
             g.fillStyle = dark ? '#1A1222' : (r % 2 ? '#211829' : '#1D1526');
             g.fillRect(L, y, steps * W, H);
             g.fillStyle = dark ? '#120C17' : '#2A2034';
             g.fillRect(0, y, L - 2, H - 1);
             g.fillStyle = dark ? '#9C8FAA' : '#E9DFF2';
             const cuts = t.type === 'sampler' ? +t.p.chop || 0 : 0;
-            const label = cuts ? (r < cuts ? 'Slice ' + (r + 1) : '') : t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
+            const own = t.type === 'midi' && t.p.grid === 'tracks';      // a drum machine's tracks
+            const label = own ? (r < 8 ? 'Trk ' + (r + 1) : '') : cuts ? (r < cuts ? 'Slice ' + (r + 1) : '') : t.type === 'drum' ? DRUM_NAMES[r] : NOTE_NAMES[semitone] + (semitone === 0 ? Math.floor((base + r) / 12) - 1 : '');
             if (t.rows && t.rows[r].mute) g.globalAlpha = 0.35;
             g.fillText(label, 6, y + H / 2);
             g.globalAlpha = 1;

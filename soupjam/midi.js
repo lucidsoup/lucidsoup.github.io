@@ -8,7 +8,7 @@
    Times are performance.now() milliseconds, which is also what Web MIDI uses. The
    APC40 is not ours: apc.js has it. Nothing here touches the page except bindPanel(). */
 
-import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=5';
+import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=6';
 
 const KEY = 'soupjam.midi.v1';
 const TICKS = 6;                    // clock ticks in one step (24 a beat, 4 steps a beat)
@@ -26,6 +26,7 @@ export function rowFor(track, note) {
     if (track.type === 'drum') return DRUM_IN[note] ?? DRUM_IN[36 + note % 12];
     const cuts = track.type === 'sampler' ? +track.p.chop || 0 : 0;
     if (cuts) return (((note - 36) % cuts) + cuts) % cuts;
+    if (track.type === 'midi' && track.p.grid === 'tracks') return note % 8;
     let row = note - 48;
     while (row < 0) row += 12;
     while (row >= ROWS[track.type]) row -= 12;
@@ -116,7 +117,8 @@ export class ClockIn {
 /**
  * h: { project, transport(), toHost(ms), selected(), canLead(), canEdit(id), addNote(id, k, v),
  *      play(track, row, vel) -> { off() } | null, start(step, ms, bpm), stop(), sync(step, ms, bpm),
- *      tempo(bpm), op(op), toast(text), changed() }
+ *      tempo(bpm), op(op), toast(text), changed(),
+ *      recorded(id): this track's sound plays from the loop, so its device rests }
  */
 export class Midi {
     constructor(h, store = globalThis.localStorage) {
@@ -131,6 +133,7 @@ export class Midi {
         this.pending = [];              // recorded notes, waiting until their step has passed
         this.offs = [];                 // note-offs still to send
         this.heard = { port: '', t: -1e9 };   // who sent a clock last, also when nobody follows it
+        this.passed = new Map();        // notes held from device to device: key -> { from, to, ch, note }
         this.pedal = new Set();
         this.record = false;
         this.learn = null;              // while learning: { path } of the knob that waits for a control
@@ -143,13 +146,17 @@ export class Midi {
         let s = {};
         try { s = JSON.parse(store.getItem(KEY)) || {}; } catch (e) { /* nothing saved */ }
         const str = (v, d) => (typeof v === 'string' ? v : d);
+        // Track id -> [{ port, ch }]. Before the matrix there was one for each track.
+        const lists = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([id, r]) => [id, (Array.isArray(r) ? r : [r]).filter(x => x && typeof x.port === 'string')]).filter(([, r]) => r.length));
         this.set = {
-            keys: str(s.keys, '*'), from: str(s.from, ''), to: str(s.to, ''),    // a port's name, '*' for all, '' for none
+            keys: str(s.keys, '*'), from: str(s.from, ''),      // a port's name, '*' for all, '' for none
+            to: (Array.isArray(s.to) ? s.to : [s.to]).filter(n => n && typeof n === 'string'),     // our clock goes to these
+            thru: (Array.isArray(s.thru) ? s.thru : []).filter(x => x && typeof x.from === 'string' && typeof x.to === 'string' && x.from !== x.to),   // from one device straight to another
             shift: Number.isFinite(s.shift) ? Math.min(100, Math.max(-60, s.shift)) : 0,
-            routes: s.routes && typeof s.routes === 'object' ? s.routes : {},       // track id -> { port, ch }
+            routes: lists(s.routes),                                               // where a track plays
             latch: s.latch === true,                                               // notes go on after the key is up
             strips: s.strips === true,                                             // channel 1 is track 1, and so on
-            ins: s.ins && typeof s.ins === 'object' ? s.ins : {},                   // track id -> { port, ch } it is played from
+            ins: lists(s.ins),                                                     // what it is played from
             map: (Array.isArray(s.map) ? s.map : []).filter(m => m && typeof m.port === 'string' && typeof m.path === 'string' && (m.kind === 'c' || m.kind === 'n') && Number.isInteger(m.ch) && Number.isInteger(m.d)),
             auto: s.auto === true,
         };
@@ -188,6 +195,7 @@ export class Midi {
     /** Silence and Stop, now: also when the page closes. */
     quiet() {
         this._halt();
+        this._endThru(() => true);
         for (const k of [...this.held.keys()]) this._release(k);
         this.pedal.clear();
         this.pending.length = 0;
@@ -202,42 +210,110 @@ export class Midi {
     async scan() {
         if (!this.on) return;
         const s = this.set, busy = new Set();
-        const used = new Set(Object.values(s.routes).map(r => r && r.port));
-        const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).map(r => r && r.port), ...s.map.map(m => m.port)];
+        const used = new Set([...Object.values(s.routes).flat().map(r => r.port), ...s.thru.map(x => x.to)]);
+        const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).flat().map(r => r.port), ...s.thru.map(x => x.from), ...s.map.map(m => m.port)];
         await Promise.all([
             ...this._ports('inputs').map(async p => {
                 if (!wants.some(w => w === '*' || w === p.name)) { p.onmidimessage = null; return; }
                 try { await p.open(); p.onmidimessage = e => this.recv(p.name, e.data, e.timeStamp || performance.now()); } catch (e) { busy.add(p.name); }
             }),
             ...this._ports('outputs').map(async p => {
-                if (s.to !== '*' && s.to !== p.name && !used.has(p.name)) return;
+                if (!s.to.includes('*') && !s.to.includes(p.name) && !used.has(p.name)) return;
                 try { await p.open(); } catch (e) { busy.add(p.name); }
             }),
         ]);
         const ins = new Set(this.names('inputs'));
         for (const [k, v] of [...this.held]) if (!ins.has(v.port)) this._release(k);   // unplugged with a key down
+        this._endThru(v => !ins.has(v.from));
         this.busy = busy;
         this.h.changed();
     }
 
     choose(key, v) {
-        this.set[key] = v;
+        this.set[key] = key === 'to' ? (v ? [v] : []) : v;
         if (key === 'from') this.clock.reset();
         this.save();
         return this.scan();
     }
 
     route(id, port, ch) {
-        if (port) this.set.routes[id] = { port, ch };
-        else delete this.set.routes[id];
+        this._first(this.set.routes, id, port, ch);
         this.save();
         return this.scan();
     }
 
+    /** The menus show a track's first connection and change that one; the matrix has them all. */
+    _first(all, id, port, ch) {
+        const rest = (all[id] || []).slice(1).filter(r => r.port !== port), list = port ? [{ port, ch }, ...rest] : rest;
+        if (list.length) all[id] = list; else delete all[id];
+    }
+
+    // ---- the matrix: from 'in:<name>', 'tr:<id>' or 'clock', to 'tr:<id>', 'out:<name>' or 'clock' ----
+
+    /** null: these two cannot be connected. Else { on, ch } (ch only where there is one). */
+    link(from, to) {
+        const s = this.set, [a, x] = this._end(from), [b, y] = this._end(to);
+        const find = list => (list || []).find(r => r.port === (a === 'in' ? x : y)) || (a === 'in' && (list || []).find(r => r.port === '*'));
+        if (a === 'in' && b === 'tr') { const r = find(s.ins[y]); return { on: !!r, ch: r ? String(+r.ch || 0) : '0' }; }
+        if (a === 'tr' && b === 'out') { const r = find(s.routes[x]); return { on: !!r, ch: r ? String(r.ch) : '1' }; }
+        if (a === 'in' && b === 'out') return x === y ? null : { on: s.thru.some(t => t.from === x && t.to === y) };
+        if (a === 'in' && b === 'clock') return { on: s.from === '*' || s.from === x };
+        if (a === 'clock' && b === 'out') return { on: s.to.includes('*') || s.to.includes(y) };
+        return null;
+    }
+    _end(s) { const i = s.indexOf(':'); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; }
+
+    /** Connects two ends, takes them apart, or changes the channel between them. */
+    connect(from, to, on, ch) {
+        const s = this.set, [a, x] = this._end(from), [b, y] = this._end(to), was = this.link(from, to);
+        if (!was) return;
+        // "All devices" becomes the devices there are, so that one can go.
+        const names = kind => this.names(kind);
+        const change = (all, id, port, kind) => {
+            const list = (all[id] || []).flatMap(r => (r.port === '*' ? names(kind).map(n => ({ port: n, ch: r.ch })) : [r]));
+            const at = list.findIndex(r => r.port === port);
+            if (!on) { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at].ch = ch ?? list[at].ch;
+            else list.push({ port, ch: ch ?? (kind === 'inputs' ? 0 : this._channelFor(id, port)) });
+            if (list.length) all[id] = list; else delete all[id];
+        };
+        if (a === 'in' && b === 'tr') { change(s.ins, y, x, 'inputs'); for (const k of [...this.held.keys()]) this._release(k); }
+        else if (a === 'tr') change(s.routes, x, y, 'outputs');
+        else if (b === 'clock') { this.clock.reset(); s.from = on ? x : ''; }
+        else if (a === 'clock') { const l = s.to.includes('*') ? names('outputs') : s.to; s.to = on ? [...new Set([...l, y])] : l.filter(n => n !== y); }
+        else {
+            s.thru = s.thru.filter(t => t.from !== x || t.to !== y);
+            if (on) s.thru.push({ from: x, to: y }); else this._endThru(v => v.from === x && v.to === y);
+        }
+        this.save();
+        return this.scan();
+    }
+    _channelFor(id, port) { const t = this.h.project.tracks[id]; return t && t.type === 'drum' && isDigitakt(port) ? 'tracks' : this.freeChannel(port); }
+
+    /** Takes everything apart. Keyboards go back to playing the selected track. */
+    async disconnectAll() {
+        this._endThru(() => true);
+        for (const k of [...this.held.keys()]) this._release(k);
+        Object.assign(this.set, { routes: {}, ins: {}, thru: [], from: '', to: [] });
+        this.clock.reset();
+        this.save();
+        await this.scan();
+    }
+
+    /** A message on its way from one device to another. */
+    _thru(port, d, t) {
+        for (const x of this.set.thru) {
+            if (x.from !== port) continue;
+            const kind = d[0] & 0xF0, k = port + '|' + x.to + '|' + (d[0] & 15) + '|' + d[1];
+            if (kind === 0x90 && d[2] > 0) this.passed.set(k, { from: port, to: x.to, ch: d[0] & 15, note: d[1] });
+            else if (kind === 0x90 || kind === 0x80) this.passed.delete(k);
+            this._send(x.to, [...d], t);
+        }
+    }
+    _endThru(which) { for (const [k, v] of [...this.passed]) if (which(v)) { this.passed.delete(k); this._send(v.to, [0x80 | v.ch, v.note, 0]); } }
+
     /** The keyboard and channel (0: any) that always play this track; no port: only when it is selected. */
     playedFrom(id, port, ch) {
-        if (port) this.set.ins[id] = { port, ch };
-        else delete this.set.ins[id];
+        this._first(this.set.ins, id, port, ch);
         for (const k of [...this.held.keys()]) this._release(k);
         this.save();
         return this.scan();
@@ -305,7 +381,7 @@ export class Midi {
     /** The tracks a key plays: those with this keyboard as their own, else the selected one. */
     _playedBy(port, ch) {
         const p = this.h.project, s = this.set;
-        const own = p.order.filter(id => { const r = s.ins[id]; return r && (r.port === '*' || r.port === port) && (!+r.ch || +r.ch === ch + 1); });
+        const own = p.order.filter(id => { return (s.ins[id] || []).some(r => (r.port === '*' || r.port === port) && (!+r.ch || +r.ch === ch + 1)); });
         if (own.length) return own.map(id => p.tracks[id]);
         if (s.strips) return p.order[ch] ? [p.tracks[p.order[ch]]] : [];
         if (s.keys !== '*' && s.keys !== port) return [];
@@ -325,7 +401,8 @@ export class Midi {
         if (!port) return;
         this.clock.reset();
         this.set.from = leads ? port : '';
-        this.set.to = leads ? (isDigitakt(this.set.to) ? '' : this.set.to) : port;
+        const to = this.set.to.filter(n => !isDigitakt(n));
+        this.set.to = leads || to.includes('*') ? to : [...to, port];
         this.save();
         return this.scan();
     }
@@ -339,10 +416,11 @@ export class Midi {
             if ((s.from === '*' || s.from === port) && [0xF2, 0xF8, 0xFA, 0xFB, 0xFC].includes(d[0])) this._clock(port, d, t);
             return;
         }
+        this._thru(port, d, t);
         const kind = d[0] & 0xF0, ch = d[0] & 15, src = port + '|' + ch, k = src + '|' + d[1] + '|';
         if (kind === 0xB0 ? this._control(port, 'c', ch, d[1], d[2]) : (kind === 0x90 || kind === 0x80) && this._control(port, 'n', ch, d[1], kind === 0x90 ? d[2] : 0)) return;
         if (kind === 0x90 && d[2] > 0) for (const track of this._playedBy(port, ch)) this._press(port, k + track.id, d[1], d[2] / 127, t, track);
-        else if (kind === 0x80 || kind === 0x90) { for (const [q, v] of [...this.held]) if (q.startsWith(k) && !v.latched) { if (this.set.latch && (v.voice || v.out)) v.latched = true; else if (this.pedal.has(src)) v.up = src; else this._release(q, t); } }
+        else if (kind === 0x80 || kind === 0x90) { for (const [q, v] of [...this.held]) if (q.startsWith(k) && !v.latched) { if (this.set.latch && (v.voice || v.outs.length)) v.latched = true; else if (this.pedal.has(src)) v.up = src; else this._release(q, t); } }
         else if (kind === 0xB0 && d[1] === 64) {
             if (d[2] >= 64) this.pedal.add(src);
             else { this.pedal.delete(src); for (const [q, v] of [...this.held]) if (v.up === src) this._release(q, t); }
@@ -361,9 +439,11 @@ export class Midi {
         // A new chord takes the place of the one that rings on; keys added while others are down join it.
         const mine = [...this.held].filter(([, v]) => v.id === track.id);
         if (mine.every(([, v]) => v.latched)) for (const [q] of mine) this._release(q, t);
-        const row = rowFor(track, note), v = { port, id: track.id, row, vel, voice: this.h.play(track, row, vel), step: null };
-        const r = this.set.routes[track.id];
-        if (r && r.port !== port) { v.out = this._target(track, row, r); this._send(r.port, [0x90 | v.out.ch, v.out.note, Math.max(1, Math.round(vel * 127))]); }
+        const row = rowFor(track, note), v = { port, id: track.id, row, vel, voice: this.h.play(track, row, vel), step: null, outs: [] };
+        for (const r of this.set.routes[track.id] || []) {
+            const o = r.port !== port && this._target(track, row, r);
+            if (o) { v.outs.push(o); this._send(o.port, [0x90 | o.ch, o.note, Math.max(1, Math.round(vel * 127))]); }
+        }
         if (this.record && this.h.transport().playing && this.h.canEdit(track.id)) {
             const pos = this._pos(t), sw = this.h.project.swing, base = Math.floor(pos);
             // The step whose sound was nearest; with swing the odd ones come late.
@@ -380,7 +460,7 @@ export class Midi {
         if (!v) return;
         this.held.delete(k);
         if (v.voice) v.voice.off();
-        if (v.out) this._send(v.out.port, [0x80 | v.out.ch, v.out.note, 0]);
+        for (const o of v.outs) this._send(o.port, [0x80 | o.ch, o.note, 0]);
         if (v.step === null) return;
         const l = Math.max(1, Math.min(64, Math.round(this._pos(t) - v.pos)));
         // Written now, a step that is still ahead would sound a second time at once.
@@ -433,6 +513,7 @@ export class Midi {
     _target(track, row, r) {
         // A Digitakt plays its tracks 1 to 8 with notes 0 to 7, each on that track's channel.
         if (r.ch === 'tracks' && track.type === 'drum') return { port: r.port, ch: row, note: row };
+        if (track.type === 'midi' && track.p.grid === 'tracks') return row < 8 ? { port: r.port, ch: row, note: row } : null;
         return { port: r.port, ch: Math.min(15, Math.max(0, (+r.ch || 1) - 1)), note: noteFor(track, row) };
     }
 
@@ -444,9 +525,33 @@ export class Midi {
 
     _clockTo() {
         const s = this.set;
-        if (!s.to) return [];
+        if (!s.to.length) return [];
         // Never back to the machine we follow.
-        return (s.to === '*' ? this.names('outputs') : [s.to]).filter(n => !s.from || n !== (s.from === '*' ? this.leader : s.from));
+        return (s.to.includes('*') ? this.names('outputs') : s.to).filter(n => !s.from || n !== (s.from === '*' ? this.leader : s.from));
+    }
+
+    /** One note on the track's own device, to hear what a cell plays. */
+    tap(track, row, ms) {
+        const now = performance.now();
+        for (const r of (this.on && this.set.routes[track.id]) || []) {
+            const o = this._target(track, row, r);
+            if (!o) continue;
+            this._send(o.port, [0x90 | o.ch, o.note, 100]);
+            this.offs.push({ ...o, on: now, at: now + ms });
+        }
+    }
+
+    /** What could be a track: [{ name, plays }]; plays: it makes sound, else it is only a keyboard. */
+    devices() {
+        const outs = this.names('outputs');
+        return [...outs.map(name => ({ name, plays: true })), ...this.names('inputs').filter(n => !outs.includes(n)).map(name => ({ name, plays: false }))];
+    }
+
+    /** The first channel of this device that no track of the song uses yet. */
+    freeChannel(port) {
+        const p = this.h.project, used = new Set(p.order.flatMap(id => this.set.routes[id] || []).filter(r => r.port === port).map(r => +r.ch));
+        for (let c = 1; c <= 16; c++) if (!used.has(c)) return String(c);
+        return '1';
     }
 
     /** The song jumped or stopped: what was playing on the devices ends. */
@@ -513,11 +618,12 @@ export class Midi {
                 if (t > until) break;
                 for (const id of routed) {
                     const tr = p.tracks[id];
-                    if (tr.mute || (solo && !tr.solo)) continue;
-                    for (const k in tr.notes) {
+                    if (tr.mute || (solo && !tr.solo) || (tr.type === 'midi' && this.h.recorded(id))) continue;
+                    for (const to of this.set.routes[id]) for (const k in tr.notes) {
                         const [row, step] = k.split(':').map(Number);
                         if (step !== s || (tr.rows && tr.rows[row].mute)) continue;
-                        const o = this._target(tr, row, this.set.routes[id]), on = Math.max(now, t);
+                        const o = this._target(tr, row, to), on = Math.max(now, t);
+                        if (!o) continue;
                         // The same note is still down: it ends just before it starts again.
                         this.offs = this.offs.filter(q => { if (q.port !== o.port || q.ch !== o.ch || q.note !== o.note) return true; this._send(q.port, [0x80 | q.ch, q.note, 0], Math.max(q.on + 1, Math.min(q.at, on - 1))); return false; });
                         this._send(o.port, [0x90 | o.ch, o.note, Math.max(1, Math.round(tr.notes[k].v * 127))], on);
@@ -570,7 +676,7 @@ export function bindPanel(midi, h) {
         return o;
     };
     const show = () => {
-        const s = midi.set, tr = h.selected(), r = tr && s.routes[tr.id];
+        const s = midi.set, tr = h.selected(), r = tr && (s.routes[tr.id] || [])[0], to = s.to.length > 1 ? '+' : s.to[0] || '';
         $('midi-btn').textContent = midi.on ? 'Disconnect MIDI' : 'Connect MIDI';
         $('midi-btn').setAttribute('aria-pressed', String(midi.on));
         const note = midi.say();
@@ -579,11 +685,11 @@ export function bindPanel(midi, h) {
         if (!midi.on) { document.body.classList.remove('learning'); return; }
         fill($('midi-keys'), list('inputs', s.keys, [['*', 'All devices'], ['', 'Off']]), s.keys);
         fill($('midi-from'), list('inputs', s.from, [['', 'Off'], ['*', 'Any device']]), s.from);
-        fill($('midi-to'), list('outputs', s.to, [['', 'Off'], ['*', 'All devices']]), s.to);
+        fill($('midi-to'), list('outputs', to === '+' ? '' : to, [['', 'Off'], ['*', 'All devices'], ...(to === '+' ? [['+', s.to.length + ' devices']] : [])]), to);
         const digi = [...midi.names('inputs'), ...midi.names('outputs')].find(isDigitakt);
         $('midi-digi').hidden = !digi;
         if (digi) {
-            $('digi-we').setAttribute('aria-pressed', String(isDigitakt(s.to) && !isDigitakt(s.from)));
+            $('digi-we').setAttribute('aria-pressed', String(s.to.some(n => n === '*' || isDigitakt(n)) && !isDigitakt(s.from)));
             $('digi-it').setAttribute('aria-pressed', String(isDigitakt(s.from)));
         }
         $('midi-follow').setAttribute('aria-pressed', String(!!s.from));
@@ -612,28 +718,91 @@ export function bindPanel(midi, h) {
         }
         $('midi-track').hidden = $('midi-own').hidden = !tr;
         if (tr) {
-            const own = s.ins[tr.id];
+            const own = (s.ins[tr.id] || [])[0];
             $('midi-own-name').textContent = tr.name + ' is played by';
             fill($('midi-own-port'), list('inputs', own ? own.port : '', [['', s.strips ? 'Its own channel' : 'When selected'], ['*', 'Any device']]), own ? own.port : '');
             $('midi-own-ch').hidden = !own;
             if (own) fill($('midi-own-ch'), [['0', 'All ch'], ...Array.from({ length: 16 }, (_, i) => [String(i + 1), 'Ch ' + (i + 1)])], String(+own.ch || 0));
-            $('midi-track-name').textContent = tr.name + ' also plays on';
+            $('midi-track-name').textContent = tr.name + (tr.type === 'midi' ? ' plays on' : ' also plays on');
             fill($('midi-port'), list('outputs', r ? r.port : '', [['', 'Nothing']]), r ? r.port : '');
             const chs = Array.from({ length: 16 }, (_, i) => [String(i + 1), 'Ch ' + (i + 1)]);
             if (r && tr.type === 'drum' && isDigitakt(r.port)) chs.unshift(['tracks', 'Tracks 1–8']);
-            $('midi-ch').hidden = !r;
+            $('midi-ch').hidden = !r || (tr.type === 'midi' && tr.p.grid === 'tracks');
             if (r) fill($('midi-ch'), chs, chs.some(c => c[0] === String(r.ch)) ? String(r.ch) : '1');
         }
         $('midi-rec').checked = midi.record;
         if (document.activeElement !== $('midi-shift')) $('midi-shift').value = s.shift;
+        matrix();
     };
+
+    // Rows are where MIDI comes from, columns where it goes. A push connects the two.
+    const matrix = () => {
+        if ($('matrix-dlg').hidden) return;
+        const p = h.project(), ins = midi.names('inputs'), outs = midi.names('outputs'), trs = p.order.map(id => ['tr:' + id, p.tracks[id].name, p.tracks[id].color]);
+        const rows = [...ins.map(n => ['in:' + n, n]), ...trs, ['clock', 'Clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ['clock', 'Clock']];
+        const cells = rows.map(r => cols.map(c => midi.link(r[0], c[0]))), sig = JSON.stringify([rows, cols, cells]);
+        $('matrix-say').textContent = midi.on ? (ins.length + outs.length ? 'Push where a row and a column meet. A keyboard without a track of its own plays the selected track.' : midi.say()) : midi.say();
+        const box = $('matrix');
+        if (box.dataset.sig === sig) return;
+        box.dataset.sig = sig;
+        const focus = document.activeElement && document.activeElement.dataset.cell;
+        box.textContent = '';
+        const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+        const top = make('tr'), body = make('tbody'), head = make('thead');
+        const group = k => (k === 'clock' ? 'g-clock' : k.startsWith('tr:') ? 'g-track' : 'g-dev');
+        const corner = make('td'); corner.append(make('span', 'from ↓  to →', 'hint')); top.append(corner);
+        for (const [k, name, color] of cols) { const th = make('th', '', group(k)); th.scope = 'col'; th.append(make('span', name)); if (color) th.style.setProperty('--tc', color); top.append(th); }
+        head.append(top);
+        rows.forEach(([from, name, color], i) => {
+            const tr = make('tr'), th = make('th', name, group(from));
+            th.scope = 'row'; if (color) th.style.setProperty('--tc', color);
+            tr.append(th);
+            cols.forEach(([to, dest], j) => {
+                const td = make('td'), l = cells[i][j];
+                if (l) {
+                    const b = make('button', l.on ? '●' : '', 'cell');
+                    b.type = 'button'; b.dataset.cell = from + '>' + to;
+                    b.setAttribute('aria-pressed', String(l.on));
+                    b.title = name + ' → ' + dest;
+                    b.setAttribute('aria-label', name + ' to ' + dest);
+                    b.addEventListener('click', () => midi.connect(from, to, !l.on));
+                    td.append(b);
+                    const t = p.tracks[(from.startsWith('tr:') ? from : to).slice(3)];
+                    if (l.on && l.ch !== undefined && !(from.startsWith('tr:') && t.type === 'midi' && t.p.grid === 'tracks')) {
+                        const s = make('select');
+                        s.setAttribute('aria-label', 'Channel from ' + name + ' to ' + dest);
+                        s.dataset.cell = 'ch ' + from + '>' + to;
+                        const o = Array.from({ length: 16 }, (_, c) => [String(c + 1), 'ch ' + (c + 1)]);
+                        if (from.startsWith('in:')) o.unshift(['0', 'all ch']);
+                        else if (t.type === 'drum') o.unshift(['tracks', '1 to 8']);
+                        fill(s, o, l.ch);
+                        s.addEventListener('change', () => midi.connect(from, to, true, from.startsWith('in:') ? +s.value : s.value));
+                        td.append(s);
+                    }
+                } else td.className = 'none';
+                tr.append(td);
+            });
+            body.append(tr);
+        });
+        box.append(head, body);
+        if (focus) for (const e of box.querySelectorAll('[data-cell]')) if (e.dataset.cell === focus) e.focus();
+    };
+    $('midi-matrix').addEventListener('click', async () => {
+        $('matrix-dlg').hidden = false;
+        $('matrix-close').focus();
+        if (!midi.on) await midi.start();
+        matrix();
+    });
+    $('matrix-close').addEventListener('click', () => { $('matrix-dlg').hidden = true; });
+    $('matrix-dlg').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('matrix-dlg').hidden = true; } });
+    $('matrix-clear').addEventListener('click', () => { if (confirm('Take every MIDI connection on this computer apart?')) midi.disconnectAll(); });
     $('midi-btn').addEventListener('click', async () => {
         if (midi.on) return midi.stop();
         $('midi-btn').disabled = true;
         await midi.start();
         $('midi-btn').disabled = false;
     });
-    for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => midi.choose(key, e.target.value));
+    for (const [id, key] of [['midi-keys', 'keys'], ['midi-from', 'from'], ['midi-to', 'to']]) $(id).addEventListener('change', e => { if (e.target.value !== '+') midi.choose(key, e.target.value); });
     $('midi-follow').addEventListener('click', () => midi.follow(!midi.set.from));
     $('digi-we').addEventListener('click', () => midi.digitakt(false));
     $('digi-it').addEventListener('click', () => midi.digitakt(true));
@@ -652,7 +821,7 @@ export function bindPanel(midi, h) {
     $('midi-own-port').addEventListener('change', own);
     $('midi-own-ch').addEventListener('change', own);
     const route = () => {
-        const tr = h.selected(), port = $('midi-port').value, old = tr && midi.set.routes[tr.id];
+        const tr = h.selected(), port = $('midi-port').value, old = tr && (midi.set.routes[tr.id] || [])[0];
         if (!tr) return;
         const fresh = !old || old.port !== port;
         midi.route(tr.id, port, fresh ? (isDigitakt(port) && tr.type === 'drum' ? 'tracks' : '1') : $('midi-ch').value);

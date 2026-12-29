@@ -9,18 +9,18 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, COLORS, cleanText } from './state.js?v=5';
-import { Engine, renderWav, zip } from './audio.js?v=9';
-import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=12';
-import { Listing, findRooms } from './rooms.js?v=3';
-import { UI } from './ui.js?v=17';
+import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=6';
+import { Engine, renderWav, zip } from './audio.js?v=10';
+import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=13';
+import { Listing, findRooms } from './rooms.js?v=4';
+import { UI } from './ui.js?v=18';
 import { AudioIn } from './input.js?v=3';
-import { Media, peak } from './media.js?v=10';
+import { Media, peak } from './media.js?v=11';
 import { Helper } from './helper.js?v=6';
-import { Plugins } from './plugins.js?v=10';
-import { Stems } from './stems.js?v=3';
-import { Controller } from './apc.js?v=4';
-import { Midi, bindPanel } from './midi.js?v=4';
+import { Plugins } from './plugins.js?v=11';
+import { Stems } from './stems.js?v=4';
+import { Controller } from './apc.js?v=5';
+import { Midi, bindPanel, isDigitakt } from './midi.js?v=5';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -176,6 +176,7 @@ const app = {
     audio() { ensureAudio(); },
     audition(track, row, len) {
         if (!engine || ctx.state !== 'running') return;
+        if (track.type === 'midi') { midi.tap(track, row, len * 15000 / project.bpm); return; }
         engine.trigger(track, row, ctx.currentTime + 0.01, len * engine.stepDur, 0.8);
     },
     presence(data) { if (net.role !== 'offline') net.sendPresence(data); },
@@ -193,6 +194,9 @@ const app = {
     toggleRecord,
     loadSample,
     openStems: () => stems.open(),
+    pickDevice, device, setDevice, setInput, recordDevice,
+    connectMidi: async () => { if (await midi.start()) ui.renderInspector(); else ui.toast(midi.say()); },
+    inputs: async () => (await audioIn.devices().catch(() => [])).map((d, i) => [d.deviceId, d.label || 'Input ' + (i + 1)]),
     layOutSlices,
     get inputLive() { return audioIn.live; },
     roomId: () => (net.role === 'host' || net.role === 'guest' ? net.myId : null),
@@ -441,7 +445,8 @@ function afterChange(op) {
     if (op.t === 'loop') { if (op.loop) ensureBuffer(op.loop.sid); dropStaleLoops(); }
     if (op.t === 'track') { if (op.track.sample) ensureBuffer(op.track.sample.sid); if (op.track.loop) ensureBuffer(op.track.loop.sid); }
     if (op.t === 'lock') { const t = project.tracks[op.id]; ui.chatLine(null, op.lock ? op.lock.name + ' locked ' + t.name : t.name + ' is unlocked', true); }
-    else if (plugins) plugins.changed(op.t === 'track' ? { t: 'add', track: op.track } : op);
+    if (op.t !== 'lock') deviceChanged(op);
+    if (op.t !== 'lock' && plugins) plugins.changed(op.t === 'track' ? { t: 'add', track: op.track } : op);
     if (op.t === 'set' && op.path === 'bpm' && !transport.playing) transport = { ...transport, bpm: project.bpm };
     saveSoon();
 }
@@ -491,7 +496,7 @@ function setTransport(t) {
         if (!transport.playing) {
             // A take waiting for its bar has nothing to line up with once the music stops;
             // one already recording ends here and keeps what it has.
-            if (app.recState === 'armed') { audioIn.cancel(); ui.toast('Music stopped, so the take was cancelled'); }
+            if (app.recState === 'armed') { deviceStop = true; audioIn.cancel(); ui.toast('Music stopped, so the take was cancelled'); }
             else { audioIn.stop(); ui.toast('Music stopped, so the take ended here'); }
         } else if (transport.bpm !== recSync.bpm) {
             // The bar lines it was cut for have moved: a take at the old tempo would not loop.
@@ -635,7 +640,8 @@ const midi = new Midi({
     tempo: bpm => app.op({ t: 'set', path: 'bpm', v: bpm }),
     op: o => app.op(o),
     toast: s => ui.toast(s),
-    changed: () => midiPanel(),
+    changed: () => { midiPanel(); devicesChanged(); },
+    recorded: id => !!(engine && project.tracks[id] && engine.loopFor(project.tracks[id], project)),
 });
 let midiPanel = () => {};
 
@@ -645,6 +651,138 @@ function bindMidi() {
     if (midi.set.auto && navigator.permissions) {
         navigator.permissions.query({ name: 'midi' }).then(s => { if (s.state === 'granted') midi.start(); }).catch(() => { /* unknown permission */ });
     }
+}
+
+// ---- MIDI devices as tracks -----------------------------------------------------------------
+
+/** Asks which connected device becomes a track. */
+async function pickDevice() {
+    if (project.order.length >= MAX_TRACKS) return ui.toast('Track limit reached (' + MAX_TRACKS + ')');
+    $('#dev-say').textContent = 'Asking for your MIDI devices…';
+    $('#dev-list').textContent = '';
+    $('#dev-picker').hidden = false;
+    $('#dev-close').focus();
+    if (!midi.on) await midi.start();
+    devicesChanged();
+}
+
+let ports = '';                 // what the lists on the page were drawn from
+function devicesChanged() {
+    if (!$('#dev-picker').hidden) {
+        const all = midi.devices(), box = $('#dev-list');
+        $('#dev-say').textContent = all.length ? 'Which one?' : midi.say();
+        box.textContent = '';
+        for (const d of all) {
+            const b = document.createElement('button'), name = document.createElement('b'), what = document.createElement('span');
+            b.type = 'button'; b.className = 'plug-choice';
+            name.textContent = d.name;
+            what.className = 'hint';
+            what.textContent = midi.busy.has(d.name) ? 'in use by another program' : d.plays ? 'the track’s notes play on it' : 'a synth track that it plays';
+            b.append(name, what);
+            b.addEventListener('click', () => addDevice(d));
+            box.append(b);
+        }
+    }
+    const now = JSON.stringify([midi.on, midi.on && midi.names('outputs'), midi.set.routes]), t = project.tracks[ui.sel];
+    if (now !== ports && t && t.type === 'midi') ui.renderInspector();
+    ports = now;
+}
+
+function addDevice(d) {
+    $('#dev-picker').hidden = true;
+    if (project.order.length >= MAX_TRACKS) return ui.toast('Track limit reached (' + MAX_TRACKS + ')');
+    const t = makeTrack(d.plays ? 'midi' : 'synth', cleanText(d.name, 20), null, project.order.length);
+    if (d.plays && isDigitakt(d.name)) t.p.grid = 'tracks';
+    const ch = midi.freeChannel(d.name);
+    app.op({ t: 'add', track: t });
+    if (d.plays) midi.route(t.id, d.name, ch); else midi.playedFrom(t.id, d.name, 0);
+    ui.select(t.id);
+    ui.toast(d.plays ? d.name + ' is a track now. Draw notes and press Play.' : d.name + ' plays its own synth track now.');
+}
+
+/** What the track's box shows about this computer. */
+function device(t) {
+    const r = (midi.set.routes[t.id] || [])[0], names = midi.on ? midi.names('outputs') : [];
+    return { on: midi.on, port: midi.on && r ? r.port : '', ch: String((r && +r.ch) || 1), ports: r && midi.on && !names.includes(r.port) ? [...names, r.port] : names, input: audioIn.settings.device };
+}
+function setDevice(id, port, ch) { midi.route(id, port, ch || midi.freeChannel(port)); ui.renderInspector(); }
+async function setInput(v) { recOpenedInput = false; if (await openInput(v)) ui.toast('Input on' + (audioIn.label ? ': ' + audioIn.label : '')); }
+
+let deviceStop = false;         // Cancel was pressed while waiting for the loop
+
+/** One round of the loop from the device, as the track's sound for everyone. */
+async function recordDevice(id) {
+    if (app.recState !== 'idle') { deviceStop = true; audioIn.cancel(); return; }
+    if (recOpening || !app.canEdit(id)) return;
+    const len = loopSteps(project), secs = len * 15 / project.bpm;
+    if (secs > MAX_SAMPLE_SECONDS) return ui.toast('The loop is longer than ' + MAX_SAMPLE_SECONDS + ' seconds. Choose fewer bars.');
+    if (!audible(project).includes(id)) return ui.toast('This track is muted. Turn that off first.');
+    recOpening = true;
+    try {
+        if (!audioIn.live) { if (!(await openInput())) return; recOpenedInput = true; }
+        if (ctx.state !== 'running') await ctx.resume();
+        if (project.tracks[id] && project.tracks[id].loop) app.op({ t: 'loop', id, loop: null });     // the device plays again
+        if (!transport.playing) app.togglePlay();
+        for (let i = 0; i < 40 && !transport.playing; i++) await wait(50);
+    } finally { recOpening = false; }
+    if (!transport.playing || !project.tracks[id]) return;
+
+    // From the second round on: by then the end of the loop rings into its start.
+    const stepMs = 15000 / transport.bpm, exact = len * stepMs / 1000;
+    const at = Math.max(len, Math.ceil((posAt(net.hostNow()) + 400 / stepMs) / len) * len);
+    const made = { bpm: project.bpm, bars: project.bars, swing: project.swing };
+    const sync = recSync = { bpm: transport.bpm };
+    deviceStop = false;
+    setRecState('armed');
+    // The audio clock can slip when an input opens, so where the loop starts in it is
+    // worked out as late as possible.
+    const left = () => (at - posAt(net.hostNow())) * 15000 / transport.bpm, off = () => deviceStop || !transport.playing || transport.bpm !== sync.bpm || !project.tracks[id];
+    while (!off() && left() > 250) await wait(Math.min(100, left() - 200));
+    if (off()) { recSync = null; setRecState('idle'); if (recOpenedInput) { recOpenedInput = false; audioIn.close(); audioIn.onChange(); } return; }
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null, from = toCtxTime(transport.anchor + (at - transport.step) * stepMs, ts, performance.now());
+    clearTimeout(recTimer);
+    recTimer = setTimeout(() => { if (app.recState === 'armed' && audioIn.capturing) setRecState('rec'); }, Math.max(0, (from - ctx.currentTime) * 1000));
+    const take = await audioIn.capture(from, from + exact);
+    clearTimeout(recTimer);
+    recSync = null;
+    setRecState('idle');
+    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live && !media.sendingLive) { audioIn.close(); audioIn.onChange(); } }
+    if (take === 'silent') return ui.toast('Nothing came in. Check which input its sound comes in on.');
+    if (!take || !project.tracks[id]) return;
+    if (take.duration < exact - 0.01) return ui.toast('The music stopped before the loop was full. Record it again.');
+    if (made.bpm !== project.bpm || made.bars !== project.bars || made.swing !== project.swing) return ui.toast('The song changed meanwhile. Record it again.');
+    try {
+        const rec = await encodeLoop(take, exact);
+        addSample(rec);
+        net.sendSample(rec);
+        app.op({ t: 'loop', id, loop: { sid: rec.sid, ...made } });
+        ui.toast(project.tracks[id].name + ' is recorded. Everyone hears it now.');
+    } catch (e) { ui.toast('Could not use that recording'); }
+}
+
+/** A take as a loop: exactly as long as the bars, at its own level, without a click at the seam. */
+async function encodeLoop(take, secs) {
+    const n = Math.round(secs * SAMPLE_RATE), off = new OfflineAudioContext(1, n, SAMPLE_RATE), src = off.createBufferSource();
+    src.buffer = take;
+    src.connect(off.destination);
+    src.start();
+    const d = (await off.startRendering()).getChannelData(0), pcm = new Int16Array(n), f = Math.round(SAMPLE_RATE * 0.002);
+    for (let i = 0; i < n; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(d[i] * Math.min(1, i / f, (n - 1 - i) / f) * 32767)));
+    return { sid: newSid(), name: 'DEVICE', sr: SAMPLE_RATE, pcm: pcm.buffer };
+}
+
+/** The notes of a device track changed: its recording is old, so its owner's device plays again. */
+function deviceChanged(op) {
+    const id = op.t === 'note' || op.t === 'clear' ? op.id : op.t === 'set' && /^tr\.[^.]+\.p\./.test(op.path) ? op.path.split('.')[1] : null;
+    const t = id && project.tracks[id];
+    if (!t || t.type !== 'midi' || !t.loop || !midi.on || !midi.set.routes[id]) return;
+    const sid = t.loop.sid;
+    setTimeout(() => {
+        const now = project.tracks[id];
+        if (!now || !now.loop || now.loop.sid !== sid) return;
+        app.op({ t: 'loop', id, loop: null }, true);
+        ui.toast(now.name + ' plays from the device again. Record it when it is ready.');
+    }, 0);
 }
 
 // ---- samples --------------------------------------------------------------------------
@@ -779,7 +917,7 @@ function setRecState(s) {
  * empty) so it loops in time for everyone. Otherwise it records until Stop.
  */
 async function toggleRecord(trackId) {
-    if (app.recState === 'armed') { audioIn.cancel(); return; }
+    if (app.recState === 'armed') { deviceStop = true; audioIn.cancel(); return; }
     if (app.recState === 'rec') { audioIn.stop(); return; }
     if (recOpening || !app.canEdit(trackId)) return;
     recOpening = true;
@@ -915,6 +1053,7 @@ async function runExport() {
         const sounds = new Map(buffers);      // the room may move on meanwhile
         for (const id of on) {
             const t = p.tracks[id];
+            if (t.type === 'midi' && !(t.loop && t.loop.bpm === p.bpm && t.loop.bars === p.bars && sounds.has(t.loop.sid))) notes.push(t.name + ': left out, because its sound is not recorded yet');
             if (!t.pl && !t.fx.length) continue;
             say('Playing ' + t.name + ' through its plug-ins…');
             if (plugins && plugins.canRender(t)) {
@@ -959,7 +1098,7 @@ function unb64(s) {
 }
 
 function saveFile() {
-    const used = new Set(project.order.map(id => project.tracks[id].sample && project.tracks[id].sample.sid).filter(Boolean));
+    const used = new Set(project.order.flatMap(id => { const t = project.tracks[id]; return [t.sample && t.sample.sid, t.type === 'midi' && t.loop && t.loop.sid]; }).filter(Boolean));
     const samples = [...recs.values()].filter(r => used.has(r.sid)).map(r => ({ sid: r.sid, name: r.name, sr: r.sr, pcm: b64(r.pcm) }));
     download(new Blob([JSON.stringify({ soupjam: 1, project, samples })], { type: 'application/json' }), 'song.soupjam.json');
 }
@@ -1455,6 +1594,7 @@ bindUpdate();
 $('#ex-go').addEventListener('click', runExport);
 $('#ex-loops').addEventListener('change', exportUI);
 $('#ex-tracks').addEventListener('change', exportUI);
+$('#dev-close').addEventListener('click', () => { $('#dev-picker').hidden = true; });
 $('#ex-close').addEventListener('click', () => { $('#export-dlg').hidden = true; });
 bindController();
 bindMidi();

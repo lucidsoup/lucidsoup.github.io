@@ -5,7 +5,7 @@
    host's clock (see net.js) into AudioContext time, so everyone hears step N at
    the same wall-clock moment, give or take the clock-sync error (a few ms). */
 
-import { STEPS_PER_BAR, loopSteps } from './state.js?v=5';
+import { STEPS_PER_BAR, loopSteps } from './state.js?v=6';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Concert pitch here is A4 = 432 Hz, for every instrument SoupJam plays. VST3
@@ -301,7 +301,7 @@ export class Engine {
             }
             // Plug-ins play back as their rendered loop. Until it is here (or after the
             // tempo changed), a built-in track plays dry and a plug-in track is silent.
-            const plugged = tr.pl || tr.fx.length;
+            const plugged = tr.pl || tr.fx.length || tr.type === 'midi';
             const buf = plugged ? this.loopFor(tr, p) : null;
             if (buf) { this._loop(tr, p, buf, tr.loop.sid, s, t); continue; }
             // Its replacement is still on the way: the loop that plays goes on until then.
@@ -311,7 +311,7 @@ export class Engine {
                 continue;
             }
             if (cur) this._endLoop(id, t);
-            if (tr.type === 'plugin') continue;
+            if (tr.type === 'plugin' || tr.type === 'midi') continue;
             for (const k in tr.notes) {
                 const i = k.indexOf(':');
                 if (+k.slice(i + 1) !== s) continue;
@@ -324,7 +324,7 @@ export class Engine {
     /** Sounds one note of a track (also used for live auditioning). */
     trigger(tr, row, t, dur, vel) {
         const ch = this.chans.get(tr.id) || this._channel(tr.id);
-        if (tr.type === 'plugin') return;   // heard through its rendered loop only
+        if (tr.type === 'plugin' || tr.type === 'midi') return;   // heard through its loop only
         if (tr.type === 'drum') this._drum(tr, ch.rows[row] ? ch.rows[row].in : ch.input, row, t, vel);
         else if (tr.type === 'synth') this._synth(tr.p, ch.input, row, t, dur, vel);
         else this._sample(tr, ch.input, row, t, dur, vel);
@@ -332,7 +332,7 @@ export class Engine {
 
     /** A key held down: sounds until off(), or ten minutes. Drums and one-shots end by themselves. */
     hold(tr, row, vel) {
-        if (tr.type === 'plugin') return null;
+        if (tr.type === 'plugin' || tr.type === 'midi') return null;
         const ch = this.chans.get(tr.id) || this._channel(tr.id), t = this.ctx.currentTime + 0.002;
         if (tr.type === 'drum') { this._drum(tr, ch.rows[row] ? ch.rows[row].in : ch.input, row, t, vel); return null; }
         return (tr.type === 'synth' ? this._synth(tr.p, ch.input, row, t, 600, vel) : this._sample(tr, ch.input, row, t, 600, vel)) || null;

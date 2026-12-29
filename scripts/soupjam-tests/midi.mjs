@@ -1,7 +1,7 @@
 // MIDI devices and clock, with stand-in ports and a clock the test moves. node midi.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
 const root = process.argv[2];
-const S = await import(root + '/state.js?v=5');
+const S = await import(root + '/state.js?v=6');
 const { Midi, ClockIn, rowFor, noteFor, scaled, settingAt } = await import(root + '/midi.js');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 let now = 1000; performance.now = () => now;
@@ -24,6 +24,7 @@ const digiIn = port('Elektron Digitakt', 'in'), keysIn = port('Keys 25', 'in'), 
 const digiOut = port('Elektron Digitakt', 'out'), synth = port('Synth', 'out');
 const access = { inputs: new Map([[1, digiIn], [2, keysIn], [3, apc]]), outputs: new Map([[1, digiOut], [2, synth]]) };
 Object.defineProperty(globalThis, 'navigator', { value: { requestMIDIAccess: async () => access }, configurable: true });
+const rested = new Set();
 const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
 const p = S.newProject(); p.bpm = 120;
 let ops = 0;
@@ -33,7 +34,7 @@ const h = {
     project: p, transport: () => tr, toHost: x => x + 70000, selected: () => p.tracks[sel], canLead: () => role !== 'guest', canEdit: () => true,
     addNote: (id, k, v) => S.applyOp(p, { t: 'note', id, k, v }), play: (a, row) => { plays.push(row); return { off() { offs++; } }; },
     start: (step, at, bpm) => { starts.push([step, bpm]); setT({ playing: true, anchor: at + 70000, step, bpm }); }, stop: () => setT({ ...tr, playing: false }),
-    sync: (step, at, bpm) => setT({ playing: true, anchor: at + 70000, step, bpm }), tempo: b => { p.bpm = b; }, op: o => { ops++; S.applyOp(p, o); }, toast() {}, changed() {},
+    sync: (step, at, bpm) => setT({ playing: true, anchor: at + 70000, step, bpm }), tempo: b => { p.bpm = b; }, op: o => { ops++; S.applyOp(p, o); }, toast() {}, changed() {}, recorded: id => rested.has(id),
 };
 const m = new Midi(h, store);
 const run = (ms, each = () => {}) => { for (let e = now + ms; now < e; now += 25) { each(); m.tick(); } };
@@ -87,7 +88,7 @@ key([0x90, 50, 64], r0 + 33 * 125); key([0x80, 50, 0], r0 + 33 * 125 + 50); run(
 setT({ ...tr, playing: false }); m.record = false;
 
 // The Digitakt leads
-sent.length = 0; await m.digitakt(true); ok(m.set.from === 'Elektron Digitakt' && !m.set.to, 'one press: the Digitakt leads');
+sent.length = 0; await m.digitakt(true); ok(m.set.from === 'Elektron Digitakt' && !m.set.to.length, 'one press: the Digitakt leads');
 const dt = (b, at) => digiIn.onmidimessage({ data: b, timeStamp: at });
 let k = 0, d0 = now, per = 2500 / 133.3; const feed = () => { while (d0 + k * per <= now) { dt([0xF8], d0 + k * per + noise(k)); k++; } };
 run(1500, feed); ok(p.bpm === 133 && !tr.playing, 'its tempo comes across before Play: ' + p.bpm);
@@ -99,7 +100,7 @@ dt([0xFC], now); ok(!tr.playing, 'its Stop stops the jam'); run(500, feed);
 m.byHand(); setT({ playing: true, anchor: now + 70180, step: 0, bpm: p.bpm }); run(3000, feed);
 const near = m._pos(d0 + (k - 1) * per) * 6; ok(Math.abs(near - Math.round(near)) < 0.25 && tr.playing, 'Play pressed here locks on to the running clock');
 dt([0xFC], now); role = 'guest'; dt([0xFA], now); run(300, feed); ok(!tr.playing && /Only the host/.test(m.say()), 'a guest cannot take the tempo over'); role = 'host';
-await m.digitakt(false); ok(m.set.to === 'Elektron Digitakt' && !m.set.from, 'the other button: SoupJam leads');
+await m.digitakt(false); ok(m.set.to.join() === 'Elektron Digitakt' && !m.set.from, 'the other button: SoupJam leads');
 await m.choose('from', '*'); m.leader = 'Elektron Digitakt'; await m.choose('to', '*'); ok(m._clockTo().join() === 'Synth', 'the clock never goes back to the machine it came from');
 
 // Each track on its own
@@ -133,6 +134,48 @@ hit(55); ok(offs === 2 && m.held.size === 1, 'the next key takes its place'); hi
 hit(50); m.latch(false); ok(offs === 4 && !m.held.size, 'and so does turning Latch off');
 m.latch(true); hit(50); setT({ playing: true, anchor: now + 70180, step: 0, bpm: 120 }); ok(m.held.size === 1, 'Play leaves it ringing'); setT({ ...tr, playing: false }); ok(!m.held.size, 'Stop ends it'); m.latch(false);
 
+// A device as a track
+{
+    setT({ ...tr, playing: false }); await m.disconnectAll();
+    ok(m.devices().map(d => d.name + (d.plays ? '+' : '')).join() === 'Elektron Digitakt+,Synth+,Keys 25', 'the list has the devices, and the plain keyboard as such');
+    const mk = (id, grid) => { S.applyOp(p, { t: 'add', track: { ...S.makeTrack('midi', 'Gear', id, 0), p: { octave: 3, grid } } }); };
+    mk('tgear', 'notes'); mk('tdigi', 'tracks');
+    ok(p.tracks.tgear.type === 'midi' && S.applyOp(p, { t: 'plug', id: 'tgear', slot: 0, pl: { id: 'vst3:x' } }) === null, 'a device track; it takes no plug-ins');
+    await m.route('tgear', 'Synth', m.freeChannel('Synth')); ok(m.freeChannel('Synth') === '2', 'the next track gets the next channel');
+    await m.route('tdigi', 'Elektron Digitakt', '1');
+    for (const [id, k] of [['tgear', '0:0'], ['tgear', '7:4'], ['tdigi', '2:0'], ['tdigi', '9:0']]) S.applyOp(p, { t: 'note', id, k, v: { l: 1, v: 1 } });
+    sent.length = 0; setT({ playing: true, anchor: now + 70180, step: 0, bpm: 120 }); run(1500);
+    const on = n => sent.filter(x => x.name === n && (x.b[0] & 0xF0) === 0x90).map(x => x.b[0] + ':' + x.b[1]).join();
+    ok(on('Synth') === '144:48,144:55', 'its notes play on the device'); ok(on('Elektron Digitakt') === '146:2', 'rows are the tracks of a drum machine; rows beyond 8 are nothing');
+    setT({ ...tr, playing: false }); rested.add('tgear'); sent.length = 0; setT({ playing: true, anchor: now + 70180, step: 0, bpm: 120 }); run(1500);
+    ok(on('Synth') === '' && on('Elektron Digitakt') === '146:2', 'while its recording plays the device rests'); rested.clear(); setT({ ...tr, playing: false });
+    sent.length = 0; m.tap(p.tracks.tgear, 12, 200); m.tap(p.tracks.tdigi, 12, 200); run(400); ok(sent.filter(x => x.name === 'Synth').map(x => x.b.join('/')).join() === '144/60/100,128/60/0', 'a tapped cell sounds once');
+    ok(rowFor(p.tracks.tdigi, 3) === 3 && rowFor(p.tracks.tgear, 60) === 12, 'and keys find their row');
+    for (const id of ['tgear', 'tdigi']) { await m.route(id, ''); S.applyOp(p, { t: 'del', id }); }
+}
+
+// The matrix
+{
+    const lit = (n, k = 0x90) => sent.filter(x => x.name === n && (x.b[0] & 0xF0) === k).map(x => x.b.join('/')).join();
+    await m.disconnectAll(); ok(!Object.keys(m.set.routes).length && m.set.to.length === 0, 'everything apart');
+    ok(m.link('tr:tbass', 'tr:tkeys') === null && m.link('clock', 'tr:tbass') === null && m.link('in:Synth', 'out:Synth') === null, 'what makes no sense cannot be connected');
+    await m.connect('in:Keys 25', 'tr:tbass', true); await m.connect('in:Keys 25', 'tr:tkeys', true); sel = 'tdrums'; plays.length = 0; offs = 0;
+    key([0x90, 48, 100]); key([0x80, 48, 0]); ok(plays.length === 2 && offs === 2, 'one keyboard plays two tracks');
+    await m.connect('tr:tbass', 'out:Synth', true); await m.connect('tr:tbass', 'out:Elektron Digitakt', true, '5'); sent.length = 0; key([0x90, 48, 127]); key([0x80, 48, 0]);
+    ok(lit('Synth') === '144/24/127' && lit('Elektron Digitakt') === '148/24/127' && lit('Synth', 0x80) && lit('Elektron Digitakt', 0x80), 'one track plays two devices, each on its own channel');
+    await m.connect('in:Keys 25', 'tr:tbass', false); ok(m.link('in:Keys 25', 'tr:tkeys').on && !m.link('in:Keys 25', 'tr:tbass').on, 'one comes loose, the other stays');
+    await m.connect('in:Keys 25', 'out:Synth', true); sent.length = 0; key([0x93, 70, 80]); key([0xB3, 1, 64]); key([0xE3, 0, 80]);
+    ok(sent.filter(x => x.name === 'Synth').map(x => x.b.join('/')).join() === '147/70/80,179/1/64,227/0/80', 'device to device: notes, wheel and bend');
+    await m.connect('in:Keys 25', 'out:Synth', false); ok(sent.at(-1).b.join('/') === '131/70/0', 'no note hangs when that is taken apart');
+    await m.connect('clock', 'out:Synth', true); await m.connect('clock', 'out:Elektron Digitakt', true); sent.length = 0; run(500); ok(only(0xF8).some(x => x.name === 'Synth') && only(0xF8).some(x => x.name === 'Elektron Digitakt'), 'the clock goes to both');
+    await m.connect('in:Elektron Digitakt', 'clock', true); ok(m.set.from === 'Elektron Digitakt', 'and one can lead'); await m.connect('in:Elektron Digitakt', 'clock', false);
+    await m.choose('to', '*'); await m.connect('clock', 'out:Synth', false); ok(m.set.to.join() === 'Elektron Digitakt', 'all but one');
+    const again = new Midi(h, store); ok(JSON.stringify(again.set.routes) === JSON.stringify(m.set.routes), 'it is all kept');
+    const old = new Midi(h, { getItem: () => JSON.stringify({ to: 'Synth', routes: { tbass: { port: 'Synth', ch: '2' } }, ins: { tbass: { port: '*', ch: 0 } } }), setItem() {} });
+    ok(old.set.to[0] === 'Synth' && old.link('tr:tbass', 'out:Synth').ch === '2' && old.link('in:Keys 25', 'tr:tbass').on, 'connections from before the matrix are still there');
+    await m.disconnectAll(); sel = 'tbass';
+}
+
 // One button: MIDI in controls the clock
 await m.choose('to', ''); await m.follow(false); p.bpm = 120;
 const beat = n => { for (let i = 0; i < n; i++) { now += 2500 / 140; digiIn.onmidimessage({ data: [0xF8], timeStamp: now }); } };
@@ -142,7 +185,7 @@ digiIn.onmidimessage({ data: [0xFA], timeStamp: now }); beat(4); ok(tr.playing, 
 await m.follow(false); p.bpm = 120; beat(48); ok(m.set.from === '' && p.bpm === 120, 'pushed again: SoupJam has the tempo back');
 now += 5000; await m.follow(true); ok(m.set.from === '*', 'with no clock yet it waits for any device'); await m.follow(false);
 
-synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
+await m.choose('to', 'Synth'); synth.taken = true; await m.scan(); ok(/Another program is using Synth/.test(m.say()), 'a device in use elsewhere is named'); synth.taken = false;
 key([0x90, 60, 100]); offs = 0; access.inputs.delete(2); await m.scan(); ok(offs === 1, 'an unplugged keyboard leaves no note hanging');
 m.stop(); ok(!m.on && !JSON.parse(store.v).auto && !digiIn.onmidimessage, 'Disconnect lets go');
 console.log('\n' + pass + ' passed');

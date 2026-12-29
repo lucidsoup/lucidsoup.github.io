@@ -27,7 +27,7 @@
    the visitor answers with an HMAC of it, and that only works for this room and
    this visitor's connection. */
 
-import { COLORS, cleanText } from './state.js?v=5';
+import { COLORS, cleanText } from './state.js?v=6';
 
 const PREFIX = 'soupjam-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

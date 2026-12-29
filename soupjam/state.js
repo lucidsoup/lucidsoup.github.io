@@ -16,9 +16,9 @@ export const MAX_BARS = 8;
 export const MAX_STEPS = STEPS_PER_BAR * MAX_BARS;
 export const MAX_TRACKS = 12;
 export const MAX_NOTES = 1024;
-export const ROWS = { drum: 8, synth: 24, sampler: 24, plugin: 24 };
+export const ROWS = { drum: 8, synth: 24, sampler: 24, plugin: 24, midi: 24 };
 export const DRUM_NAMES = ['KICK', 'SNARE', 'CLAP', 'CL HAT', 'OP HAT', 'TOM', 'RIM', 'COWBELL'];
-export const TRACK_TYPES = ['drum', 'synth', 'sampler', 'plugin'];
+export const TRACK_TYPES = ['drum', 'synth', 'sampler', 'plugin', 'midi'];
 export const MAX_FX = 2;            // VST3 effects on one track
 export const MAX_PARAMS = 64;       // parameters of one plug-in that the room can see and turn
 export const COLORS = ['#8A5CF6', '#2EC4B6', '#E84393', '#7EE8DD', '#F2C230', '#F28C28', '#5C8DFF', '#86DB5A'];
@@ -55,6 +55,12 @@ export const SPECS = {
     plugin: [
         ['octave', 'Octave', 0, 7, 3, 1],
         ['tune', 'Tune', ['432', 'as is'], '432'],
+    ],
+    // A synth or drum machine on somebody's desk. Which one is that person's own setting
+    // (midi.js); what the room hears is its sound, recorded into the track's loop.
+    midi: [
+        ['octave', 'Octave', 0, 7, 3, 1],
+        ['grid', 'Rows', ['notes', 'tracks'], 'notes'],     // tracks: rows 1 to 8 are the device's tracks 1 to 8
     ],
     master: [
         ['vol', 'Master', 0, 1, 0.8], ['filter', 'DJ filter', 0, 1, 0.5],
@@ -411,7 +417,7 @@ export function applyOp(p, op) {
         case 'plug': {
             // Sets or clears a plug-in slot: 'inst' (plugin tracks) or an effect index.
             const t = p.tracks[op.id];
-            if (!t) return null;
+            if (!t || t.type === 'midi') return null;       // its sound is not made here
             const by = cleanBy(op.by);
             if (op.slot === 'inst') {
                 if (t.type !== 'plugin') return null;
