@@ -118,6 +118,7 @@ export class ClockIn {
  * h: { project, transport(), toHost(ms), selected(), canLead(), canEdit(id), addNote(id, k, v),
  *      play(track, row, vel) -> { off() } | null, start(step, ms, bpm), stop(), sync(step, ms, bpm),
  *      tempo(bpm), op(op), toast(text), changed(),
+ *      room(): { me, host, users: [{ id, name }], send(to, data) }, or null when alone,
  *      recorded(id): this track's sound plays from the loop, so its device rests }
  */
 export class Midi {
@@ -134,6 +135,9 @@ export class Midi {
         this.offs = [];                 // note-offs still to send
         this.heard = { port: '', t: -1e9 };   // who sent a clock last, also when nobody follows it
         this.passed = new Map();        // notes held from device to device: key -> { from, to, ch, note }
+        this.share = false;             // the others may see, connect and play this computer's devices
+        this.peers = new Map();         // who shares theirs: id -> what cleanPeer() returns
+        this.cross = [];                // [{ from, user, to }]: from a device here straight to somebody else's
         this.pedal = new Set();
         this.record = false;
         this.learn = null;              // while learning: { path } of the knob that waits for a control
@@ -211,7 +215,7 @@ export class Midi {
         if (!this.on) return;
         const s = this.set, busy = new Set();
         const used = new Set([...Object.values(s.routes).flat().map(r => r.port), ...s.thru.map(x => x.to)]);
-        const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).flat().map(r => r.port), ...s.thru.map(x => x.from), ...s.map.map(m => m.port)];
+        const wants = [s.keys, s.from, s.strips ? '*' : '', this.learn ? '*' : '', ...Object.values(s.ins).flat().map(r => r.port), ...s.thru.map(x => x.from), ...this.cross.map(x => x.from), ...s.map.map(m => m.port)];
         await Promise.all([
             ...this._ports('inputs').map(async p => {
                 if (!wants.some(w => w === '*' || w === p.name)) { p.onmidimessage = null; return; }
@@ -224,8 +228,9 @@ export class Midi {
         ]);
         const ins = new Set(this.names('inputs'));
         for (const [k, v] of [...this.held]) if (!ins.has(v.port)) this._release(k);   // unplugged with a key down
-        this._endThru(v => !ins.has(v.from));
+        this._endThru(v => !v.net && !ins.has(v.from));
         this.busy = busy;
+        this._tell();
         this.h.changed();
     }
 
@@ -249,13 +254,38 @@ export class Midi {
     }
 
     // ---- the matrix: from 'in:<name>', 'tr:<id>' or 'clock', to 'tr:<id>', 'out:<name>' or 'clock' ----
+    // Somebody else's device is 'in@<user>:<name>' or 'out@<user>:<name>'. A connection is kept
+    // by the computer it starts from, or the one with the device: that one also plays it.
 
     /** null: these two cannot be connected. Else { on, ch } (ch only where there is one). */
     link(from, to) {
-        const s = this.set, [a, x] = this._end(from), [b, y] = this._end(to);
+        const who = this._keeper(from, to);
+        if (who === null) return null;
+        if (who) { const p = this.peers.get(who); return p ? this._link(this._seen(from, who), this._seen(to, who), p, p.cross) : null; }
+        return this._link(from, to, this.set, this.cross);
+    }
+
+    /** Whose computer keeps this connection: '' for this one, an id, or null when it cannot be. */
+    _keeper(from, to) {
+        const f = this._user(from), t = this._user(to), kind = from.split(/[@:]/)[0];
+        if (kind === 'in') { const r = f && to === 'clock' && this.h.room && this.h.room(); return f && to === 'clock' && (!r || r.host !== f) ? null : f; }
+        return t;
+    }
+    _user(s) { const m = /^(?:in|out)@([^:]+):/.exec(s); return m ? m[1] : ''; }
+    /** The same end, as the computer of `who` calls it. */
+    _seen(s, who) {
+        const u = this._user(s), i = s.indexOf(':'), kind = s.split(/[@:]/)[0];
+        if (kind !== 'in' && kind !== 'out') return s;
+        if (u === who) return kind + s.slice(i);
+        return u ? s : kind + '@' + this.h.room().me + s.slice(i);
+    }
+
+    _link(from, to, s, cross) {
+        const [a, x] = this._end(from), [b, y] = this._end(to);
         const find = list => (list || []).find(r => r.port === (a === 'in' ? x : y)) || (a === 'in' && (list || []).find(r => r.port === '*'));
         if (a === 'in' && b === 'tr') { const r = find(s.ins[y]); return { on: !!r, ch: r ? String(+r.ch || 0) : '0' }; }
         if (a === 'tr' && b === 'out') { const r = find(s.routes[x]); return { on: !!r, ch: r ? String(r.ch) : '1' }; }
+        if (a === 'in' && b.startsWith('out@')) return { on: cross.some(c => c.from === x && c.user === b.slice(4) && c.to === y) };
         if (a === 'in' && b === 'out') return x === y ? null : { on: s.thru.some(t => t.from === x && t.to === y) };
         if (a === 'in' && b === 'clock') return { on: s.from === '*' || s.from === x };
         if (a === 'clock' && b === 'out') return { on: s.to.includes('*') || s.to.includes(y) };
@@ -265,8 +295,15 @@ export class Midi {
 
     /** Connects two ends, takes them apart, or changes the channel between them. */
     connect(from, to, on, ch) {
-        const s = this.set, [a, x] = this._end(from), [b, y] = this._end(to), was = this.link(from, to);
+        const s = this.set, [a, x] = this._end(from), [b, y] = this._end(to), was = this.link(from, to), who = was && this._keeper(from, to);
         if (!was) return;
+        if (who) { this.h.room().send(who, { c: [this._seen(from, who), this._seen(to, who), on, ch ?? null] }); return; }
+        if (b.startsWith('out@')) {
+            const user = b.slice(4);
+            this.cross = this.cross.filter(c => c.from !== x || c.user !== user || c.to !== y);
+            if (on) this.cross.push({ from: x, user, to: y }); else this._endThru(v => v.from === x && v.user === user && v.to === y);
+            return this.scan();
+        }
         // "All devices" becomes the devices there are, so that one can go.
         const names = kind => this.names(kind);
         const change = (all, id, port, kind) => {
@@ -294,13 +331,105 @@ export class Midi {
         this._endThru(() => true);
         for (const k of [...this.held.keys()]) this._release(k);
         Object.assign(this.set, { routes: {}, ins: {}, thru: [], from: '', to: [] });
+        this.cross = [];
         this.clock.reset();
         this.save();
         await this.scan();
     }
 
+    // ---- the others' devices ----
+
+    /** Lets the room use this computer's devices, or stops that. */
+    async sharing(on) {
+        this.share = on;
+        this.told = '';
+        if (on) { if (!this.on) await this.start(); this._tell(); }
+        else { const r = this.h.room && this.h.room(); if (r) r.send('', { off: 1 }); this._endThru(v => v.net); }
+        this.h.changed();
+    }
+
+    /** Tells the room what is here and how it is connected, when that changed. */
+    _tell(again) {
+        const r = this.share && this.h.room && this.h.room(), s = this.set;
+        if (!r) return;
+        const mine = { inputs: this.on ? this.names('inputs') : [], outputs: this.on ? this.names('outputs') : [], routes: s.routes, ins: s.ins, thru: s.thru, cross: this.cross, from: s.from, to: s.to };
+        const now = JSON.stringify(mine);
+        if (now === this.told && !again) return;
+        this.told = now;
+        r.send('', { s: mine });
+    }
+
+    /** Someone came or went, or this browser entered or left a room. */
+    usersChanged() {
+        const r = this.h.room && this.h.room(), here = new Set(r ? r.users.map(u => u.id) : []), key = r ? r.me : '';
+        for (const id of [...this.peers.keys()]) if (!here.has(id)) this._gone(id);
+        if (key !== this.roomKey) { this.roomKey = key; if (!r) this.share = false; }      // the next room is asked again
+        if (this.cross.some(c => !here.has(c.user))) { this._endThru(v => v.user && !here.has(v.user)); this.cross = this.cross.filter(c => here.has(c.user)); }
+        this._endThru(v => v.net && !here.has(v.net));
+        this._tell(true);
+        this.h.changed();
+    }
+    _gone(id) {
+        this.peers.delete(id);
+        this._endThru(v => v.user === id);
+        this.cross = this.cross.filter(c => c.user !== id);
+    }
+
+    /** From somebody in the room: { s } their devices, { off }, { c } connect mine, { m } play mine. */
+    fromRoom(id, data) {
+        const r = this.h.room && this.h.room(), who = r && r.users.find(u => u.id === id);
+        if (!who || id === r.me || !data || typeof data !== 'object') return;
+        if (data.off) { this._gone(id); this.h.changed(); return; }
+        if (data.s) {
+            const p = cleanPeer(data.s);
+            this.peers.set(id, p);
+            const lost = c => c.user === id && !p.outputs.includes(c.to);
+            if (this.cross.some(lost)) { this._endThru(v => v.user === id && !p.outputs.includes(v.to)); this.cross = this.cross.filter(c => !lost(c)); }
+            this.h.changed();
+            return;
+        }
+        if (!this.share || !this.on) return;
+        if (Array.isArray(data.c)) {
+            const [from, to, on, ch] = data.c;
+            if (typeof from !== 'string' || typeof to !== 'string' || typeof on !== 'boolean' || this._keeperOdd(from, to)) return;
+            const [a, x] = this._end(from), [b, y] = this._end(to), id2 = a === 'tr' ? x : b === 'tr' ? y : '';
+            if ((a === 'tr' || b === 'tr') && !Object.hasOwn(this.h.project.tracks, id2)) return;
+            if ((a === 'in' && !this.names('inputs').includes(x)) || (b === 'out' && !this.names('outputs').includes(y))) return;
+            const num = ch === null || ch === undefined ? undefined : a === 'in' ? (Number.isInteger(ch) && ch >= 0 && ch <= 16 ? ch : undefined) : ch === 'tracks' || /^([1-9]|1[0-6])$/.test(ch) ? String(ch) : undefined;
+            this.connect(from, to, on, num);
+            this.h.toast(who.name + (on ? ' connected ' : ' disconnected ') + (b === 'out' ? y : x));
+            return;
+        }
+        if (Array.isArray(data.m)) {
+            const [to, ...d] = data.m, now = performance.now();
+            if (typeof to !== 'string' || !this.names('outputs').includes(to)) return;
+            if (d.length < 2 || d.length > 3 || !d.every((v, i) => Number.isInteger(v) && (i ? v >= 0 && v < 128 : v >= 0x80 && v < 0xF0))) return;
+            const off = (d[0] & 0xF0) === 0x80 || ((d[0] & 0xF0) === 0x90 && !d[2]);
+            if (now - (this.flood || 0) > 1000) { this.flood = now; this.many = 0; }
+            if (++this.many > 800 && !off) return;             // two devices answering each other
+            const kind = d[0] & 0xF0, k = 'net|' + id + '|' + to + '|' + (d[0] & 15) + '|' + d[1];
+            if (off) this.passed.delete(k); else if (kind === 0x90) this.passed.set(k, { from: '', net: id, to, ch: d[0] & 15, note: d[1] });
+            this._send(to, d);
+        }
+    }
+    /** An end this computer does not have, or a third person's input. */
+    _keeperOdd(from, to) {
+        const r = this.h.room(), u = this._user(to), kind = this._end(from)[0];
+        if (this._user(from) || !['in', 'tr', 'clock'].includes(kind)) return true;
+        if (u) return kind !== 'in' || u === r.me || !this.peers.has(u);
+        return false;
+    }
+
     /** A message on its way from one device to another. */
     _thru(port, d, t) {
+        for (const x of this.cross) {
+            const r = x.from === port && this.h.room && this.h.room();
+            if (!r) continue;
+            const kind = d[0] & 0xF0, k = port + '|' + x.user + '|' + x.to + '|' + (d[0] & 15) + '|' + d[1];
+            if (kind === 0x90 && d[2] > 0) this.passed.set(k, { from: port, user: x.user, to: x.to, ch: d[0] & 15, note: d[1] });
+            else if (kind === 0x90 || kind === 0x80) this.passed.delete(k);
+            r.send(x.user, { m: [x.to, ...d] });
+        }
         for (const x of this.set.thru) {
             if (x.from !== port) continue;
             const kind = d[0] & 0xF0, k = port + '|' + x.to + '|' + (d[0] & 15) + '|' + d[1];
@@ -309,7 +438,11 @@ export class Midi {
             this._send(x.to, [...d], t);
         }
     }
-    _endThru(which) { for (const [k, v] of [...this.passed]) if (which(v)) { this.passed.delete(k); this._send(v.to, [0x80 | v.ch, v.note, 0]); } }
+    _endThru(which) { for (const [k, v] of [...this.passed]) if (which(v)) {
+        this.passed.delete(k);
+        const off = [0x80 | v.ch, v.note, 0], r = v.user && this.h.room && this.h.room();
+        if (!v.user) this._send(v.to, off); else if (r) r.send(v.user, { m: [v.to, ...off] });
+    } }
 
     /** The keyboard and channel (0: any) that always play this track; no port: only when it is selected. */
     playedFrom(id, port, ch) {
@@ -659,6 +792,19 @@ export class Midi {
     }
 }
 
+/** What somebody says about their devices, with everything odd left out. */
+export function cleanPeer(s) {
+    const text = v => typeof v === 'string' && v.length > 0 && v.length <= 100, list = v => (Array.isArray(v) ? v.slice(0, 64) : []);
+    const ports = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 64).filter(([id]) => /^t[a-z0-9]{1,16}$/.test(id))
+        .map(([id, r]) => [id, list(r).filter(x => x && text(x.port)).map(x => ({ port: x.port, ch: x.ch === 'tracks' ? 'tracks' : Math.min(16, Math.max(0, Math.round(+x.ch) || 0)) }))]));
+    return {
+        inputs: list(s.inputs).filter(text), outputs: list(s.outputs).filter(text), routes: ports(s.routes), ins: ports(s.ins),
+        thru: list(s.thru).filter(x => x && text(x.from) && text(x.to)).map(x => ({ from: x.from, to: x.to })),
+        cross: list(s.cross).filter(x => x && text(x.from) && text(x.to) && text(x.user)).map(x => ({ from: x.from, to: x.to, user: x.user })),
+        from: text(s.from) ? s.from : '', to: list(s.to).filter(text),
+    };
+}
+
 // ---- the box on the page ------------------------------------------------------------------------
 
 /** Draws the MIDI box, and returns a function that brings it up to date (cheap to call often). */
@@ -742,9 +888,14 @@ export function bindPanel(midi, h) {
     const matrix = () => {
         if ($('matrix-dlg').hidden) return;
         const p = h.project(), ins = midi.names('inputs'), outs = midi.names('outputs'), trs = p.order.map(id => ['tr:' + id, p.tracks[id].name, p.tracks[id].color]);
-        const rows = [...ins.map(n => ['in:' + n, n]), ...trs, ['clock', 'SoupJam clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ['clock', 'SoupJam clock']];
+        const room = h.room(), others = room ? room.users.filter(u => midi.peers.has(u.id)) : [];
+        const theirs = (kind, key) => others.flatMap(u => midi.peers.get(u.id)[kind].map(n => [key + '@' + u.id + ':' + n, u.name + ' · ' + n, u.color]));
+        const rows = [...ins.map(n => ['in:' + n, n]), ...theirs('inputs', 'in'), ...trs, ['clock', 'SoupJam clock']], cols = [...trs, ...outs.map(n => ['out:' + n, n]), ...theirs('outputs', 'out'), ['clock', 'SoupJam clock']];
         const cells = rows.map(r => cols.map(c => midi.link(r[0], c[0]))), sig = JSON.stringify([rows, cols, cells]);
         $('matrix-say').textContent = midi.on ? (ins.length + outs.length ? 'Push where a row and a column meet. A keyboard without a track of its own plays the selected track.' : midi.say()) : midi.say();
+        $('matrix-share').hidden = !room;
+        $('matrix-share-in').checked = midi.share;
+        $('matrix-others').textContent = !room ? 'In a jam, the others’ devices can be here too.' : others.length ? 'Also here: the devices of ' + others.map(u => u.name).join(', ') + '.' : room.users.length > 1 ? 'Nobody else shares their devices yet. They tick the same box in their own matrix.' : '';
         const box = $('matrix');
         if (box.dataset.sig === sig) return;
         box.dataset.sig = sig;
@@ -752,12 +903,12 @@ export function bindPanel(midi, h) {
         box.textContent = '';
         const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
         const top = make('tr'), body = make('tbody'), head = make('thead');
-        const group = k => (k === 'clock' ? 'g-clock' : k.startsWith('tr:') ? 'g-track' : 'g-dev');
+        const group = k => (k === 'clock' ? 'g-clock' : k.startsWith('tr:') ? 'g-track' : k.includes('@') && k.indexOf('@') < k.indexOf(':') ? 'g-far' : 'g-dev');
         const corner = make('td'); corner.append(make('span', 'from ↓  to →', 'hint')); top.append(corner);
-        for (const [k, name, color] of cols) { const th = make('th', '', group(k)); th.scope = 'col'; th.append(make('span', name)); if (color) th.style.setProperty('--tc', color); top.append(th); }
+        for (const [k, name, color] of cols) { const th = make('th', '', group(k)); th.scope = 'col'; th.append(make('span', name)); th.title = name; if (color) th.style.setProperty('--tc', color); top.append(th); }
         head.append(top);
         rows.forEach(([from, name, color], i) => {
-            const tr = make('tr'), th = make('th', name, group(from));
+            const tr = make('tr'), th = make('th', name, group(from)); th.title = name;
             th.scope = 'row'; if (color) th.style.setProperty('--tc', color);
             tr.append(th);
             cols.forEach(([to, dest], j) => {
@@ -768,7 +919,8 @@ export function bindPanel(midi, h) {
                     b.setAttribute('aria-pressed', String(l.on));
                     b.title = name + ' → ' + dest;
                     b.setAttribute('aria-label', name + ' to ' + dest);
-                    b.addEventListener('click', () => midi.connect(from, to, !l.on));
+                    // The other computer answers with how it is now: wait for that.
+                    b.addEventListener('click', () => { if (midi._keeper(from, to)) { b.classList.add('busy'); setTimeout(() => b.classList.remove('busy'), 3000); } midi.connect(from, to, !l.on); });
                     td.append(b);
                     const t = p.tracks[(from.startsWith('tr:') ? from : to).slice(3)];
                     if (l.on && l.ch !== undefined && !(from.startsWith('tr:') && t.type === 'midi' && t.p.grid === 'tracks')) {
@@ -796,6 +948,7 @@ export function bindPanel(midi, h) {
         if (!midi.on) await midi.start();
         matrix();
     });
+    $('matrix-share-in').addEventListener('change', e => midi.sharing(e.target.checked));
     $('matrix-close').addEventListener('click', () => { $('matrix-dlg').hidden = true; });
     $('matrix-dlg').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('matrix-dlg').hidden = true; } });
     $('matrix-clear').addEventListener('click', () => { if (confirm('Take every MIDI connection on this computer apart?')) midi.disconnectAll(); });

@@ -10,7 +10,7 @@
    something to trust. Getting in is still between the visitor and the host. */
 
 import { cleanText } from './state.js?v=6';
-import { loadPeer, listIce, validCode } from './net.js?v=13';
+import { loadPeer, listIce, validCode } from './net.js?v=14';
 
 const PREFIX = 'soupjam-open-';
 export const SLOTS = 12;

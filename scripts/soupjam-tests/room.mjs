@@ -27,11 +27,12 @@ function person(name) {
         sampleList: () => [], onUsers: l => { st.users = l; if (st.media) st.media.usersChanged(); }, onStatus: (s, d) => st.status.push(s + ':' + d),
         onKnocks: l => { st.knocks = l; }, adoptProject() {}, setTransport() {}, onPresence() {}, onChat() {}, onSample() {}, applyRemote() {},
         hostApply: o => o, hostTransport() {}, hostRetime() {}, onMedia: (f, d) => st.media && st.media.onMedia(f, d),
-        onPeer: p => { if (st.media) { st.media.attach(p); p.on('open', () => st.media.reconcile()); } }, onCtl: c => st.media && st.media.onCtl(c),
+        onMidi: (f, d) => st.midi.push([f, d]), onPeer: p => { if (st.media) { st.media.attach(p); p.on('open', () => st.media.reconcile()); } }, onCtl: c => st.media && st.media.onCtl(c),
     };
     const net = new Net(app);
     st.net = net;
     st.hlog = [];
+    st.midi = [];
     st.media = new Media({ helper: fakeHelper(st.hlog), me: () => ({ name, color: '#8A5CF6' }), myId: () => net.myId, users: () => (net.role === 'host' || net.role === 'guest' ? st.users : []), online: () => net.role === 'host' || net.role === 'guest', toast() {}, sendMedia: d => net.sendMedia(d), onLiveIn: (id, stream, n, on) => { st.live.set(id, n); st.on.set(id, on); }, onLiveOn: (id, on) => st.on.set(id, on), onLiveGone: id => st.live.delete(id), setFeedVol() {}, audioCtx: () => ctx });
     st.on = new Map();
     st.live = new Map();
@@ -258,6 +259,22 @@ ok(B.net.role === 'guest' && A.knocks.length === 0, 'Sam reconnects by himself, 
 ok(!B.media.tiles.has(hostId), 'old host tile is gone');
 await wait(2500);
 ok(A.live.get(B.net.myId) === 'Sam', 'live sound carries on to the new host');
+
+// ---- MIDI between members ----
+{
+    const HM = person('Ida'), G1 = person('Gus'), G2 = person('Pia'), out = person('Outside');
+    await HM.net.host('MDMD22');
+    for (const g of [G1, G2]) { const j = g.net.join('MDMD22', 0, HM.net.invite.key); await wait(40); HM.net.decide(HM.knocks[0].id, true); await j; }
+    out.net.join('MDMD22', 0, HM.net.invite.key); await wait(40);
+    const got = () => [HM, G1, G2, out].map(x => x.midi.splice(0).map(m => m[0] + ':' + m[1].n).join()), id = G1.net.myId, hid = HM.net.myId;
+    G1.net.sendMidi(G2.net.myId, { n: 1 }); await wait(20); ok(JSON.stringify(got()) === JSON.stringify(['', '', id + ':1', '']), 'MIDI from guest to guest reaches only that one');
+    G1.net.sendMidi(hid, { n: 2 }); await wait(20); ok(JSON.stringify(got()) === JSON.stringify([id + ':2', '', '', '']), 'to the host too');
+    G1.net.sendMidi('', { n: 3 }); await wait(20); ok(JSON.stringify(got()) === JSON.stringify([id + ':3', '', id + ':3', '']), 'or everybody else, but not who still waits at the door');
+    HM.net.sendMidi(G1.net.myId, { n: 4 }); HM.net.sendMidi('', { n: 5 }); await wait(20); ok(JSON.stringify(got()) === JSON.stringify(['', hid + ':4,' + hid + ':5', hid + ':5', '']), 'and from the host');
+    for (const m of [{ to: 5, data: {} }, { to: '' }, { to: '', data: 'x' }, { to: '', data: { n: 'x'.repeat(30000) } }]) G1.net.hostConn.send({ type: 'midi', ...m });
+    out.net.hostConn.send({ type: 'midi', to: '', data: { n: 6 } });
+    await wait(20); ok(got().every(x => !x), 'odd or huge ones, and those from outside, go nowhere');
+}
 
 // ---- a shaky line to the broker ----
 const H2 = person('Ana'), G = person('Ben');

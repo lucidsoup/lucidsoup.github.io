@@ -35,6 +35,7 @@ Each test prints one line for each check, then the number of checks that passed.
   Stop, input without a grant), a call from outside the room, and a host that
   leaves.
 - `drums.mjs`: the small mixer that every drum has.
+- `midiroom.mjs`: the MIDI matrix with the devices of several people (run like `midi.mjs`).
 - `locks.mjs`: which changes a locked track refuses, and from whom.
 - `rooms.mjs`: room passwords (right, wrong, made up, too many tries, changed)
   and the list of active rooms.

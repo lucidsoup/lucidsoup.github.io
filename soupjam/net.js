@@ -391,6 +391,7 @@ export class Net {
                 this._broadcast({ type: 'media', from, data }, from);
                 break;
             }
+            case 'midi': this._passMidi(from, msg.to, msg.data); break;
             case 'chat': {
                 const text = cleanText(msg.text, 300);
                 if (!text) return;
@@ -591,6 +592,7 @@ export class Net {
             case 'users': this.users = cleanUsers(msg.users) || this.users; this.app.onUsers(this.users); break;
             case 'presence': this.app.onPresence(msg.from, msg.data); break;
             case 'media': { const data = cleanMedia(msg.data); if (data && typeof msg.from === 'string') this.app.onMedia(msg.from, data); break; }
+            case 'midi': if (typeof msg.from === 'string' && this.app.onMidi) this.app.onMidi(msg.from, msg.data); break;
             case 'chat': {
                 const u = this.users.find(x => x.id === msg.from) || { name: '?', color: '#888' };
                 const text = cleanText(msg.text, 300);
@@ -690,6 +692,23 @@ export class Net {
         if (!clean) return;
         if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'media', data: clean });
         else if (this.role === 'host') this._broadcast({ type: 'media', from: this.myId, data: clean });
+    }
+
+    /** MIDI between members (midi.js checks what is in it): to one person, or '' for all. */
+    sendMidi(to, data) {
+        if (this.role === 'guest' && this.hostConn && this.hostConn.open) this.hostConn.send({ type: 'midi', to, data });
+        else if (this.role === 'host') this._passMidi(this.myId, to, data);
+    }
+
+    /** Host: hands it on. Nothing here is a song's worth of data, so big ones are dropped. */
+    _passMidi(from, to, data) {
+        if (typeof to !== 'string' || !data || typeof data !== 'object' || JSON.stringify(data).length > 20000) return;
+        if (from !== this.myId && (!to || to === this.myId) && this.app.onMidi) this.app.onMidi(from, data);
+        if (!to) this._broadcast({ type: 'midi', from, data }, from);
+        else {
+            const e = this.conns.get(to);
+            if (e && e.user && e.conn.open) try { e.conn.send({ type: 'midi', from, data }); } catch (err) { /* just left */ }
+        }
     }
 
     sendChat(text) {

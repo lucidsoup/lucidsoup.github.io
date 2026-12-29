@@ -11,8 +11,8 @@
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=6';
 import { Engine, renderWav, zip } from './audio.js?v=10';
-import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=13';
-import { Listing, findRooms } from './rooms.js?v=4';
+import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=14';
+import { Listing, findRooms } from './rooms.js?v=5';
 import { UI } from './ui.js?v=18';
 import { AudioIn } from './input.js?v=3';
 import { Media, peak } from './media.js?v=11';
@@ -20,7 +20,7 @@ import { Helper } from './helper.js?v=6';
 import { Plugins } from './plugins.js?v=11';
 import { Stems } from './stems.js?v=4';
 import { Controller } from './apc.js?v=5';
-import { Midi, bindPanel, isDigitakt } from './midi.js?v=6';
+import { Midi, bindPanel, isDigitakt } from './midi.js?v=7';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -154,10 +154,12 @@ const app = {
         users = list;
         ui.renderUsers(list);
         media.usersChanged();
+        midi.usersChanged();
     },
     onPresence(id, data) { if (id !== net.myId) ui.setRemote(id, data); },
     onPeer(peer) { media.attach(peer); peer.on('open', () => media.reconcile()); },
     onMedia(from, data) { if (from !== net.myId) media.onMedia(from, data); },
+    onMidi(from, data) { midi.fromRoom(from, data); },
     onKnocks(list) { ui.renderKnocks(list, (id, yes) => net.decide(id, yes)); },
     onCtl(conn) { media.onCtl(conn); },
     onChat(user, text) { ui.chatLine(user, text); },
@@ -641,12 +643,16 @@ const midi = new Midi({
     op: o => app.op(o),
     toast: s => ui.toast(s),
     changed: () => { midiPanel(); devicesChanged(); },
+    room: midiRoom,
     recorded: id => !!(engine && project.tracks[id] && engine.loopFor(project.tracks[id], project)),
 });
 let midiPanel = () => {};
 
+/** The room as midi.js sees it, or null outside one. */
+function midiRoom() { return app.inRoom() ? { me: net.myId, host: users[0] && users[0].id, users, send: (to, data) => net.sendMidi(to, data) } : null; }
+
 function bindMidi() {
-    midiPanel = bindPanel(midi, { project: () => project, selected: () => project.tracks[ui.sel] || null });
+    midiPanel = bindPanel(midi, { room: midiRoom, project: () => project, selected: () => project.tracks[ui.sel] || null });
     // It was on last time and the browser still allows it: connect without asking.
     if (midi.set.auto && navigator.permissions) {
         navigator.permissions.query({ name: 'midi' }).then(s => { if (s.state === 'granted') midi.start(); }).catch(() => { /* unknown permission */ });
@@ -1358,6 +1364,7 @@ function status(state, detail) {
     listing.set(net.role === 'host' && net.door.listed);
     if (state === 'offline' || state === 'error' || state === 'denied') media.offline();
     media.render();
+    if (state === 'host' || state === 'guest' || state === 'offline') midi.usersChanged();
     $('#room-code').textContent = net.code && (state === 'host' || state === 'guest') ? net.code : '—';
     if (state === 'host' || state === 'guest') {
         history.replaceState(null, '', '?room=' + net.code);
@@ -1499,7 +1506,7 @@ async function leaveForUpdate() {
     const inRoom = app.inRoom(), mine = inRoom ? project.order.filter(id => project.tracks[id].lock && project.tracks[id].lock.id === net.myId) : [];
     if (inRoom || $('#lobby').hidden) {
         const back = { at: Date.now(), room: inRoom ? net.code : '', key: net.invite ? net.invite.key : net.joinKey, invite: net.invite, door: net.door,
-            id: net.myId, host: net.role === 'host', alone: users.length < 2, locks: mine, keep: keepOwnSong, project };
+            id: net.myId, host: net.role === 'host', alone: users.length < 2, locks: mine, keep: keepOwnSong, project, midi: midi.share };
         try { localStorage.setItem(BACK_KEY, JSON.stringify(back)); } catch (e) { return 'There is no room left to keep your song. Save it to a file first.'; }
     }
     if (inRoom) {
@@ -1549,6 +1556,7 @@ async function comeBack() {
     if (!ok) { enterSolo(); ui.toast('Room ' + b.room + ' did not answer. Your copy of the song is here.'); return; }
     for (const id of project.order) if (b.id && project.tracks[id].by === b.id) app.op({ t: 'by', id, by: net.myId }, true);
     for (const id of Array.isArray(b.locks) ? b.locks : []) app.lock(id, true);
+    if (b.midi === true) midi.sharing(true);
 }
 
 /** The app has the button all the time. In a browser it comes when the site has a newer page. */

@@ -386,6 +386,9 @@ body.learning [data-path] { outline: 1px dashed #F2C230; outline-offset: 2px; bo
 #matrix thead th { vertical-align: bottom; height: 112px; }
 #matrix thead th span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); max-height: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto; }
 #matrix th.g-track { color: var(--tc); }
+#matrix th.g-far { color: var(--tc); font-style: italic; }
+#matrix .cell.busy { opacity: 0.5; }
+#matrix-share[hidden] { display: none; }
 #matrix th.g-clock { color: #F2C230; }
 #matrix td { text-align: center; vertical-align: top; min-width: 44px; }
 #matrix td.none { background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 255, 255, 0.04) 5px 7px); border-radius: 6px; }
