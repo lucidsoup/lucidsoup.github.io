@@ -1,6 +1,6 @@
 // Every drum has its own channel: what it accepts, and older songs. node drums.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
-const { applyOp, newProject, sanitizeProject, makeTrack, lockedFor } = await import(process.argv[2] + '/state.js?v=6');
+const { applyOp, newProject, sanitizeProject, makeTrack, lockedFor } = await import(process.argv[2] + '/state.js?v=7');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 const p = newProject(), rows = p.tracks.tdrums.rows, set = (path, v) => applyOp(p, { t: 'set', path: 'tr.tdrums.row.' + path, v });
 ok(rows.length === 8 && rows.every(r => r.vol === 0.8 && !r.pan && !r.hi && !r.mid && !r.lo && !r.mute), 'eight flat channels to start with');

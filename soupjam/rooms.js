@@ -9,8 +9,8 @@
    Anybody can take such an id, so an answer is only text to show (cleaned), never
    something to trust. Getting in is still between the visitor and the host. */
 
-import { cleanText } from './state.js?v=6';
-import { loadPeer, listIce, validCode } from './net.js?v=14';
+import { cleanText } from './state.js?v=7';
+import { loadPeer, listIce, validCode } from './net.js?v=15';
 
 const PREFIX = 'soupjam-open-';
 export const SLOTS = 12;

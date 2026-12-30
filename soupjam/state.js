@@ -93,7 +93,8 @@ function defaults(group) {
 export function cleanText(s, max) {
     if (typeof s !== 'string') return '';
     // Strip control characters; the UI only ever renders this via textContent anyway.
-    return s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+    // Marks that turn text around or take no room would let one name pass for another.
+    return s.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, max);
 }
 
 export function newId() {
@@ -222,13 +223,15 @@ function cleanLock(raw) {
     return id ? { id, name: cleanText(raw.name, 20) || 'Guest' } : null;
 }
 
+const ID_RE = /^t[a-z0-9]{1,16}$/;
+const trackOf = path => (typeof path === 'string' && path.startsWith('tr.') ? path.split('.')[1] : undefined);
 const TRACK_OPS = ['note', 'clear', 'del', 'plug', 'pv', 'sample', 'loop', 'by'];
 
 /** The track that this op would change although somebody else locked it, or null. */
 export function lockedFor(p, op, who) {
     if (!op || typeof op !== 'object') return null;
-    const id = op.t === 'set' ? (typeof op.path === 'string' && op.path.startsWith('tr.') ? op.path.split('.')[1] : null) : TRACK_OPS.includes(op.t) ? op.id : null;
-    const t = typeof id === 'string' ? p.tracks[id] : null;
+    const id = op.t === 'set' ? trackOf(op.path) : TRACK_OPS.includes(op.t) ? op.id : null;
+    const t = typeof id === 'string' && Object.hasOwn(p.tracks, id) ? p.tracks[id] : null;
     if (!t || !t.lock || t.lock.id === who) return null;
     if (op.t === 'loop' && t.by === who) return null;     // the owner's change, rendered on this computer
     return t;
@@ -236,7 +239,7 @@ export function lockedFor(p, op, who) {
 
 function sanitizeTrack(t) {
     if (!t || typeof t !== 'object' || !TRACK_TYPES.includes(t.type)) return null;
-    if (typeof t.id !== 'string' || !/^t[a-z0-9]{1,16}$/.test(t.id)) return null;
+    if (typeof t.id !== 'string' || !ID_RE.test(t.id)) return null;
     const out = makeTrack(t.type, cleanText(t.name, 20) || t.type.toUpperCase(), t.id, 0);
     if (typeof t.color === 'string' && COLORS.includes(t.color)) out.color = t.color;
     out.mute = t.mute === true;
@@ -290,6 +293,10 @@ function sanitizeNote(type, key, v) {
  */
 export function applyOp(p, op) {
     if (!op || typeof op !== 'object') return null;
+    // A track is only ever looked up by an id we could have made. '__proto__' or
+    // 'constructor' would find something in p.tracks that is no track at all.
+    const id = op.t === 'set' ? trackOf(op.path) : op.id;
+    if (id !== undefined && !ID_RE.test(id)) return null;
     switch (op.t) {
         case 'set': {
             if (typeof op.path !== 'string') return null;
@@ -361,7 +368,7 @@ export function applyOp(p, op) {
             const t = p.tracks[op.id];
             if (!t) return null;
             if (op.v === null) {
-                if (typeof op.k !== 'string' || !(op.k in t.notes)) return { t: 'note', id: op.id, k: String(op.k).slice(0, 8), v: null };
+                if (typeof op.k !== 'string' || !Object.hasOwn(t.notes, op.k)) return { t: 'note', id: op.id, k: String(op.k).slice(0, 8), v: null };
                 delete t.notes[op.k];
                 return { t: 'note', id: op.id, k: op.k, v: null };
             }

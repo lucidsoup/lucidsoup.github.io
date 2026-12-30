@@ -8,7 +8,7 @@
 
    Edits go through app.op like a mouse edit does, so the room sees them. */
 
-import { SPECS, ROWS, STEPS_PER_BAR, loopSteps } from './state.js?v=6';
+import { SPECS, ROWS, STEPS_PER_BAR, loopSteps } from './state.js?v=7';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 

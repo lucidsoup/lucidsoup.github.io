@@ -9,20 +9,20 @@
    milliseconds. Each browser maps host time onto its own AudioContext clock via
    the clock offset net.js measures, then schedules steps a little ahead. */
 
-import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=6';
+import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=7';
 import { Engine, renderWav, zip } from './audio.js?v=11';
-import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=14';
-import { Listing, findRooms } from './rooms.js?v=5';
-import { UI } from './ui.js?v=18';
+import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=15';
+import { Listing, findRooms } from './rooms.js?v=6';
+import { UI } from './ui.js?v=19';
 import { AudioIn } from './input.js?v=4';
 import { Media, mutedNote } from './media.js?v=13';
 import { Helper } from './helper.js?v=7';
-import { Plugins } from './plugins.js?v=11';
-import { Stems } from './stems.js?v=4';
-import { Controller } from './apc.js?v=5';
+import { Plugins } from './plugins.js?v=12';
+import { Stems } from './stems.js?v=5';
+import { Controller } from './apc.js?v=6';
 import { bindTv } from './tv.js?v=1';
 import { Desk, bindDesk, isCable, dbToSlider, sliderToDb } from './desk.js?v=1';
-import { Midi, bindPanel, isDigitakt } from './midi.js?v=8';
+import { Midi, bindPanel, isDigitakt } from './midi.js?v=9';
 
 const $ = sel => document.querySelector(sel);
 const SAVE_KEY = 'soupjam.song.v1';
@@ -167,8 +167,15 @@ const app = {
     onMidi(from, data) { midi.fromRoom(from, data); },
     onKnocks(list) { ui.renderKnocks(list, (id, yes) => net.decide(id, yes)); },
     onCtl(conn) { media.onCtl(conn); },
+    onUnproven() { ui.chatLine(null, 'The host could not prove that this is the jam you were invited to. Most likely their SoupJam is an older version: ask them to update. If something looks odd, leave.', true); },
+    canRemove: () => net.role === 'host',
+    removePerson(u) {
+        if (!confirm('Remove ' + u.name + ' from the jam? The invite link stops working too. The others stay; for new people, send the new link.')) return;
+        if (net.remove(u.id)) ui.chatLine(null, u.name + ' was removed. There is a new invite link.', true);
+    },
     onChat(user, text) { ui.chatLine(user, text); },
-    onSample(rec) { addSample(rec); },
+    // What is here already stays as it is: nobody swaps the sound under somebody's track.
+    onSample(rec) { if (!recs.has(rec.sid)) { addSample(rec); fromRoom.add(rec.sid); roomForMore(); } },
     // Only samples the song uses go to someone joining. Everything else in this
     // browser (old takes, files from other songs) stays on this device.
     sampleList: () => usedSamples(),
@@ -853,6 +860,24 @@ function usedSamples() {
     return [...used].map(sid => recs.get(sid)).filter(Boolean);
 }
 
+const fromRoom = new Set();                  // sids that others sent, oldest first
+const MAX_ROOM_BYTES = 384 * 1024 * 1024;
+
+/** Sounds from the room that no track uses do not pile up for ever. */
+function roomForMore() {
+    let sum = 0;
+    for (const sid of fromRoom) { const r = recs.get(sid); if (r) sum += r.pcm.byteLength; else fromRoom.delete(sid); }
+    if (sum <= MAX_ROOM_BYTES) return;
+    const used = new Set(usedSamples().map(r => r.sid));
+    for (const sid of fromRoom) {
+        if (sum <= MAX_ROOM_BYTES) break;
+        if (used.has(sid)) continue;
+        sum -= recs.get(sid).pcm.byteLength;
+        fromRoom.delete(sid); recs.delete(sid); buffers.delete(sid);
+        idbDrop(sid);
+    }
+}
+
 function addSample(rec) {
     const r = checkSample(rec);
     if (!r) return;
@@ -1232,6 +1257,11 @@ async function idbPut(rec) {
     if (db) try { db.transaction('samples', 'readwrite').objectStore('samples').put(rec); } catch (e) { /* ignore */ }
 }
 
+async function idbDrop(sid) {
+    const db = await openIdb();
+    if (db) try { db.transaction('samples', 'readwrite').objectStore('samples').delete(sid); } catch (e) { /* ignore */ }
+}
+
 async function idbLoadAll() {
     const db = await openIdb();
     if (!db) return;
@@ -1386,6 +1416,7 @@ function passwordBox(state, detail) {
 }
 
 const DENIED = {
+    removed: 'The host took you out of this jam.',
     badpass: 'That was not the password. Ask the host for it.',
     locked: 'Too many wrong passwords. Try again in a few minutes.',
     cancelled: 'You did not join.',

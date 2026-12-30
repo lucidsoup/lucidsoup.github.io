@@ -938,9 +938,18 @@ static void site_key_save(void) {
    free(path);
 }
 
+// Takes as long for a wrong key as for a right one, so the time says nothing.
+static bool same_secret(const char *a, const char *b) {
+   size_t n = strlen(b);
+   if (strlen(a) != n) return false;
+   unsigned char d = 0;
+   for (size_t i = 0; i < n; i++) d |= (unsigned char)(a[i] ^ b[i]);
+   return d == 0;
+}
+
 static bool site_key_ok(const char *k) {
    mutex_lock(&site_mu);
-   bool ok = site_key[0] && !strcmp(k, site_key);
+   bool ok = site_key[0] && same_secret(k, site_key);
    mutex_unlock(&site_mu);
    return ok;
 }
@@ -1824,7 +1833,7 @@ static void route(Reply *r, Conn *c) {
    // bar or a log. Pages and files are the things served without it.
    char tbuf[160];
    bool authed = hdr_get(head, "x-pluginhost-token", tbuf, sizeof tbuf) &&
-                 (from_site ? site_key_ok(tbuf) : !strcmp(tbuf, token));
+                 (from_site ? site_key_ok(tbuf) : same_secret(tbuf, token));
 
    if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
       if (strcmp(method, "GET")) {

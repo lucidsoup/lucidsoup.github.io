@@ -25,8 +25,8 @@ const app = { onMedia: (f, d) => got.push([f, d]), me: () => ({ name: 'H' }), pr
 const n = new net.Net(app);
 n.role = 'host';
 const conn = id => ({ peer: id, open: true, send: m => sent[id].push(m) });
-n.conns.set('a', { conn: conn('a'), user: { id: 'a' } });
-n.conns.set('b', { conn: conn('b'), user: { id: 'b' } });
+n.conns.set('a', { conn: conn('a'), user: { id: 'a' }, may: () => true });
+n.conns.set('b', { conn: conn('b'), user: { id: 'b' }, may: () => true });
 n._hostMessage(n.conns.get('a'), { type: 'media', data: { screen: true, x: 1 } });
 ok(got.length === 1 && got[0][0] === 'a' && got[0][1].screen === true && !('x' in got[0][1]), 'host app told, cleaned');
 ok(sent.b.length === 1 && sent.b[0].from === 'a' && sent.a.length === 0, 'relayed to others only');

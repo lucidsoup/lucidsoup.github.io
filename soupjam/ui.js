@@ -8,7 +8,7 @@
                    right edge to resize
    On touch screens two fingers scroll the grid, so one finger can always draw. */
 
-import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=6';
+import { SPECS, ROWS, DRUM_NAMES, STEPS_PER_BAR, MAX_TRACKS, MAX_FX, loopSteps, makeTrack } from './state.js?v=7';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, kids = []) => {
@@ -652,6 +652,7 @@ export class UI {
             box.append(el('span', { class: 'user', 'data-user': u.id, title: i === 0 ? u.name + ' (host)' : u.name }, [
                 el('span', { class: 'dot', style: 'background:' + u.color }),
                 document.createTextNode((i === 0 ? '★ ' : '') + u.name),
+                i && this.app.canRemove() ? el('button', { type: 'button', class: 'link user-out', text: '✕', title: 'Remove ' + u.name + ' from the jam', 'aria-label': 'Remove ' + u.name + ' from the jam', onclick: () => this.app.removePerson(u) }) : null,
             ]));
         });
         for (const id of [...this.remote.keys()]) if (!users.some(u => u.id === id)) this.remote.delete(id);

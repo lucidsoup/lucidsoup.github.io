@@ -1,7 +1,7 @@
 // The matrix with other people's devices: three browsers, one room. node midiroom.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
 const root = process.argv[2];
-const S = await import(root + '/state.js?v=6');
+const S = await import(root + '/state.js?v=7');
 const { Midi, cleanPeer } = await import(root + '/midi.js');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 let now = 1000; performance.now = () => now;

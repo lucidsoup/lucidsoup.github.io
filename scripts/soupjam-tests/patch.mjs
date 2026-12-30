@@ -1,7 +1,7 @@
 // Devices that control each other through cables: clock, circles, the APC40, all at once. node patch.mjs file:///…/soupjam
 import assert from 'node:assert/strict';
 const root = process.argv[2];
-const S = await import(root + '/state.js?v=6');
+const S = await import(root + '/state.js?v=7');
 const { Midi } = await import(root + '/midi.js');
 const { boxName, moduleOf, hang, away } = await import(root + '/rack.js?v=1');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };

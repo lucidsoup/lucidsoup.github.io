@@ -9,7 +9,7 @@
    APC40 is not ours: apc.js has it. Nothing here touches the page except bindPanel(). */
 
 import { bindRack, boxName } from './rack.js?v=1';
-import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=6';
+import { ROWS, SPECS, DRUM_NAMES, loopSteps } from './state.js?v=7';
 
 const KEY = 'soupjam.midi.v1';
 const TICKS = 6;                    // clock ticks in one step (24 a beat, 4 steps a beat)
