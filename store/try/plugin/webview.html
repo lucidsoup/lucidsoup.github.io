@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>The plug-in's own page</title>
+<script>
+// juce_web: the frame for a plug-in whose window is a web page (a JUCE WebBrowserComponent).
+// The player page sends the plug-in's own page; this frame shows it. The frame is sandboxed:
+// it has no network, no storage and no access to the player page. It talks to the plug-in only.
+(function () {
+  function boot(e) {
+    if (e.source !== parent || !e.data || e.data.type !== "page") return;
+    removeEventListener("message", boot);
+    var esc = function (s) { return String(s).replace(/<\/script/gi, "<\\/script"); };
+    var first = "<script>window.__JUCE__={postMessage:function(s){parent.postMessage({juce:String(s)},'*');}};" +
+      "addEventListener('message',function(e){if(e.source!==parent||!e.data||e.data.type!=='js')return;" +
+      "var s=document.createElement('script');s.textContent=e.data.js;document.documentElement.appendChild(s);s.remove();});<\/script>" +
+      (e.data.scripts || []).map(function (s) { return "<script>" + esc(s) + "<\/script>"; }).join("");
+    var html = String(e.data.html || "");
+    var m = /<head[^>]*>/i.exec(html);
+    html = m ? html.slice(0, m.index + m[0].length) + first + html.slice(m.index + m[0].length) : first + html;
+    document.open(); document.write(html); document.close();
+  }
+  addEventListener("message", boot);
+  parent.postMessage({ juceFrame: "ready" }, "*");
+})();
+</script>
+</head>
+<body></body>
+</html>

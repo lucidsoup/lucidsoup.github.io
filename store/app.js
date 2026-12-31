@@ -105,6 +105,13 @@ const buyable = (p) => p.status === "active";
    a product that is meant to stay off cannot come back by one click. Listed
    by catalogue slug and by simulation id. */
 const OFF = { slugs: new Set(["ether-radio"]), demos: new Set(["etherradio"]) };
+/* A real picture of each plugin: its own window, drawn by the plugin's own
+   code from the very build that is for sale (each plugin's snapshot tool, or
+   BassBoY's face renderer). No mockups, no stock art. A jar with a shot shows
+   the shot and nothing else; a jar without one keeps its painted jar.
+   store/shots/README.md says which build each one comes from. */
+const SHOTS = window.LUCID_SHOTS || {};
+const shotOf = (p) => SHOTS[p.slug] || null;
 const symbolOf = (p) => p.symbol || (p.title.replace(/[^A-Za-z]/g, "").slice(0, 2).replace(/^(.)(.?)/, (_, a, b) => a.toUpperCase() + b.toLowerCase()) || "?");
 const atomic = (p) => String(PRODUCTS.indexOf(p) + 1).padStart(3, "0");
 // A fixed, per-product tilt: chaos that stays put between visits.
@@ -189,8 +196,23 @@ function starPath(ro, ri, n) {
 // One spice jar as SVG elements in jar units (100 x 130): lid, glass, contents.
 let jarSeq = 0;
 const JAR_BODY = "M24 30 H 76 Q 88 32 88 46 V 114 Q 88 127 74 127 H 26 Q 12 127 12 114 V 46 Q 12 32 24 30 Z";
-function jarParts(ing, lidCol, seed, fill = 0.68) {
+function jarParts(ing, lidCol, seed, fill = 0.68, icon = null) {
   const [, kind, col] = ing, id = `jar${++jarSeq}`;
+  if (icon) {
+    // the item's own icon fills the bottle, under the glass
+    return [
+      s("defs", {}, s("clipPath", { id: id + "c" }, s("path", { d: JAR_BODY }))),
+      s("path", { class: "jar-back", d: JAR_BODY }),
+      s("g", { "clip-path": `url(#${id}c)` },
+        s("rect", { x: "0", y: "28", width: "100", height: "102", fill: "#07040d" }),
+        s("image", { href: icon, x: "6", y: "36", width: "88", height: "88", preserveAspectRatio: "xMidYMid slice" })),
+      s("path", { class: "jar-glass", d: JAR_BODY }),
+      s("path", { class: "jar-shine", d: "M20 50 Q 18 80 21 108" }),
+      s("rect", { class: "jar-neck", x: "27", y: "22", width: "46", height: "9", rx: "2" }),
+      s("rect", { class: "jar-lid", x: "20", y: "4", width: "60", height: "19", rx: "5", fill: lidCol }),
+      s("path", { class: "jar-ridges", d: "M28 8 V 19 M36 8 V 19 M44 8 V 19 M52 8 V 19 M60 8 V 19 M68 8 V 19" }),
+    ];
+  }
   const top = 127 - 97 * fill;
   const surface = `M10 ${top} Q 30 ${top - 3} 50 ${top} T 90 ${top} V 130 H 10 Z`;
   return [
@@ -209,9 +231,12 @@ function jarParts(ing, lidCol, seed, fill = 0.68) {
     s("path", { class: "jar-ridges", d: "M28 8 V 19 M36 8 V 19 M44 8 V 19 M52 8 V 19 M60 8 V 19 M68 8 V 19" }),
   ];
 }
-function jarSvg(ing, lidCol, seed) {
-  return s("svg", { class: "jar", viewBox: "0 0 100 130", "aria-hidden": "true", focusable: "false" }, ...jarParts(ing, lidCol, seed));
+function jarSvg(ing, lidCol, seed, icon = null) {
+  return s("svg", { class: "jar", viewBox: "0 0 100 130", "aria-hidden": "true", focusable: "false" }, ...jarParts(ing, lidCol, seed, 0.68, icon));
 }
+// Each item's own icon (icons/icons.js). An item without one shows its symbol on the bottle.
+const ICONS = window.LUCID_ICONS || {};
+const iconOf = (p) => (Object.prototype.hasOwnProperty.call(ICONS, p.slug) ? ICONS[p.slug] : null);
 
 // ---------------------------------------------------------------- the hero: a spice rack over a simmering pot
 function buildPantry() {
@@ -352,10 +377,8 @@ function element(p) {
     onclick: () => openProduct(p.slug, true) },
     h("div", { class: "el-top" }, h("span", {}, `Nº ${atomic(p)}`),
       h("b", {}, saving(v) ? h("s", { class: "was" }, money(v.compare_at_cents)) : null, v.price_cents ? money(v.price_cents) : "FREE")),
-    h("div", { class: "jarbox", "aria-hidden": "true" }, jarSvg(ing, c, PRODUCTS.indexOf(p) + 1),
-      h("div", { class: "jar-label" },
-        h("div", { class: "el-sym" }, symbolOf(p)),
-        h("div", { class: "el-ing" }, ing[0]))),
+    h("div", { class: "jarbox", "aria-hidden": "true" }, jarSvg(ing, c, PRODUCTS.indexOf(p) + 1, iconOf(p)),
+      iconOf(p) ? null : h("div", { class: "jar-label" }, h("div", { class: "el-sym" }, symbolOf(p)))),
     h("div", { class: "el-name" }, p.title),
     h("div", { class: "el-sub" }, h("span", {}, KIND[p.kind] || ""),
       h("span", {}, (p.formats || []).filter((f) => f !== KIND[p.kind]).slice(0, 2).join(" · "))),
@@ -434,7 +457,8 @@ function openProduct(slug, push) {
     stopSimulation();
     const inCart = cart.some((l) => l.variant_id === v.id);
     const free = v.price_cents === 0;
-    const specs = Object.entries(p.specs || {});
+    // with the simulations off, a recipe card line that sends people to one would point at nothing
+    const specs = Object.entries(p.specs || {}).filter(([k]) => OFFER_SIMULATIONS || !["Simulation", "Try before"].includes(k));
     let action;
     if (!buyable(p)) {
       // Two different "not yet": nothing has been built, or it is built and
@@ -452,12 +476,16 @@ function openProduct(slug, push) {
         inCart ? h("button", { class: "btn", onclick: () => { dlg.close(); openCart(); } }, "Go to cart") : null);
     }
     dlg.replaceChildren(
-      head(`Jar Nº ${atomic(p)} · ${ingredientOf(p)[0]} · ${shelfName(p.category) || KIND[p.kind] || ""} · ${buyable(p) ? "ready" : "still simmering"}`, dlg),
+      head(`Jar Nº ${atomic(p)} · ${shelfName(p.category) || KIND[p.kind] || ""} · ${buyable(p) ? "ready" : "still simmering"}`, dlg),
       h("div", { class: "dlg-body sheet" },
         h("div", {},
-          h("div", { class: "big", style: { "--ing": ingredientOf(p)[2] } }, jarSvg(ingredientOf(p), c, PRODUCTS.indexOf(p) + 1),
-            h("div", { class: "jar-label" }, h("small", {}, `Nº ${atomic(p)}`), h("span", { "aria-hidden": "true" }, symbolOf(p)), h("em", {}, ingredientOf(p)[0])),
-            h("em", { class: "kind" }, KIND[p.kind] || "")),
+          shotOf(p)
+            ? h("figure", { class: "bigshot" },
+                h("img", { src: shotOf(p).src, width: shotOf(p).w, height: shotOf(p).h, alt: `${p.title}'s window` }),
+                h("figcaption", {}, "The plugin's own window, from the build for sale"))
+            : h("div", { class: "big", style: { "--ing": ingredientOf(p)[2] } }, jarSvg(ingredientOf(p), c, PRODUCTS.indexOf(p) + 1, iconOf(p)),
+                iconOf(p) ? null : h("div", { class: "jar-label" }, h("small", {}, `Nº ${atomic(p)}`), h("span", { "aria-hidden": "true" }, symbolOf(p))),
+                h("em", { class: "kind" }, KIND[p.kind] || "")),
           ...(p.images || []).slice(0, 3).map((src) => h("img", { src, alt: p.title, loading: "lazy" })),
           p.preview_url ? h("audio", { controls: true, preload: "none", src: p.preview_url, "aria-label": "Preview" }) : null),
         h("div", {},
@@ -500,7 +528,16 @@ const LIVE_DEVICE = {
     src: "/synthsoup/webapp/play/",
     height: 980,
     label: "\u25b6 Run the firmware here",
+    tag: "the real firmware \u00b7 nothing is downloaded",
     note: "This is not a simulation. It is the instrument's own firmware, compiled to WebAssembly and running in this page.",
+  },
+  "BassBoY": {
+    src: "try/bassboy/",
+    // the head is 4:3, with the wake button and the keys under it
+    aspect: 0.75, extra: 190,
+    label: "\u25b6 Play the real BassBoY here",
+    tag: "the real plug-in \u00b7 nothing is installed",
+    note: "This is not a simulation. It is BassBoY's own engine and its own head, built from the source of the build for sale to WebAssembly, running in this page. It sends and keeps nothing.",
   },
 };
 
@@ -527,31 +564,70 @@ function stopSimulation() {
 /* The real device, framed. Mounted on a click like the simulations: it is a
    megabyte of WebAssembly and it makes noise, and neither should happen
    because somebody opened a jar sheet. */
+/* The JUCE plug-ins, each built from the source of its build for sale to WebAssembly
+   (try/plugin/, listed in try/plugin/plugins.js). One player page runs any of them. */
+const JUCE_WEB = window.JUCE_WEB_PLUGINS || {};
+const JUCE_WEB_LIMITS = window.JUCE_WEB_LIMITS || {};
+function liveOf(p) {
+  if (LIVE_DEVICE[p.title]) return LIVE_DEVICE[p.title];
+  if (!Object.prototype.hasOwnProperty.call(JUCE_WEB, p.slug)) return null;
+  return {
+    src: "try/plugin/?p=" + encodeURIComponent(p.slug),
+    fit: true,
+    label: `\u25b6 Play the real ${p.title} here`,
+    tag: "the real plug-in \u00b7 nothing is installed",
+    note: `This is not a simulation. It is ${p.title}'s own code and its own window, built from the source of the build for sale to WebAssembly, running in this page. It sends and keeps nothing.`
+      + (JUCE_WEB_LIMITS[p.slug] ? " " + JUCE_WEB_LIMITS[p.slug] : ""),
+  };
+}
+
 function liveDevice(p) {
-  const d = LIVE_DEVICE[p.title];
+  const d = liveOf(p);
   if (!d) return null;
   const slot = h("div", { class: "demo-host" });
   const panel = h("div", { class: "demo", hidden: true },
     h("div", { class: "demo-bar" }, h("h3", {}, "The instrument",
-      h("small", {}, "the real firmware \u00b7 nothing is downloaded"))),
+      h("small", {}, d.tag))),
     h("p", { class: "demo-blurb" }, d.note),
     slot);
   const open = h("button", { class: "btn", type: "button" }, d.label);
   open.addEventListener("click", () => {
     open.remove();
     panel.hidden = false;
-    slot.replaceChildren(h("iframe", {
+    const frame = h("iframe", {
       src: d.src,
       title: `${p.title}, running`,
       loading: "lazy",
-      style: { width: "100%", height: d.height + "px", border: "0", "border-radius": "6px" },
-      allow: "midi; autoplay",
-    }));
+      style: { width: "100%", height: (d.height || 600) + "px", border: "0", "border-radius": "6px" },
+      allow: d.fit ? "midi; autoplay; microphone" : "midi; autoplay",
+    });
+    slot.replaceChildren(frame);
+    if (d.fit) {
+      // the player page says how tall it is
+      const fromPlayer = (e) => {
+        if (e.source !== frame.contentWindow || e.origin !== location.origin || !e.data) return;
+        const n = Number(e.data.tryHeight);
+        if (n > 100 && n < 4000) frame.style.height = Math.ceil(n) + "px";
+      };
+      window.addEventListener("message", fromPlayer);
+    }
+    if (d.aspect) {
+      const size = () => { frame.style.height = Math.round(Math.min(slot.clientWidth, 960) * d.aspect + d.extra) + "px"; };
+      size();
+      new ResizeObserver(size).observe(slot);
+    }
   });
   return h("div", { class: "demo-wrap" }, open, panel);
 }
 
+/* "Try it" offers the real plugin or nothing. The Web Audio simulations in
+   demos.js are stand-ins written for the page, not the plugins' own code, so
+   the shop no longer offers them as a way to try a plugin. They stay in
+   demos.js (the demos page uses them); set this to true to bring them back. */
+const OFFER_SIMULATIONS = false;
+
 function simulation(p) {
+  if (!OFFER_SIMULATIONS) return null;
   const D = window.lucidDemos;
   const id = D && D.find ? (D.find(p.title) || D.find(p.slug)) : null;
   if (!id || OFF.demos.has(id)) return null;
@@ -777,7 +853,8 @@ function wire() {
   }));
   // Close dialogs by clicking the backdrop.
   document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));
-  document.querySelectorAll("[data-bench]").forEach((b) => b.addEventListener("click", () => openBench()));
+  // the bench is every simulation in one place: off with them
+  document.querySelectorAll("[data-bench]").forEach((b) => OFFER_SIMULATIONS ? b.addEventListener("click", () => openBench()) : b.remove());
   $("#btn-cart").addEventListener("click", openCart);
   $("#btn-library").addEventListener("click", openLibrary);
   // A dialog closing is the only signal that the thing inside it is finished.
