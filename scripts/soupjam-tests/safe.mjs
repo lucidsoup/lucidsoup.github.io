@@ -4,7 +4,7 @@ import { FakePeer, wait } from './fakes.mjs';
 const root = process.argv[2], older = process.argv[3];
 globalThis.window = { Peer: FakePeer };
 globalThis.localStorage ||= { getItem: () => null };
-const { Net, allowance, ownName, cleanPresence } = await import(root + '/net.js?v=15');
+const { Net, allowance, ownName, cleanPresence } = await import(root + '/net.js?v=16');
 const S = await import(root + '/state.js?v=7');
 const Old = older && (await import(older + '/net.js')).Net;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };

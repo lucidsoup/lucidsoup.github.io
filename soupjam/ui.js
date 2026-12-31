@@ -700,6 +700,7 @@ export class UI {
                 el('p', {}, [el('b', { text: k.name }), document.createTextNode((k.via === 'list' ? ' found your jam in the active rooms and wants to join.' : ' wants to join with your invite link.'))]),
                 el('div', { class: 'knock-btns' }, [
                     el('button', { class: 'small go', type: 'button', text: 'Let in', onclick: () => decide(k.id, true) }),
+                    k.keeps ? el('button', { class: 'small', type: 'button', text: 'Always let in', title: k.name + ' comes into all your jams from now on without asking. You can end it under Invite.', onclick: () => decide(k.id, true, true) }) : null,
                     el('button', { class: 'small', type: 'button', text: 'No', onclick: () => decide(k.id, false) }),
                 ]),
             ]));
@@ -747,6 +748,19 @@ export class UI {
             pass, el('button', { class: 'small', type: 'button', text: v.locked ? 'Change' : 'Set password', onclick: save }),
             ...(v.locked ? [el('button', { class: 'small', type: 'button', text: 'Remove', onclick: () => v.door({ password: '' }) })] : []),
         ]));
+        this._always(box, v.always);
+    }
+
+    /** Under Invite: who comes in without asking. people: [{ name, on, set(on) }] */
+    _always(box, people) {
+        if (!people.length) return;
+        box.append(el('p', { class: 'hint', text: 'Always let in: no link, password or question for these people, in all your jams.' }));
+        for (const p of people) {
+            const c = el('input', { type: 'checkbox' });
+            c.checked = p.on;
+            c.addEventListener('change', () => p.set(c.checked));
+            box.append(el('label', { class: 'check always' }, [c, document.createTextNode(' ' + p.name)]));
+        }
     }
 
     /** The list of active rooms on the start screen. rooms: null while nothing was asked yet. */

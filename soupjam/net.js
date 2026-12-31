@@ -35,6 +35,9 @@
    that can do this. (A SoupJam from before this has no answer: the first time, that
    is said in the chat; see _greet.)
 
+   Somebody the host chose to "always let in" has a pass (passes.js). It replaces the link,
+   the password and the question, in that host's rooms only, and is proven like the key is.
+
    Being let back in takes a ticket that only that person got. Everything a member can
    send has a rate; what is over it is dropped. */
 
@@ -237,12 +240,13 @@ export class Net {
     // ---- hosting ------------------------------------------------------------
 
     async host(code, isMigration, door = {}) {
+        if (!isMigration) this._stopLooking();
         const Peer = await loadPeer();
         const fresh = isMigration ? null : { listed: door.listed === true, title: cleanText(door.title, 40), lock: door.password ? await lockFor(door.password, code) : null };
         const keep = { invite: this.invite, known: new Set([...this.known, ...this.users.map(u => u.id)]), tickets: new Map(this.users.filter(u => u.th).map(u => [u.id, u.th])) };
         // Taking over as host changes this browser's room id; main.js moves its renders across.
         this.prevId = isMigration ? this.myId : null;
-        this.close();
+        this._close();
         if (isMigration) {
             // The new host carries on with the old host's invite and lets back in
             // everyone who was already here.
@@ -342,17 +346,28 @@ export class Net {
         entry.no = newKey();
         entry.expect = key ? await vouch(key, 'guest', entry.no, entry.greeted, me, them) : null;
         const p = key ? await vouch(key, 'host', entry.no, entry.greeted, me, them) : '';
-        try { entry.conn.send({ type: 'hi', n: entry.no, p }); } catch (e) { /* gone */ }
+        // Known only to those who have a pass from us: to anybody else it is a different number each time.
+        const home = this.app.passes && this.app.passes.given.length ? await digest(this.app.passes.home + ':' + entry.greeted) : '';
+        try { entry.conn.send({ type: 'hi', n: entry.no, p, home }); } catch (e) { /* gone */ }
     }
 
     async _hostHello(entry, msg, from) {
         const name = cleanText(msg.name, 20) || 'Guest';
         entry.v = msg.v === 2 ? 2 : 1;
+        entry.keeps = msg.keeps === true;       // new enough to keep a pass
+        const p = validKey(msg.pass) ? await this._passOf(entry, msg.pass) : null;
+        if (this.role !== 'host' || this.conns.get(from) !== entry || entry.user) return;
+        if (p) entry.pass = p.pass;
         if (this.known.has(from)) {
             // Everyone in the room can see who was here. Only they themselves have the ticket.
             const th = this.tickets.get(from), good = !th || (validKey(msg.ticket) && sameKey(await digest(msg.ticket), th));
             if (this.role !== 'host' || this.conns.get(from) !== entry || entry.user) return;
             if (good) { await this._admit(entry, name); return; }
+        }
+        if (p) {
+            await this._admit(entry, name);
+            if (entry.user && this.app.onPass) this.app.onPass(entry.user.name, p.name);
+            return;
         }
         if (entry.nonce) return;                // already asked for the password
         // An invite made while they stood there counts from the next try.
@@ -364,6 +379,31 @@ export class Net {
         entry.name = name;
         entry.via = good && this.inviteValid() ? 'link' : 'list';
         if (this.door.lock) this._askPassword(entry, false); else this._knock(entry);
+    }
+
+    /** Host: the pass that this proof was made with, or null. */
+    async _passOf(entry, proof) {
+        const [me, them] = prints(entry.conn);
+        if (!this.app.passes || !entry.greeted || !entry.no || (entry.conn.peerConnection && !(me && them))) return null;
+        let found = null;
+        for (const p of this.app.passes.given) if (sameKey(proof, await vouch(p.pass, 'pass', entry.no, entry.greeted, me, them))) found = p;
+        return found;
+    }
+
+    /** Host: does this person always come in? */
+    isAlways(id) { const e = this.conns.get(id); return !!(e && e.pass && this.app.passes.given.some(p => p.pass === e.pass)); }
+    passInUse(pass) { return [...this.conns.values()].some(e => e.user && e.pass === pass); }
+    canAlways(id) { const e = this.conns.get(id); return !!(e && e.user && e.keeps && this.app.passes); }
+
+    /** Host: from now on this person comes in without asking, or no longer does. → did it work? */
+    always(id, on) {
+        const e = this.conns.get(id);
+        if (this.role !== 'host' || !this.canAlways(id)) return false;
+        if (e.pass) { this.app.passes.end(e.pass); e.pass = ''; }
+        if (!on) return true;
+        e.pass = this.app.passes.give(e.user.name);
+        if (e.pass) e.conn.send({ type: 'pass', home: this.app.passes.home, pass: e.pass });
+        return !!e.pass;
     }
 
     /** Someone sent more than we take in. Part of it was dropped, so they get the song as it is. */
@@ -383,6 +423,7 @@ export class Net {
         if (this.role !== 'host' || !e || !e.user) return false;
         this.known.delete(id);
         this.tickets.delete(id);
+        if (e.pass) this.app.passes.end(e.pass);
         this._deny(e, 'removed');
         e.user = null;                          // from here on nothing they send counts
         this._hostDrop(id);
@@ -429,17 +470,18 @@ export class Net {
         if (entry.tries >= PASS_TRIES) this._deny(entry, 'badpass'); else this._askPassword(entry, true);
     }
 
-    knockList() { return [...this.knocks.entries()].map(([id, k]) => ({ id, name: k.name, via: k.entry.via })); }
+    knockList() { return [...this.knocks.entries()].map(([id, k]) => ({ id, name: k.name, via: k.entry.via, keeps: !!(k.entry.keeps && this.app.passes) })); }
 
     /** Host: let a waiting person in, or turn them away. */
-    decide(peerId, yes, why) {
+    async decide(peerId, yes, why, always) {
         const k = this.knocks.get(peerId);
         if (!k) return;
         clearTimeout(k.timer);
         this.knocks.delete(peerId);
-        if (yes && k.entry.conn.open) this._admit(k.entry, k.name);
-        else this._deny(k.entry, why || 'declined');
+        const going = yes && k.entry.conn.open ? this._admit(k.entry, k.name) : this._deny(k.entry, why || 'declined');
         this.app.onKnocks(this.knockList());
+        await going;
+        return !!(yes && always && this.always(peerId, true));
     }
 
     _deny(entry, why) {
@@ -563,9 +605,10 @@ export class Net {
         }
     }
 
-    async join(code, attempt = 0, key) {
+    async join(code, attempt = 0, key, own = false) {
+        if (!attempt && !own) this._stopLooking();
         const Peer = await loadPeer();
-        if (attempt === 0) { this.close(); this.ticket = null; this.mustProve = false; this.joinKey = validKey(key) ? key : null; this.invite = null; }
+        if (attempt === 0) { this._close(); this.ticket = null; this.mustProve = false; this.joinKey = validKey(key) ? key : null; this.invite = null; }
         const run = this.run;
         if (this.code !== code) this.door = { listed: false, title: '', lock: null };
         this.code = code;
@@ -667,8 +710,8 @@ export class Net {
      * that answers the greeting the key itself is never sent. Resolves to: is it proven?
      */
     async _greet(conn, key, listen) {
-        const hello = { type: 'hello', name: this.app.me().name, v: 2 };
-        if (!key) { conn.send(hello); return false; }
+        const passes = this.app.passes ? this.app.passes.got : [], hello = { type: 'hello', name: this.app.me().name, v: 2, ...(this.app.passes ? { keeps: true } : {}) };
+        if (!key && !passes.length) { conn.send(hello); return false; }
         const n = newKey();
         const back = await new Promise(done => {
             const timer = setTimeout(() => done(null), this.mustProve ? 3 * PROOF_WAIT_MS : PROOF_WAIT_MS);
@@ -677,8 +720,13 @@ export class Net {
         });
         listen(null);
         if (!conn.open) return false;
-        if (!back || !validKey(back.n)) { if (!this.mustProve) conn.send({ ...hello, key }); return false; }
-        const [me, host] = prints(conn), proven = sameKey(back.p, await vouch(key, 'host', back.n, n, host, me));
+        if (!back || !validKey(back.n)) { if (!this.mustProve) conn.send(key ? { ...hello, key } : hello); return false; }
+        const [me, host] = prints(conn);
+        if (validKey(back.home) && (!conn.peerConnection || (me && host))) {
+            for (const p of passes) if (sameKey(back.home, await digest(p.home + ':' + n))) hello.pass = await vouch(p.pass, 'pass', back.n, n, host, me);
+        }
+        if (!key) { if (conn.open) conn.send(hello); return false; }
+        const proven = sameKey(back.p, await vouch(key, 'host', back.n, n, host, me));
         if (!proven && this.mustProve) return false;
         const proof = await vouch(key, 'guest', back.n, n, host, me);
         if (conn.open) conn.send({ ...hello, proof, ...(proven && this.ticket ? { ticket: this.ticket } : {}) });
@@ -752,6 +800,7 @@ export class Net {
             }
             case 'sample': { const rec = checkSample(msg.rec); if (rec) this.app.onSample(rec); break; }
             case 'door': { const d = cleanDoor(msg.door); if (d) this.door = d; break; }
+            case 'pass': if (this.app.passes && this.app.passes.keep(msg.home, msg.pass, (this.users[0] || {}).name || '') && this.app.onGotPass) this.app.onGotPass((this.users[0] || {}).name || 'The host'); break;
             case 'invite': { const inv = cleanInvite(msg.invite); if (inv) this.invite = inv; break; }
             default: break;
         }
@@ -784,6 +833,8 @@ export class Net {
     async _hostLost() {
         if (this.migrating || this.role !== 'guest') return;
         this.migrating = true;
+        // Whoever leaves or goes to another room meanwhile is not to be pulled back here.
+        const look = this.look = {}, over = () => this.look !== look;
         clearInterval(this.pingTimer);
         this.hostConn = null;
         const remaining = this.users.slice(1);
@@ -793,6 +844,7 @@ export class Net {
         if (heir && heir.id === this.myId) {
             for (let i = 0; i < 8; i++) {
                 await sleep(1500);
+                if (over()) return;
                 if (await this.host(this.code, true)) {
                     this.migrating = false;
                     this.app.hostRetime();
@@ -801,14 +853,17 @@ export class Net {
             }
             // The room id is still taken, so the host is there after all and only our
             // own link broke: knock again with the key we have.
+            if (over()) return;
             const key = this.invite && this.invite.key;
-            if (key && await this.join(this.code, 0, key)) return;
+            if (key && await this.join(this.code, 0, key, true)) return;
         } else {
             for (let i = 0; i < 12; i++) {
                 await sleep(2000 + i * 300);
+                if (over()) return;
                 if (await this.join(this.code, i + 1)) return;
             }
         }
+        if (over()) return;
         this.migrating = false;
         this.role = 'offline';
         this.status('offline', 'The jam ended. Press Save song to keep your copy.');
@@ -879,7 +934,11 @@ export class Net {
         else if (this.hostConn) { try { this.hostConn.send({ type: 'bye' }); } catch (err) { /* */ } }
     }
 
-    close() {
+    _stopLooking() { this.look = null; this.migrating = false; }
+
+    close() { this._stopLooking(); this._close(); }
+
+    _close() {
         this.run = (this.run || 0) + 1;       // a join still under way gives up
         clearInterval(this.pingTimer);
         for (const k of this.knocks.values()) clearTimeout(k.timer);

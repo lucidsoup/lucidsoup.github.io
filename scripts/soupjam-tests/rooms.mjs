@@ -4,8 +4,8 @@ import { FakePeer, wait } from './fakes.mjs';
 const root = process.argv[2];
 globalThis.window = { Peer: FakePeer };
 globalThis.localStorage ||= { getItem: () => null };
-const { Net } = await import(root + '/net.js?v=15');
-const { Listing, findRooms, cleanRoom, SLOTS } = await import(root + '/rooms.js?v=6');
+const { Net } = await import(root + '/net.js?v=16');
+const { Listing, findRooms, cleanRoom, SLOTS } = await import(root + '/rooms.js?v=7');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok ' + m); };
 const until = async f => { for (let i = 0; i < 200 && !f(); i++) await wait(25); return !!f(); };
 

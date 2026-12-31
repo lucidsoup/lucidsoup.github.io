@@ -11,9 +11,10 @@
 
 import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, COLORS, cleanText, MAX_TRACKS } from './state.js?v=7';
 import { Engine, renderWav, zip } from './audio.js?v=11';
-import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=15';
-import { Listing, findRooms } from './rooms.js?v=6';
-import { UI } from './ui.js?v=19';
+import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=16';
+import { Listing, findRooms } from './rooms.js?v=7';
+import { UI } from './ui.js?v=20';
+import { Passes } from './passes.js?v=1';
 import { AudioIn } from './input.js?v=4';
 import { Media, mutedNote } from './media.js?v=14';
 import { Helper } from './helper.js?v=7';
@@ -165,7 +166,10 @@ const app = {
     onPeer(peer) { media.attach(peer); peer.on('open', () => media.reconcile()); },
     onMedia(from, data) { if (from !== net.myId) media.onMedia(from, data); },
     onMidi(from, data) { midi.fromRoom(from, data); },
-    onKnocks(list) { ui.renderKnocks(list, (id, yes) => net.decide(id, yes)); },
+    onKnocks(list) { ui.renderKnocks(list, async (id, yes, always) => { if (await net.decide(id, yes, '', always)) ui.toast('From now on they come in without asking. You can end it under Invite.'); }); },
+    passes: new Passes(),
+    onPass(name, was) { ui.chatLine(null, name + ' came in' + (was && was !== name ? ' (you know them as ' + was + ')' : '') + '. You always let them in.', true); },
+    onGotPass(name) { ui.toast(name + ' always lets you in now: no link or question any more.'); },
     onCtl(conn) { media.onCtl(conn); },
     onUnproven() { ui.chatLine(null, 'The host could not prove that this is the jam you were invited to. Most likely their SoupJam is an older version: ask them to update. If something looks odd, leave.', true); },
     canRemove: () => net.role === 'host',
@@ -1347,6 +1351,10 @@ function invitePanel() {
         ttls: Object.keys(INVITE_TTLS),
         listed: net.door.listed, title: net.door.title, titleHint: jamTitle(), listState,
         locked: !!net.door.lock, password: net.door.lock ? roomPassword : '',
+        always: [
+            ...net.users.filter(u => net.canAlways(u.id)).map(u => ({ name: u.name, on: net.isAlways(u.id), set: on => { net.always(u.id, on); ui.renderInvite(invitePanel()); } })),
+            ...app.passes.given.filter(p => !net.passInUse(p.pass)).map(p => ({ name: p.name + ' (not here now)', on: true, set: () => { app.passes.end(p.pass); ui.renderInvite(invitePanel()); } })),
+        ],
         async door(change) {
             await net.setDoor(change);
             if (change.password !== undefined) {
