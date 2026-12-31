@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>The plug-in, running</title>
+<link rel="stylesheet" href="/lucid-chrome.css?v=20261210a">
+<style>
+  :root { --text: #ebe8ff; --dim: #8d86b8; --c: #8a5cf6; --mint: #2ec4b6; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: #07040d; color: var(--text); font-family: var(--lucid-mono); }
+  #stage { position: relative; width: 100%; margin: 0 auto; }
+  .webview { position: absolute; border: 0; transform-origin: 0 0; background: transparent; }
+  canvas { display: block; margin: 0 auto; touch-action: none; max-width: 100%; }
+  #wait { text-align: center; color: var(--dim); font-size: 12px; padding: 40px 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin: 12px auto 8px; }
+  .bar button, .bar label { font: inherit; font-size: 12px; letter-spacing: .08em; color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .bar button:hover, .bar label:hover { box-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+  .bar button[aria-pressed="true"] { background: color-mix(in srgb, var(--mint) 35%, transparent); border-color: var(--mint); }
+  .bar button:disabled { opacity: .6; cursor: default; box-shadow: none; }
+  .bar input[type=file] { display: none; }
+  .bar a { font-size: 12px; color: var(--mint); }
+  #ask { border: 1px solid color-mix(in srgb, var(--mint) 60%, transparent); border-radius: 14px; padding: 8px 12px; max-width: 760px; font-size: 12px; }
+  #note { text-align: center; font-size: 12px; color: var(--dim); margin: 4px 12px 10px; }
+  #keys { display: flex; justify-content: center; position: relative; height: 92px; max-width: 760px; margin: 0 auto 6px; user-select: none; touch-action: none; }
+  .k { flex: 1 1 0; max-width: 46px; height: 92px; margin: 0 1px; border: 1px solid rgba(160, 255, 240, .25); border-radius: 0 0 8px 8px; background: linear-gradient(#2a1d3f, #3b2a58); cursor: pointer; padding: 0; }
+  .k.b { flex: 0 0 26px; height: 58px; margin: 0 -14px; z-index: 2; background: linear-gradient(#08040f, #1a0f2b); border-color: rgba(232, 67, 147, .45); }
+  .k.down { background: linear-gradient(var(--c), var(--mint)); box-shadow: 0 0 16px color-mix(in srgb, var(--mint) 70%, transparent); }
+</style>
+</head>
+<body>
+<div id="stage"><p id="wait">Loading the plug-in…</p><canvas id="ed" hidden></canvas></div>
+<div class="bar" id="bar">
+  <button id="wake" type="button">&#9654; Turn the sound on</button>
+  <button id="loop" type="button" hidden aria-pressed="false">Play a test loop</button>
+  <label id="filelab" hidden>Play my own sound file<input id="file" type="file" accept="audio/*"></label>
+  <button id="mic" type="button" hidden aria-pressed="false">Use my microphone</button>
+  <button id="midi" type="button" hidden>Use my MIDI keyboard</button>
+</div>
+<div class="bar" id="ask" hidden><span id="asktext"></span><button id="pickbtn" type="button">Choose a file</button><button id="nopick" type="button">Cancel</button><input id="pick" type="file" hidden></div>
+<div class="bar"><a id="savelink" hidden></a></div>
+<p id="note"></p>
+<div id="keys" hidden aria-label="Keys"></div>
+<script src="plugins.js?v=20261229b"></script>
+<script src="player.js?v=20261229b"></script>
+</body>
+</html>
