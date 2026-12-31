@@ -131,6 +131,17 @@ jobs:
             /tmp/$a/SoupJam.app/Contents/Resources/SoupJam/pluginhost/pluginhost --help >/dev/null
             hdiutil detach /tmp/$a >/dev/null
           done
+      - name: The one-line installer installs that app (Mac)
+        if: matrix.os == 'mac'
+        run: |
+          # What macOS says to the same app when a browser downloaded it: for the record.
+          ditto app/dist/mac-arm64/SoupJam.app /tmp/q/SoupJam.app && xattr -w com.apple.quarantine "0081;00000000;Chrome;" /tmp/q/SoupJam.app
+          echo "::notice::downloaded by a browser: $(spctl -a -vv /tmp/q/SoupJam.app 2>&1 | tr '\n' ' ')"
+          for i in 1 2; do SOUPJAM_QUIET=1 SOUPJAM_FROM="file://$PWD/app/dist" bash < soupjam/install-mac.sh; done   # the second time over the first
+          ls -ld /Applications/SoupJam.app
+          if xattr -r /Applications/SoupJam.app | grep -q quarantine; then echo "::error::macOS would ask about it"; exit 1; fi
+          APP_EXE=/Applications/SoupJam.app/Contents/MacOS/SoupJam node --experimental-websocket app/test/app.mjs
+          echo "::notice::installed with one line: $(du -sh /Applications/SoupJam.app | cut -f1), starts"
       - name: The AppImage starts (Linux)
         if: matrix.os == 'linux'
         run: |

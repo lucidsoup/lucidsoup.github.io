@@ -312,6 +312,7 @@ button.small.go { background: var(--teal); color: #10201E; border-color: var(--t
 .gh-links { margin: 0; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .gh-links a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; color: var(--ink); text-decoration: none; background: var(--deep); }
 .gh-links a:hover, .gh-links a.mine { border-color: var(--mint); color: var(--mint); }
+.hint code.line { display: block; margin-top: 6px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--deep); color: var(--mint); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #get-helper h2 { margin: 10px 0 0; font-size: 16px; }
 #lobby-app a { color: var(--mint); margin-left: 10px; }
 #lobby-app a[hidden] { display: none; }

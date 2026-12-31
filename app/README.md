@@ -25,7 +25,8 @@ A push to `main` makes them for all systems and puts them in the release
 - The port is always 17877 if it is free. The browser engine keeps songs and
   settings for each address, so the port must not change.
 - `soupjam://join?room=CODE#k=KEY` opens an invite.
-- The app is not signed.
+- The app is not signed. `soupjam/install-mac.sh` installs it on a Mac with one line, without the
+  question that macOS asks about a program from a browser.
 - The app updates itself. `main.js` is the installed part and only picks which copy
   of the rest to start: the page, the helper and `shell.js`. `update.js` looks for a
   newer copy in the release `soupjam-app` when the app starts, every ten
