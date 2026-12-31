@@ -196,8 +196,23 @@ function starPath(ro, ri, n) {
 // One spice jar as SVG elements in jar units (100 x 130): lid, glass, contents.
 let jarSeq = 0;
 const JAR_BODY = "M24 30 H 76 Q 88 32 88 46 V 114 Q 88 127 74 127 H 26 Q 12 127 12 114 V 46 Q 12 32 24 30 Z";
-function jarParts(ing, lidCol, seed, fill = 0.68) {
+function jarParts(ing, lidCol, seed, fill = 0.68, icon = null) {
   const [, kind, col] = ing, id = `jar${++jarSeq}`;
+  if (icon) {
+    // the item's own icon fills the bottle, under the glass
+    return [
+      s("defs", {}, s("clipPath", { id: id + "c" }, s("path", { d: JAR_BODY }))),
+      s("path", { class: "jar-back", d: JAR_BODY }),
+      s("g", { "clip-path": `url(#${id}c)` },
+        s("rect", { x: "0", y: "28", width: "100", height: "102", fill: "#07040d" }),
+        s("image", { href: icon, x: "6", y: "36", width: "88", height: "88", preserveAspectRatio: "xMidYMid slice" })),
+      s("path", { class: "jar-glass", d: JAR_BODY }),
+      s("path", { class: "jar-shine", d: "M20 50 Q 18 80 21 108" }),
+      s("rect", { class: "jar-neck", x: "27", y: "22", width: "46", height: "9", rx: "2" }),
+      s("rect", { class: "jar-lid", x: "20", y: "4", width: "60", height: "19", rx: "5", fill: lidCol }),
+      s("path", { class: "jar-ridges", d: "M28 8 V 19 M36 8 V 19 M44 8 V 19 M52 8 V 19 M60 8 V 19 M68 8 V 19" }),
+    ];
+  }
   const top = 127 - 97 * fill;
   const surface = `M10 ${top} Q 30 ${top - 3} 50 ${top} T 90 ${top} V 130 H 10 Z`;
   return [
@@ -216,9 +231,12 @@ function jarParts(ing, lidCol, seed, fill = 0.68) {
     s("path", { class: "jar-ridges", d: "M28 8 V 19 M36 8 V 19 M44 8 V 19 M52 8 V 19 M60 8 V 19 M68 8 V 19" }),
   ];
 }
-function jarSvg(ing, lidCol, seed) {
-  return s("svg", { class: "jar", viewBox: "0 0 100 130", "aria-hidden": "true", focusable: "false" }, ...jarParts(ing, lidCol, seed));
+function jarSvg(ing, lidCol, seed, icon = null) {
+  return s("svg", { class: "jar", viewBox: "0 0 100 130", "aria-hidden": "true", focusable: "false" }, ...jarParts(ing, lidCol, seed, 0.68, icon));
 }
+// Each item's own icon (icons/icons.js). An item without one shows its symbol on the bottle.
+const ICONS = window.LUCID_ICONS || {};
+const iconOf = (p) => (Object.prototype.hasOwnProperty.call(ICONS, p.slug) ? ICONS[p.slug] : null);
 
 // ---------------------------------------------------------------- the hero: a spice rack over a simmering pot
 function buildPantry() {
@@ -359,13 +377,8 @@ function element(p) {
     onclick: () => openProduct(p.slug, true) },
     h("div", { class: "el-top" }, h("span", {}, `Nº ${atomic(p)}`),
       h("b", {}, saving(v) ? h("s", { class: "was" }, money(v.compare_at_cents)) : null, v.price_cents ? money(v.price_cents) : "FREE")),
-    shotOf(p)
-      ? h("div", { class: "shotbox", "aria-hidden": "true" },
-          h("img", { class: "shot", src: shotOf(p).src, width: shotOf(p).w, height: shotOf(p).h, alt: "", loading: "lazy", decoding: "async" }))
-      : h("div", { class: "jarbox", "aria-hidden": "true" }, jarSvg(ing, c, PRODUCTS.indexOf(p) + 1),
-          h("div", { class: "jar-label" },
-            h("div", { class: "el-sym" }, symbolOf(p)),
-            h("div", { class: "el-ing" }, ing[0]))),
+    h("div", { class: "jarbox", "aria-hidden": "true" }, jarSvg(ing, c, PRODUCTS.indexOf(p) + 1, iconOf(p)),
+      iconOf(p) ? null : h("div", { class: "jar-label" }, h("div", { class: "el-sym" }, symbolOf(p)))),
     h("div", { class: "el-name" }, p.title),
     h("div", { class: "el-sub" }, h("span", {}, KIND[p.kind] || ""),
       h("span", {}, (p.formats || []).filter((f) => f !== KIND[p.kind]).slice(0, 2).join(" · "))),
@@ -463,15 +476,15 @@ function openProduct(slug, push) {
         inCart ? h("button", { class: "btn", onclick: () => { dlg.close(); openCart(); } }, "Go to cart") : null);
     }
     dlg.replaceChildren(
-      head(`Jar Nº ${atomic(p)} · ${ingredientOf(p)[0]} · ${shelfName(p.category) || KIND[p.kind] || ""} · ${buyable(p) ? "ready" : "still simmering"}`, dlg),
+      head(`Jar Nº ${atomic(p)} · ${shelfName(p.category) || KIND[p.kind] || ""} · ${buyable(p) ? "ready" : "still simmering"}`, dlg),
       h("div", { class: "dlg-body sheet" },
         h("div", {},
           shotOf(p)
             ? h("figure", { class: "bigshot" },
                 h("img", { src: shotOf(p).src, width: shotOf(p).w, height: shotOf(p).h, alt: `${p.title}'s window` }),
                 h("figcaption", {}, "The plugin's own window, from the build for sale"))
-            : h("div", { class: "big", style: { "--ing": ingredientOf(p)[2] } }, jarSvg(ingredientOf(p), c, PRODUCTS.indexOf(p) + 1),
-                h("div", { class: "jar-label" }, h("small", {}, `Nº ${atomic(p)}`), h("span", { "aria-hidden": "true" }, symbolOf(p)), h("em", {}, ingredientOf(p)[0])),
+            : h("div", { class: "big", style: { "--ing": ingredientOf(p)[2] } }, jarSvg(ingredientOf(p), c, PRODUCTS.indexOf(p) + 1, iconOf(p)),
+                iconOf(p) ? null : h("div", { class: "jar-label" }, h("small", {}, `Nº ${atomic(p)}`), h("span", { "aria-hidden": "true" }, symbolOf(p))),
                 h("em", { class: "kind" }, KIND[p.kind] || "")),
           ...(p.images || []).slice(0, 3).map((src) => h("img", { src, alt: p.title, loading: "lazy" })),
           p.preview_url ? h("audio", { controls: true, preload: "none", src: p.preview_url, "aria-label": "Preview" }) : null),
