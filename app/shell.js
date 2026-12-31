@@ -19,6 +19,8 @@ const path = require('node:path');
 const { Updates } = require('./update.js');
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
+// macOS lets a program hear the others since 14.2, after asking the person once.
+const SOUND = WIN || (MAC && (([a, b]) => a > 14 || (a === 14 && b >= 2))(process.getSystemVersion().split('.').map(Number)));
 const HOME = 'https://www.lucidsoup.com/soupjam/';
 // Songs and settings are kept per address, so the port stays the same every time.
 const PORTS = [17877, 17878, 17879, 17880, 17881];
@@ -218,7 +220,7 @@ function pickSource(sources) {
         const list = sources.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), picture: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL() }));
         let answer = null;
         const got = (e, a) => { if (e.sender === w.webContents) { answer = a; w.close(); } };
-        const want = e => { if (e.sender === w.webContents) e.reply('sources', { list, sound: WIN }); };
+        const want = e => { if (e.sender === w.webContents) e.reply('sources', { list, sound: SOUND }); };
         ipcMain.on('picked', got);
         ipcMain.on('ready', want);
         w.on('closed', () => {
@@ -250,12 +252,12 @@ async function onDisplayMedia(request, callback) {
     sources = sources.filter(s => s.id !== own);
     if (!sources.length) {
         console.error('SoupJam: nothing to share was found');
-        toast('This computer does not let SoupJam see a screen or a window.');
+        toast(MAC ? 'Say yes to macOS when it asks about your screen, then start SoupJam again.' : 'This computer does not let SoupJam see a screen or a window.');
         return none();
     }
     const a = await pickSource(sources);
     if (!a) return none();
-    callback({ video: sources.find(s => s.id === a.id), ...(a.sound && request.audioRequested ? { audio: 'loopback' } : {}) });
+    callback({ video: sources.find(s => s.id === a.id), ...(SOUND && a.sound && request.audioRequested ? { audio: 'loopback' } : {}) });
 }
 
 // ---- the window -------------------------------------------------------------------------

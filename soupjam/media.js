@@ -81,6 +81,11 @@ export function peak(o) {
     return pk;
 }
 
+const MAC = /Macintosh/.test(navigator.userAgent);
+const MAC_ALLOW = 'Allow SoupJam (or your browser) in System Settings, Privacy & Security, Screen & System Audio Recording. Then start it again.';
+/** macOS said no to the sound: the track is there, but it ended before it began. */
+const refused = stream => { const t = stream.getAudioTracks()[0]; return !!t && t.readyState === 'ended'; };
+
 const surfaceOf = stream => { const v = stream.getVideoTracks()[0]; return v && v.getSettings ? v.getSettings().displaySurface || '' : ''; };
 
 export { contentRect } from './control.js?v=6';
@@ -165,7 +170,7 @@ export class Media {
             calls: new Map(), retry: new Map(), surface: given ? 'feed' : surfaceOf(stream), given: given || null,
             ctx, gain, meter, src: null, track: null, soundOn: false, own: false,
         };
-        this._takeSound(stream, this.mine.surface);
+        if (!this._takeSound(stream, this.mine.surface) && refused(stream)) this._noSound();
         this._showMine();
         this.reconcile();
         this.app.sendMedia({ screen: true, sound: this.mine.soundOn });
@@ -176,17 +181,19 @@ export class Media {
     /** Puts the sound that came with a pick into the share. False when there was none. */
     _takeSound(stream, surface) {
         const m = this.mine, track = stream.getAudioTracks()[0];
-        if (!track) return false;
+        if (!track || track.readyState === 'ended') return false;
         this._dropSound();
         m.track = track;
         m.src = m.ctx.createMediaStreamSource(new MediaStream([track]));
         const strip = this.app.strip && this.app.strip('share', 'My computer', m.gain);
         m.src.connect(strip ? strip.in : m.gain);
         m.own = hearsItself(surface, track);
-        track.addEventListener('ended', () => { if (this.mine === m && m.track === track) { this._dropSound(); this._tellSound(); } });
+        track.addEventListener('ended', () => { if (this.mine === m && m.track === track) { const never = !m.heard; this._dropSound(); this._tellSound(); if (never && MAC) this._noSound(); } });
         this._soundOn(!m.own);
         return true;
     }
+
+    _noSound() { this.app.toast(MAC ? 'macOS kept the sound back; your picture is shared. ' + MAC_ALLOW : 'This computer kept the sound back; your picture is shared.'); }
 
     _dropSound() {
         const m = this.mine;
@@ -224,7 +231,8 @@ export class Media {
         const got = this.mine === m && this._takeSound(more, surfaceOf(more));
         more.getVideoTracks().forEach(t => t.stop());       // only its sound is wanted; the picture stays
         if (this.mine !== m) { more.getTracks().forEach(t => t.stop()); return; }
-        if (!got) this.app.toast('No sound came with that. In the window where you choose, turn on the switch that shares the sound too.');
+        if (!got && refused(more)) this._noSound();
+        else if (!got) this.app.toast('No sound came with that. In the window where you choose, turn on the switch that shares the sound too.');
         else if (m.own) this.app.toast('Sound is off: this browser would send the jam too. Share a tab instead, or use the newest Chrome or Edge.');
         this._tellSound();
     }
@@ -616,7 +624,7 @@ export class Media {
             mineTile.lvl.hidden = !m.soundOn;
             const quiet = m.soundOn && !m.heard;
             mineTile.note.textContent = (n ? ' · ' + n + ' watching' : ' · nobody else in the room yet') + (quiet ? ' · no sound from this computer yet' : '');
-            mineTile.note.title = quiet ? 'Play something. Nothing from your music program? It uses ASIO, which no other program can hear: choose Windows audio (shared) in its audio settings. Your own speakers stay as they are.' : '';
+            mineTile.note.title = quiet ? MAC ? 'Play something. Still nothing? ' + MAC_ALLOW : 'Play something. Nothing from your music program? It uses ASIO, which no other program can hear: choose Windows audio (shared) in its audio settings. Your own speakers stay as they are.' : '';
         }
         if (stage) {
             stage.classList.toggle('big', this.big);

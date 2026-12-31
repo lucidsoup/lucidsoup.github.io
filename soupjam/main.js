@@ -15,7 +15,7 @@ import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample,
 import { Listing, findRooms } from './rooms.js?v=6';
 import { UI } from './ui.js?v=19';
 import { AudioIn } from './input.js?v=4';
-import { Media, mutedNote } from './media.js?v=13';
+import { Media, mutedNote } from './media.js?v=14';
 import { Helper } from './helper.js?v=7';
 import { Plugins } from './plugins.js?v=12';
 import { Stems } from './stems.js?v=5';

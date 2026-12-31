@@ -36,4 +36,5 @@ A push to `main` makes them for all systems and puts them in the release
   cannot run on the old installed part, raise `LOADER` in `main.js`; the app then
   asks for a fresh download.
 - `node app/test/update.mjs` tests this. `SOUPJAM_UPDATE_URL=off` turns updates off.
-- Sending the sound of the computer with a shared screen works on Windows only.
+- Sending the sound of the computer with a shared screen works on Windows, and
+  on macOS 14.2 or later, where macOS asks first. `test/macsound.mjs` tests that on a Mac.

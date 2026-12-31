@@ -106,6 +106,9 @@ jobs:
             RUN='xvfb-run -a -s "-screen 0 1280x800x24 +extension RANDR +extension Composite" dbus-run-session -- sh app/test/desktop.sh'
           fi
           eval "$RUN node --experimental-websocket app/test/app.mjs"
+      - name: A shared screen brings the sound of the computer (Mac)
+        if: matrix.os == 'mac'
+        run: node --experimental-websocket app/test/macsound.mjs
       - name: The app updates itself, and goes back from an update that does not work
         run: |
           RUN=""
