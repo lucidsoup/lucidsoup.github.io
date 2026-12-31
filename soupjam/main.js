@@ -20,7 +20,7 @@ import { Helper } from './helper.js?v=7';
 import { Plugins } from './plugins.js?v=12';
 import { Stems } from './stems.js?v=5';
 import { Controller } from './apc.js?v=6';
-import { bindTv } from './tv.js?v=1';
+import { bindTv } from './tv.js?v=2';
 import { Desk, bindDesk, isCable, dbToSlider, sliderToDb } from './desk.js?v=1';
 import { Midi, bindPanel, isDigitakt } from './midi.js?v=9';
 

@@ -41,8 +41,10 @@ export function lids(open) {
 export function choose(want, shares, feeds, link) {
     const all = [...feeds.map(f => 'feed:' + f.id), ...shares.map(s => 'share:' + s.id), ...(link ? ['link'] : [])];
     if (all.includes(want)) return want;
-    const tv = feeds.find(f => /soup[ _-]?tv/i.test(f.name)), friend = shares.find(s => s.id !== 'me');
-    const real = feeds.filter(f => !/\(Remote Connection \d+\)$/.test(f.name));       // NDI's own tools announce these, empty
+    // The SoupTV program still sends under its first name, SoupFace. Spout comes first in the list: it is quicker than NDI.
+    const tv = feeds.find(f => /soup[ _-]?tv/i.test(f.name)) || feeds.find(f => /soup[ _-]?face/i.test(f.name)), friend = shares.find(s => s.id !== 'me');
+    // NDI's own tools announce empty "Remote Connection"s, and a program that sends both ways is one picture: "PC (Name)" is Spout's "Name".
+    const spout = feeds.filter(f => !f.id.startsWith('ndi:')), real = feeds.filter(f => !/\(Remote Connection \d+\)$/.test(f.name) && !(f.id.startsWith('ndi:') && spout.some(s => f.name.endsWith('(' + s.name + ')'))));
     return tv ? 'feed:' + tv.id : friend ? 'share:' + friend.id : link ? 'link' : real.length === 1 ? 'feed:' + real[0].id : shares.length ? 'share:' + shares[0].id : '';
 }
 
@@ -111,7 +113,7 @@ export function bindTv(h) {
         asked = performance.now();
         refresh();
     }
-    const where = () => (can ? 'Start a Spout Out or NDI Out in TouchDesigner and it shows up here. Or paste a link.' : h.helper.present ? 'Paste a link, or share a screen in the room. Spout and NDI need the newest helper.' : 'Paste a link, or share a screen in the room. Spout and NDI work in the SoupJam app.');
+    const where = () => (feeds.length > 1 ? 'More than one picture is on. Choose one from the list.' : can ? 'Start a Spout Out or NDI Out in TouchDesigner and it shows up here. Or paste a link.' : h.helper.present ? 'Paste a link, or share a screen in the room. Spout and NDI need the newest helper.' : 'Paste a link, or share a screen in the room. Spout and NDI work in the SoupJam app.');
 
     /** Puts the picture in the eye, or in the window that was popped out. */
     function show(src) {
