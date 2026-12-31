@@ -477,19 +477,24 @@ export class UI {
             if (d.port && t.p.grid !== 'tracks') box.append(pick('Channel', Array.from({ length: 16 }, (_, i) => [String(i + 1), String(i + 1)]), d.ch, v => this.app.setDevice(t.id, d.port, v)));
         }
         if (d.port) {
-            const ins = pick('Its sound comes in on', [['', 'Default input']], '', v => this.app.setInput(v));
+            const ins = pick('Its sound comes in on', [['?', 'Choose…'], ['', 'Default input']], '?', v => { if (v !== '?') this.app.setDeviceInput(t.id, v); });
             const s = ins.querySelector('select');
-            this.app.inputs().then(list => { for (const [v, text] of list) s.append(el('option', { value: v, text })); s.value = d.input; if (s.selectedIndex < 0) s.value = ''; });
+            Promise.all([this.app.inputs(), this.app.deviceInput(t.id)]).then(([list, now]) => { for (const [v, text] of list) s.append(el('option', { value: v, text })); s.value = now === null ? '?' : now; if (s.selectedIndex < 0) s.value = '?'; });
             box.append(ins, el('div', { class: 'dev-row' }, [
+                el('button', { class: 'small send-btn' + (d.live ? ' live' : ''), id: 'dev-live', type: 'button', 'aria-pressed': String(d.live),
+                    text: d.live ? '■ Stop live' + (d.hearing ? ' (' + d.hearing + ' hearing)' : '') : 'Send live to everyone',
+                    title: 'Everyone in the room hears this device as it plays', onclick: () => this.app.sendDevice(t.id, !d.live) }),
+                (() => { const m = el('span', { class: 'meter in-meter' }, [el('i')]); m.dataset.track = 'gear:' + t.id; return m; })(),
+            ]), el('div', { class: 'dev-row' }, [
                 el('button', { class: 'small rec' + (rs !== 'idle' ? ' ' + rs : ''), id: 'dev-rec', type: 'button',
-                    text: rs === 'armed' ? '◌ Waiting for the loop · cancel' : rs === 'rec' ? '● Recording the loop · cancel' : t.loop ? '● Record it again' : '● Record it for everyone',
-                    title: 'Records one round of the loop from the device', onclick: () => this.app.recordDevice(t.id) }),
-                (() => { const m = el('span', { class: 'meter in-meter' }, [el('i')]); m.dataset.track = 'input'; return m; })(),
+                    text: rs === 'armed' ? '◌ Waiting for the loop · cancel' : rs === 'rec' ? '● Recording the loop · cancel' : t.loop ? '● Record it again' : '● Record it in time',
+                    title: 'Records one round of the loop from the device: everyone then hears that, exactly in time', onclick: () => this.app.recordDevice(t.id) }),
                 t.loop && rs === 'idle' ? el('button', { class: 'small', type: 'button', text: 'Play the device again', title: 'Drops the recording: the notes go to the device again', onclick: () => this.app.op({ t: 'loop', id: t.id, loop: null }) }) : '',
             ]));
         }
         box.append(el('p', { class: 'hint', text: t.loop ? 'Everyone hears the recorded sound, and the knobs below work on it.' + (d.port ? ' Change a note and the device plays again.' : '')
-            : d.port ? 'You hear the device itself. Record it once and the others hear it too, in time.' : 'This track plays on somebody\u2019s own device. You hear it when they record its sound.' }));
+            : d.live ? 'Everyone hears it live, a moment late. Record it to have it exactly in time.'
+                : d.port ? 'You hear the device itself. Send it live, or record it, and the others hear it too.' : 'This track plays on somebody\u2019s own device. You hear it when they send it live or record its sound.' }));
         return box;
     }
 

@@ -13,9 +13,10 @@ import { newProject, sanitizeProject, applyOp, lockedFor, loopSteps, makeTrack, 
 import { Engine, renderWav, zip } from './audio.js?v=11';
 import { Net, newCode, validCode, validKey, cleanInvite, cleanDoor, checkSample, INVITE_TTLS } from './net.js?v=16';
 import { Listing, findRooms } from './rooms.js?v=7';
-import { UI } from './ui.js?v=20';
+import { UI } from './ui.js?v=21';
 import { Passes } from './passes.js?v=1';
-import { AudioIn } from './input.js?v=4';
+import { Gear } from './gear.js?v=1';
+import { AudioIn } from './input.js?v=5';
 import { Media, mutedNote } from './media.js?v=14';
 import { Helper } from './helper.js?v=7';
 import { Plugins } from './plugins.js?v=12';
@@ -44,9 +45,28 @@ const audioIn = new AudioIn(), audioIn2 = new AudioIn('soupjam.input2.v1');
 const inputs = [{ key: 'in1', name: 'Audio in 1', inp: audioIn }, { key: 'in2', name: 'Audio in 2', inp: audioIn2 }];
 const desk = new Desk({ toast: t => ui.toast(t), changed: (key, k) => deskChanged(key, k) });
 let deskPanel = null;
+/** Where the sound of device tracks comes in, and sending it live. See gear.js. */
+const gear = new Gear({
+    desk, inputs,
+    make(key) {
+        const isNew = !localStorage.getItem(key), inp = new AudioIn(key);
+        if (isNew) inp.settings.offset = audioIn.settings.offset;      // the trim that was found for this computer
+        return inp;
+    },
+    open: (dev, e) => openInput(dev, e),
+    port: id => ((midi.set.routes[id] || [])[0] || {}).port || '',
+    name: id => (project.tracks[id] && project.tracks[id].type === 'midi' ? project.tracks[id].name : ''),
+    devices: () => audioIn.devices().catch(() => []),
+    allow: async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (e) { /* openInput says why */ } },
+    start: label => media.sendingLive || !!media.startLive(desk.stream, label),
+    stop: () => { if (media.sendingLive && !inputs.some(x => desk.strips.get(x.key)?.set.b)) media.stopLive(); renderLive(); },
+    toast: m => ui.toast(m),
+    changed: () => { renderLive(); ui.renderInspector(); if (deskPanel) deskPanel.refill(); },
+});
 let recTimer = null;
 // A bar-synced take remembers the tempo it was cut for, so a change can cancel it.
 let recSync = null;            // { bpm } while a synced take is armed or recording
+let recFrom = null;            // the input that a take is recorded from
 let recOpenedInput = false;    // Rec opened the input itself, so it closes it again
 let recOpening = false;        // Rec is waiting for the input to open: ignore more presses
 let saveTimer = null;
@@ -138,6 +158,7 @@ const app = {
         try { if (!keepOwnSong) { flushSave(); keepOwnSong = !!localStorage.getItem(SAVE_KEY); } } catch (e) { /* no storage */ }
         project = p;
         if (engine) engine.sync(project);
+        gear.tidy();
         ui.full();
     },
     transport: () => transport,
@@ -212,7 +233,8 @@ const app = {
     toggleRecord,
     loadSample,
     openStems: () => stems.open(),
-    pickDevice, device, setDevice, setInput, recordDevice,
+    pickDevice, device, setDevice, recordDevice, sendDevice,
+    deviceInput: id => gear.choice(id), setDeviceInput: (id, dev) => gear.choose(id, dev).then(() => ui.renderInspector()),
     connectMidi: async () => { if (await midi.start()) ui.renderInspector(); else ui.toast(midi.say()); },
     inputs: async () => (await audioIn.devices().catch(() => [])).map((d, i) => [d.deviceId, d.label || 'Input ' + (i + 1)]),
     layOutSlices,
@@ -388,6 +410,7 @@ function feedLevel(id) { return feeds.has(id) ? desk.level(id) : 0; }
 function deskChanged(key, k) {
     if (feeds.has(key)) { if (k === 'vol') showFeedVol(key); if (k === 'mute') renderLive(); }
     if (key === 'in1') renderLive();
+    if (k === 'b' && key.startsWith('gear:')) ui.renderInspector();
 }
 
 /** B on an input: the room hears it live. One stream carries both inputs. */
@@ -404,7 +427,10 @@ async function sendInput(i, on) {
 /** The send button under Audio in, and one strip per incoming live feed. */
 function renderLive() {
     // Left the room, or the last input went off: the B buttons say so.
-    if (!media.sendingLive) for (const i of inputs) if (desk.strips.get(i.key)?.set.b) desk.set(i.key, 'b', false);
+    if (!media.sendingLive) {
+        for (const i of [...inputs]) if (desk.strips.get(i.key)?.set.b) desk.set(i.key, 'b', false);
+        gear.tidy(true);
+    }
     const btn = $('#in-send'), hear = $('#in-hear'), in1 = desk.strips.get('in1');
     if (hear) {
         const on = !!in1 && in1.set.a1;
@@ -421,6 +447,8 @@ function renderLive() {
         btn.disabled = !audioIn.live && !on;
         btn.title = audioIn.live ? 'Everyone in the room hears this input live' : 'Pick an input first';
     }
+    const dl = $('#dev-live');
+    if (dl && dl.classList.contains('live')) dl.textContent = '■ Stop live' + (media.liveCount() ? ' (' + media.liveCount() + ' hearing)' : '');
     const box = $('#live-in');
     if (!box) return;
     // Rows are rebuilt only when the set of feeds changes, so a slider being dragged stays.
@@ -469,15 +497,16 @@ const stems = new Stems({
     select: id => ui.select(id),
 });
 
-window.soupjam = { desk, updateReady, updateSay, leaveForUpdate, app, get midi() { return midi; }, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
+window.soupjam = { desk, updateReady, updateSay, leaveForUpdate, app, get midi() { return midi; }, gear, stems, net, media, helper, toast: t => ui.toast(String(t).slice(0, 200)), get project() { return project; } };   // handy from the console
 
+for (const i of inputs) i.pick = v => pickInput(i, v);
 deskPanel = bindDesk({
     desk, ui, wake: ensureAudio,
     project: () => project,
     lockOf: t => app.lockOf(t),
     op: o => app.op(o),
     level: id => (engine ? engine.level(id) : 0),
-    inputs: inputs.map(i => ({ key: i.key, inp: i.inp, pick: v => pickInput(i, v) })),
+    inputs,
     // The mic and the shared computer sound have a switch already: B is that same switch.
     route: s => (s.kind === 'mic' ? !!media.voiceOut && media.voiceOut.on : s.kind === 'share' ? !!media.mine && media.mine.soundOn : s.set.b),
     toggleB: s => { if (s.kind === 'mic') media.toggleVoice(); else if (s.kind === 'share') media.toggleSound(); else sendInput(inputs.find(i => i.key === s.key), !s.set.b); },
@@ -495,6 +524,7 @@ function afterChange(op) {
     if (op.t === 'track') { if (op.track.sample) ensureBuffer(op.track.sample.sid); if (op.track.loop) ensureBuffer(op.track.loop.sid); }
     if (op.t === 'lock') { const t = project.tracks[op.id]; ui.chatLine(null, op.lock ? op.lock.name + ' locked ' + t.name : t.name + ' is unlocked', true); }
     if (op.t !== 'lock') deviceChanged(op);
+    if (op.t === 'del') gear.tidy();
     if (op.t !== 'lock' && plugins) plugins.changed(op.t === 'track' ? { t: 'add', track: op.track } : op);
     if (op.t === 'set' && op.path === 'bpm' && !transport.playing) transport = { ...transport, bpm: project.bpm };
     saveSoon();
@@ -545,11 +575,11 @@ function setTransport(t) {
         if (!transport.playing) {
             // A take waiting for its bar has nothing to line up with once the music stops;
             // one already recording ends here and keeps what it has.
-            if (app.recState === 'armed') { deviceStop = true; audioIn.cancel(); ui.toast('Music stopped, so the take was cancelled'); }
-            else { audioIn.stop(); ui.toast('Music stopped, so the take ended here'); }
+            if (app.recState === 'armed') { deviceStop = true; recFrom?.cancel(); ui.toast('Music stopped, so the take was cancelled'); }
+            else { recFrom?.stop(); ui.toast('Music stopped, so the take ended here'); }
         } else if (transport.bpm !== recSync.bpm) {
             // The bar lines it was cut for have moved: a take at the old tempo would not loop.
-            audioIn.cancel();
+            recFrom?.cancel();
             ui.toast('The tempo changed, so the take was cancelled. Press Rec again.');
         }
     }
@@ -593,7 +623,7 @@ function stepNow() {
 function frame() {
     const step = stepNow();
     ui.talking(id => (id === net.myId ? media.voiceLevel() : feedLevel('voice:' + id)));
-    ui.frame(step, id => (id === 'input' ? audioIn.level() : id === 'my-sound' ? media.soundLevel() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
+    ui.frame(step, id => (id === 'input' ? audioIn.level() : id && id.startsWith('gear:') ? gear.level(id.slice(5)) : id === 'my-sound' ? media.soundLevel() : id && id.startsWith('feed:') ? feedLevel(id.slice(5)) : engine ? engine.level(id) : 0));
     if (deskPanel) deskPanel.frame();
     requestAnimationFrame(frame);
 }
@@ -757,35 +787,53 @@ function addDevice(d) {
     app.op({ t: 'add', track: t });
     if (d.plays) midi.route(t.id, d.name, ch); else midi.playedFrom(t.id, d.name, 0);
     ui.select(t.id);
-    ui.toast(d.plays ? d.name + ' is a track now. Draw notes and press Play.' : d.name + ' plays its own synth track now.');
+    ui.toast(d.plays ? d.name + ' is a track now. Draw notes and press Play. Send live lets everyone hear it.' : d.name + ' plays its own synth track now.');
 }
 
 /** What the track's box shows about this computer. */
 function device(t) {
     const r = (midi.set.routes[t.id] || [])[0], names = midi.on ? midi.names('outputs') : [];
-    return { on: midi.on, port: midi.on && r ? r.port : '', ch: String((r && +r.ch) || 1), ports: r && midi.on && !names.includes(r.port) ? [...names, r.port] : names, input: audioIn.settings.device };
+    return { on: midi.on, port: midi.on && r ? r.port : '', ch: String((r && +r.ch) || 1), ports: r && midi.on && !names.includes(r.port) ? [...names, r.port] : names, live: gear.isLive(t.id), hearing: media.liveCount() };
 }
-function setDevice(id, port, ch) { midi.route(id, port, ch || midi.freeChannel(port)); ui.renderInspector(); }
-async function setInput(v) { recOpenedInput = false; if (await openInput(v)) ui.toast('Input on' + (audioIn.label ? ': ' + audioIn.label : '')); }
+function setDevice(id, port, ch) {
+    if (port !== device(project.tracks[id]).port) gear.leave(id);      // another device, another sound
+    midi.route(id, port, ch || midi.freeChannel(port));
+    ui.renderInspector();
+}
+
+/** A device track live for everyone, or no longer. */
+async function sendDevice(id, on) {
+    ensureAudio();
+    const t = project.tracks[id];
+    if (!t || !(await gear.live(id, on))) return;
+    // With a recording in its place the device is silent: it has to play again.
+    if (t.loop && app.canEdit(id)) app.op({ t: 'loop', id, loop: null });
+    ui.toast('Everyone hears ' + t.name + ' live now');
+}
 
 let deviceStop = false;         // Cancel was pressed while waiting for the loop
 
 /** One round of the loop from the device, as the track's sound for everyone. */
 async function recordDevice(id) {
-    if (app.recState !== 'idle') { deviceStop = true; audioIn.cancel(); return; }
+    if (app.recState !== 'idle') { deviceStop = true; recFrom?.cancel(); return; }
     if (recOpening || !app.canEdit(id)) return;
     const len = loopSteps(project), secs = len * 15 / project.bpm;
     if (secs > MAX_SAMPLE_SECONDS) return ui.toast('The loop is longer than ' + MAX_SAMPLE_SECONDS + ' seconds. Choose fewer bars.');
     if (!audible(project).includes(id)) return ui.toast('This track is muted. Turn that off first.');
     recOpening = true;
+    let from = null, letGo = () => {};
     try {
-        if (!audioIn.live) { if (!(await openInput())) return; recOpenedInput = true; }
+        ensureAudio();
+        from = await gear.open(id, (await gear.choice(id)) ?? audioIn.settings.device);
+        if (!from) return;
+        letGo = gear.hold(from);
+        recFrom = from.inp;
         if (ctx.state !== 'running') await ctx.resume();
         if (project.tracks[id] && project.tracks[id].loop) app.op({ t: 'loop', id, loop: null });     // the device plays again
         if (!transport.playing) app.togglePlay();
         for (let i = 0; i < 40 && !transport.playing; i++) await wait(50);
-    } finally { recOpening = false; }
-    if (!transport.playing || !project.tracks[id]) return;
+    } catch (e) { letGo(); throw e; } finally { recOpening = false; }
+    if (!transport.playing || !project.tracks[id]) return letGo();
 
     // From the second round on: by then the end of the loop rings into its start.
     const stepMs = 15000 / transport.bpm, exact = len * stepMs / 1000;
@@ -798,15 +846,15 @@ async function recordDevice(id) {
     // worked out as late as possible.
     const left = () => (at - posAt(net.hostNow())) * 15000 / transport.bpm, off = () => deviceStop || !transport.playing || transport.bpm !== sync.bpm || !project.tracks[id];
     while (!off() && left() > 250) await wait(Math.min(100, left() - 200));
-    if (off()) { recSync = null; setRecState('idle'); if (recOpenedInput) { recOpenedInput = false; audioIn.close(); audioIn.onChange(); } return; }
-    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null, from = toCtxTime(transport.anchor + (at - transport.step) * stepMs, ts, performance.now());
+    if (off()) { recSync = null; letGo(); setRecState('idle'); return; }
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null, start = toCtxTime(transport.anchor + (at - transport.step) * stepMs, ts, performance.now());
     clearTimeout(recTimer);
-    recTimer = setTimeout(() => { if (app.recState === 'armed' && audioIn.capturing) setRecState('rec'); }, Math.max(0, (from - ctx.currentTime) * 1000));
-    const take = await audioIn.capture(from, from + exact);
+    recTimer = setTimeout(() => { if (app.recState === 'armed' && from.inp.capturing) setRecState('rec'); }, Math.max(0, (start - ctx.currentTime) * 1000));
+    const take = await from.inp.capture(start, start + exact);
     clearTimeout(recTimer);
     recSync = null;
+    letGo();
     setRecState('idle');
-    if (recOpenedInput) { recOpenedInput = false; if (audioIn.live && !media.sendingLive) { audioIn.close(); audioIn.onChange(); } }
     if (take === 'silent') return ui.toast('Nothing came in. Check which input its sound comes in on.');
     if (!take || !project.tracks[id]) return;
     if (take.duration < exact - 0.01) return ui.toast('The music stopped before the loop was full. Record it again.');
@@ -996,14 +1044,15 @@ function setRecState(s) {
  * empty) so it loops in time for everyone. Otherwise it records until Stop.
  */
 async function toggleRecord(trackId) {
-    if (app.recState === 'armed') { deviceStop = true; audioIn.cancel(); return; }
-    if (app.recState === 'rec') { audioIn.stop(); return; }
+    if (app.recState === 'armed') { deviceStop = true; recFrom?.cancel(); return; }
+    if (app.recState === 'rec') { recFrom?.stop(); return; }
     if (recOpening || !app.canEdit(trackId)) return;
     recOpening = true;
     try {
         const openedHere = !audioIn.live;
         if (openedHere && !(await openInput())) return;
         if (openedHere) recOpenedInput = true;
+        recFrom = audioIn;
         if (ctx.state !== 'running') await ctx.resume();
     } finally {
         recOpening = false;

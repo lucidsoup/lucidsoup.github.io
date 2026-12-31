@@ -48,7 +48,7 @@ export class AudioIn {
     async _graph(ctx, strip) {
         if (this.ctx === ctx) return;
         if (!ctx.audioWorklet) throw new Error('This browser cannot record audio input');
-        await ctx.audioWorklet.addModule('./capture-worklet.js?v=1');
+        await ctx.audioWorklet.addModule('./capture-worklet.js?v=2');
         this.ctx = ctx;
         this.gain = ctx.createGain();
         this.meter = ctx.createAnalyser();
@@ -87,6 +87,14 @@ export class AudioIn {
         this.cancel();
         if (this.src) { try { this.src.disconnect(); } catch (e) { /* gone */ } this.src = null; }
         if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+    }
+
+    /** Closed for good. */
+    dispose() {
+        this.close();
+        if (!this.ctx) return;
+        this.cap.port.postMessage('end');
+        for (const n of [this.gain, this.cap]) n.disconnect();
     }
 
     apply() {

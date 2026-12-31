@@ -5,7 +5,8 @@ class Capture extends AudioWorkletProcessor {
     constructor() {
         super();
         this.on = false;
-        this.port.onmessage = e => { this.on = e.data === true; };
+        this.live = true;
+        this.port.onmessage = e => { this.on = e.data === true; if (e.data === 'end') this.live = false; };
     }
 
     process(inputs) {
@@ -15,7 +16,7 @@ class Capture extends AudioWorkletProcessor {
             for (const c of chans) for (let i = 0; i < n; i++) mono[i] += c[i] * k;
             this.port.postMessage({ t: currentFrame / sampleRate, d: mono }, [mono.buffer]);
         }
-        return true;
+        return this.live;
     }
 }
 

@@ -38,6 +38,7 @@ Each test prints one line for each check, then the number of checks that passed.
 - `patch.mjs`: devices that control each other through the matrix's cables: clock, circles, all at once.
 - `tv.mjs`: which links SoupTV plays, and the shape of its eye.
 - `desk.mjs`: the mixer: where strips go, cables that must not take the sound away, gate and comp.
+- `gear.mjs`: the sound of MIDI device tracks: which input belongs to which device, sending it live, letting go.
 - `always.mjs`: "Always let in": passes, and going in and out of rooms.
 - `safe.mjs`: attacks on a room: crafted messages, a stranger in the host's place, stolen ids, floods,
   removing someone. A second address of an older `soupjam` folder tests both versions together.
