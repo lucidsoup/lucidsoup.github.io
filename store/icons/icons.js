@@ -1,5 +1,6 @@
 // Each item's own icon, shown in its bottle on the shelf. See icons/README.md.
 window.LUCID_ICONS = {
+  "bassboy": "icons/bassboy.webp",
   "blackwidow": "icons/blackwidow.webp",
   "ember": "icons/ember.webp",
   "euclid-rings": "icons/euclid-rings.webp",
@@ -14,14 +15,18 @@ window.LUCID_ICONS = {
   "mischief": "icons/mischief.webp",
   "nectar": "icons/nectar.webp",
   "orbit": "icons/orbit.webp",
+  "osc-link": "icons/osc-link.webp",
+  "scratchsoup": "icons/scratchsoup.webp",
   "shard": "icons/shard.webp",
   "snap-to-c": "icons/snap-to-c.webp",
+  "souploop": "icons/souploop.webp",
   "spectraeye": "icons/spectraeye.webp",
   "squelch": "icons/squelch.webp",
   "synapse": "icons/synapse.webp",
+  "synthsoup": "icons/synthsoup.png",
   "syrup-vox": "icons/syrup-vox.webp",
+  "the-pantry": "icons/the-pantry.webp",
   "time-chamber": "icons/time-chamber.webp",
   "vesper": "icons/vesper.webp",
   "whole-lab": "icons/whole-lab.webp",
-  "synthsoup": "icons/synthsoup.png",
 };

@@ -10,9 +10,10 @@ Each file here is the icon of one store item. The shelf shows the icon in the it
   for sale. They are made smaller to 320 x 320 WebP.
 - `whole-lab.webp` is the LucidSoup Suite icon (all the plug-ins).
 - `synthsoup.png` is the Soup Cat head, `/icons/soup-cat-head.png`.
+- BassBoY, SoupLoop, ScratchSoup, The Pantry and OSC Link have no app icon. Their icons are
+  square parts of their real window shots (`../shots/`). Replace them when there is drawn art.
 
 ## Items without an icon
 
-BassBoY, SoupLoop, ScratchSoup, SoupLoop Bridge, The Pantry, OSC Link, DarkEffectFX,
-HyperSleep and the three Drambo racks. To add one, put `<slug>.webp` (or `.png`) here and add
+SoupLoop Bridge, DarkEffectFX, HyperSleep and the three Drambo racks. To add one, put `<slug>.webp` (or `.png`) here and add
 it to `icons.js`.
